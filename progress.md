@@ -1843,3 +1843,5 @@ Repo lokal saja; TANPA repo GitHub/push/rilis/deploy (Task 12).
 
 ## Task 12 — Repo publik + rilis v0.1.0
 - ⏳ Repo github.com/awanservers/GoWanStream terverifikasi public, kosong, token push=true. Grep secret/domain pribadi bersih. README dipangkas bare minimum + LICENSE MIT ditambah sebelum push pertama.
+- ⏳ Push main selesai HEAD 1e88b95 (151 berkas; tree API menolak satu tree besar, jadi beberapa commit berurutan dengan workflow di akhir, CI concurrency membatalkan run antara). Pantau CI main.
+- ❌ CI main pertama merah di job image saja: `aquasecurity/trivy-action@0.28.0` tidak ada (tes/vet/JS/build 3 platform hijau). Diperbaiki ke `v0.36.0` (versi terbukti di AwanStream) di ci.yml+release.yml.
