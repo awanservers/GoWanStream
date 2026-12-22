@@ -1,0 +1,35 @@
+# GoWanStream — satu service, data di ./data sebelah file ini.
+#
+# Jalan:  docker compose up -d   lalu buka http://127.0.0.1:8080
+# Update: docker compose pull && docker compose up -d
+#
+# Variabel dibaca dari .env di folder yang sama (dibuat install.sh)
+# atau environment shell. Atur lewat .env, JANGAN edit file ini:
+# update via install.sh mengunduh ulang compose.yml, sedangkan .env
+# dipertahankan apa adanya.
+#   BIND          alamat host yang diikat, default 127.0.0.1 (hanya
+#                 mesin ini). BIND=0.0.0.0 membuka ke LAN/internet —
+#                 selesaikan setup admin dulu dan pakai reverse proxy
+#                 HTTPS, jangan expose panel polos.
+#   PORT          port host panel, default 8080 (port di dalam
+#                 container selalu 8080). Ganti di .env bila bentrok,
+#                 mis. PORT=18080.
+#   GOWAN_SECRET  kunci enkripsi stream key. Kosong = file kunci acak
+#                 dibuat di ./data. Bila diisi (install.sh mengisinya),
+#                 JANGAN diganti/dihapus sesudahnya: stream key lama
+#                 tidak akan bisa dibaca. Backup .env bersama ./data.
+#   TZ            benih awal zona waktu saat database pertama dibuat
+#                 (sesudah itu setting di panel yang menang).
+services:
+  gowanstream:
+    image: ghcr.io/awanservers/gowanstream:latest
+    container_name: gowanstream
+    restart: unless-stopped
+    ports:
+      - "${BIND:-127.0.0.1}:${PORT:-8080}:8080"
+    environment:
+      GOWAN_SECRET: "${GOWAN_SECRET:-}"
+      TZ: "${TZ:-Asia/Jakarta}"
+    volumes:
+      - ./data:/data
+    # healthcheck mewarisi HEALTHCHECK image (wget /healthz).

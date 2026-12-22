@@ -1,0 +1,23 @@
+# Konteks build hanya butuh source Go; sisanya jangan masuk image
+# (terutama data runtime dan .env yang bisa berisi secret).
+.git
+.github
+data
+dist
+.env
+.env.*
+!.env.example
+compose.yml
+install.sh
+progress.md
+README.md
+CHANGELOG.md
+docs
+*.db
+*.db-wal
+*.db-shm
+/gowanstream
+/gowanstream.exe
+coverage.out
+**/*_test.go
+**/*.mjs

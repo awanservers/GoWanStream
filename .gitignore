@@ -1,0 +1,23 @@
+# Data runtime (DB, aset, kunci) — jangan pernah masuk repo
+data/
+
+# Binary hasil build
+/gowanstream
+/gowanstream.exe
+dist/
+*.exe
+
+# Database SQLite
+*.db
+*.db-wal
+*.db-shm
+*.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm
+
+# Env lokal (bisa berisi secret)
+.env*
+!.env.example
+
+# Laporan coverage
+coverage.out
