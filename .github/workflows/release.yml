@@ -1,0 +1,219 @@
+name: Release
+
+# Rilis hanya dari tag v* (mis. v0.1.0): binary linux amd64/arm64 +
+# windows amd64, image GHCR semver + latest, GitHub Release dengan
+# notes dari CHANGELOG.md (bagian "## vX.Y.Z") atau notes otomatis
+# bila bagian itu tidak ada.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Vet + test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.27.5"
+          cache: false
+
+      - name: Install ffmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+
+      - name: Go vet + test
+        run: |
+          go vet ./...
+          go test ./...
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: JS test
+        run: node --test internal/web/aset_js_test.mjs internal/web/playlist_js_test.mjs internal/web/live_js_test.mjs
+
+  binaries:
+    name: Binary ${{ matrix.goos }}/${{ matrix.goarch }}
+    needs: test
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - goos: linux
+            goarch: amd64
+            ext: ""
+          - goos: linux
+            goarch: arm64
+            ext: ""
+          - goos: windows
+            goarch: amd64
+            ext: ".exe"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.27.5"
+          cache: false
+
+      - name: Build
+        env:
+          CGO_ENABLED: "0"
+          GOOS: ${{ matrix.goos }}
+          GOARCH: ${{ matrix.goarch }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          commit="$(git rev-parse --short=7 HEAD)"
+          mkdir -p dist
+          go build -trimpath \
+            -ldflags "-s -w -X main.Version=${version} -X main.Commit=${commit}" \
+            -o "dist/gowanstream-${GITHUB_REF_NAME}-${{ matrix.goos }}-${{ matrix.goarch }}${{ matrix.ext }}" \
+            ./cmd/gowanstream
+          ls -l dist
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: binary-${{ matrix.goos }}-${{ matrix.goarch }}
+          path: dist/*
+          if-no-files-found: error
+
+  image:
+    name: Image multi-arch + Trivy
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Vars
+        id: vars
+        run: |
+          echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+          echo "commit=$(git rev-parse --short=7 HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Setup QEMU
+        uses: docker/setup-qemu-action@v3
+
+      - name: Setup Buildx
+        uses: docker/setup-buildx-action@v3
+
+      # Gerbang Trivy sebelum push, sama seperti CI.
+      - name: Build image (amd64, untuk scan)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64
+          load: true
+          tags: gowanstream:scan
+          build-args: |
+            VERSION=${{ steps.vars.outputs.version }}
+            COMMIT=${{ steps.vars.outputs.commit }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Trivy scan (HIGH/CRITICAL yang ada fix)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: gowanstream:scan
+          format: table
+          exit-code: "1"
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+
+      - name: Login GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build + push multi-arch (semver + latest)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: |
+            ghcr.io/awanservers/gowanstream:${{ steps.vars.outputs.version }}
+            ghcr.io/awanservers/gowanstream:latest
+          build-args: |
+            VERSION=${{ steps.vars.outputs.version }}
+            COMMIT=${{ steps.vars.outputs.commit }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  release:
+    name: GitHub Release
+    needs: [binaries, image]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Download binaries
+        uses: actions/download-artifact@v4
+        with:
+          pattern: binary-*
+          path: dist
+          merge-multiple: true
+
+      - name: Checksums + notes + release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cd dist
+          sha256sum gowanstream-* > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          cd ..
+
+          # Notes dari CHANGELOG.md bagian "## <tag>" sampai "## " berikut.
+          notes=""
+          if [ -f CHANGELOG.md ]; then
+            awk -v tag="## ${GITHUB_REF_NAME}" '
+              $0 == tag || index($0, tag " ") == 1 || index($0, tag " -") == 1 { found=1; next }
+              found && /^## / { exit }
+              found { print }
+            ' CHANGELOG.md > /tmp/notes.md
+            if [ -s /tmp/notes.md ]; then
+              notes="--notes-file /tmp/notes.md"
+            fi
+          fi
+          if [ -z "$notes" ]; then
+            notes="--generate-notes"
+          fi
+
+          # Rerun workflow sesudah release terbuat tidak boleh gagal:
+          # release yang sudah ada cukup diperbarui asetnya
+          # (--clobber menimpa nama sama), notes/judul lama dipertahankan.
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            echo "Release ${GITHUB_REF_NAME} sudah ada, memperbarui aset ..."
+            gh release upload "$GITHUB_REF_NAME" \
+              dist/gowanstream-* dist/SHA256SUMS.txt --clobber
+          else
+            # $notes sengaja tanpa kutip (dua kata: flag + nilai).
+            # shellcheck disable=SC2086
+            gh release create "$GITHUB_REF_NAME" \
+              --title "GoWanStream ${GITHUB_REF_NAME}" \
+              $notes \
+              dist/gowanstream-* dist/SHA256SUMS.txt
+          fi
