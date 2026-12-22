@@ -1,0 +1,137 @@
+{{define "content"}}
+{{$p := .Playlist}}
+<section class="card">
+  <h2>Buat playlist</h2>
+  <p>Playlist adalah daftar video yang diputar saat live. Mode urut memutar sesuai urutan daftar; mode acak mengacak urutannya tiap live mulai. Loop mengulang playlist terus-menerus; tanpa loop, live berhenti sesudah video terakhir. Satu video boleh masuk berkali-kali.</p>
+  <form method="post" action="/playlist" class="inline-form">
+    <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+    <input type="text" name="nama" placeholder="Nama playlist, mis. Ambient Malam" maxlength="80" required aria-label="Nama playlist">
+    <select name="mode" aria-label="Mode urutan">
+      <option value="urut">Urut</option>
+      <option value="acak">Acak</option>
+    </select>
+    <label class="check"><input type="checkbox" name="loop" value="1" checked> Loop</label>
+    <button class="btn" type="submit">Buat playlist</button>
+  </form>
+</section>
+
+<section class="card">
+  <h2>Pilih video</h2>
+  <p>Daftar pilihan video di tiap playlist mengikuti pencarian dan folder di sini. Playlist hanya bisa diisi video; audio dan gambar belum bisa masuk.</p>
+  <form method="get" action="/playlist" class="inline-form">
+    <input type="text" name="cari" value="{{$p.Search}}" placeholder="Cari nama video" aria-label="Cari nama video">
+    <select name="folder" aria-label="Folder video">
+      <option value=""{{if eq $p.FolderFilter ""}} selected{{end}}>Semua folder</option>
+      <option value="0"{{if eq $p.FolderFilter "0"}} selected{{end}}>Tanpa folder</option>
+      {{range $p.Folders}}<option value="{{.ID}}"{{if .Active}} selected{{end}}>{{.Name}} ({{.Count}})</option>{{end}}
+    </select>
+    <button class="btn btn-ghost" type="submit">Saring</button>
+    {{if or $p.Search $p.FolderFilter}}<a href="/playlist">Reset</a>{{end}}
+  </form>
+  <p class="hint">{{len $p.Videos}} video bisa dipilih. Belum ada video? Upload dulu di halaman <a href="/aset?jenis=video">Aset</a>.</p>
+</section>
+
+{{range $p.Playlists}}
+<section class="card asset-card">
+  <div class="playlist-head">
+    <div class="asset-main">
+      <h2 class="asset-name" title="{{.Name}}">{{.Name}}</h2>
+      <div class="asset-meta">{{.Meta}}</div>
+    </div>
+    <div class="asset-actions">
+      <details>
+        <summary>Kelola</summary>
+        <form method="post" action="/playlist/{{.ID}}/ubah" class="inline-form">
+          <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+          <input type="hidden" name="cari" value="{{$p.Search}}">
+          <input type="hidden" name="folder" value="{{$p.FolderFilter}}">
+          <input type="text" name="nama" value="{{.Name}}" maxlength="80" required aria-label="Nama playlist">
+          <select name="mode" aria-label="Mode urutan">
+            <option value="urut"{{if eq .OrderMode "urut"}} selected{{end}}>Urut</option>
+            <option value="acak"{{if eq .OrderMode "acak"}} selected{{end}}>Acak</option>
+          </select>
+          <label class="check"><input type="checkbox" name="loop" value="1"{{if .Loop}} checked{{end}}> Loop</label>
+          <button class="btn btn-ghost" type="submit">Simpan</button>
+        </form>
+        <form method="post" action="/playlist/{{.ID}}/hapus" data-confirm="Hapus playlist ini? Video di dalamnya tetap ada di Aset, tidak ikut terhapus.">
+          <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+          <button class="btn btn-danger" type="submit">Hapus playlist</button>
+        </form>
+      </details>
+    </div>
+  </div>
+
+  {{if .Warnings}}
+  <div class="warn-box" role="alert">
+    <p class="warn-title">Peringatan isi playlist</p>
+    <ul>
+      {{range .Warnings}}<li>{{.}}</li>{{end}}
+    </ul>
+    <p>Playlist tetap bisa disimpan dan dipakai live, tapi sambungan antar video bisa putus atau ditolak platform.</p>
+  </div>
+  {{end}}
+
+  {{if .Items}}
+  <ul class="asset-list playlist-items" data-playlist="{{.ID}}">
+    {{$pl := .}}
+    {{range .Items}}
+    <li class="asset-row" draggable="true" data-item="{{.ID}}">
+      <span class="item-pos" aria-hidden="true">{{.Position}}</span>
+      {{if .ThumbURL}}<img class="asset-thumb" src="{{.ThumbURL}}" alt="" loading="lazy">
+      {{else}}<div class="asset-thumb asset-thumb-empty" aria-hidden="true">▶</div>{{end}}
+      <div class="asset-main">
+        <div class="asset-name" title="{{.Name}}">{{.Name}}</div>
+        <div class="asset-meta">{{.Meta}}</div>
+      </div>
+      <span class="badge {{.BadgeClass}}">{{.Badge}}</span>
+      <div class="row-actions">
+        <form method="post" action="/playlist/{{$pl.ID}}/item/{{.ID}}/naik">
+          <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+          <input type="hidden" name="cari" value="{{$p.Search}}">
+          <input type="hidden" name="folder" value="{{$p.FolderFilter}}">
+          <button class="btn btn-ghost btn-sm" type="submit" title="Naikkan urutan" aria-label="Naikkan {{.Name}}">↑</button>
+        </form>
+        <form method="post" action="/playlist/{{$pl.ID}}/item/{{.ID}}/turun">
+          <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+          <input type="hidden" name="cari" value="{{$p.Search}}">
+          <input type="hidden" name="folder" value="{{$p.FolderFilter}}">
+          <button class="btn btn-ghost btn-sm" type="submit" title="Turunkan urutan" aria-label="Turunkan {{.Name}}">↓</button>
+        </form>
+        <form method="post" action="/playlist/{{$pl.ID}}/item/{{.ID}}/hapus" data-confirm="Keluarkan video ini dari playlist? File aslinya tetap ada di Aset.">
+          <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+          <input type="hidden" name="cari" value="{{$p.Search}}">
+          <input type="hidden" name="folder" value="{{$p.FolderFilter}}">
+          <button class="btn btn-danger btn-sm" type="submit">Keluarkan</button>
+        </form>
+      </div>
+    </li>
+    {{end}}
+  </ul>
+  <p class="hint">Urutan bisa diatur dengan tombol naik/turun, atau seret baris videonya.</p>
+  {{else}}
+  <div class="empty">
+    <p class="t">Playlist ini masih kosong</p>
+    <p>Pilih video di bawah lalu klik Tambah.</p>
+  </div>
+  {{end}}
+
+  <form method="post" action="/playlist/{{.ID}}/item" class="inline-form add-item">
+    <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+    <input type="hidden" name="cari" value="{{$p.Search}}">
+    <input type="hidden" name="folder" value="{{$p.FolderFilter}}">
+    <select name="aset_id" required aria-label="Video yang ditambahkan" class="grow">
+      <option value="">— pilih video —</option>
+      {{range $p.Videos}}<option value="{{.ID}}">{{.Name}}{{if .Meta}} ({{.Meta}}){{end}}</option>{{end}}
+    </select>
+    <button class="btn" type="submit">Tambah</button>
+  </form>
+</section>
+{{else}}
+<section class="card empty">
+  <p class="t">Belum ada playlist</p>
+  <p>Buat playlist pertama lewat form di atas, lalu tambahkan video ke dalamnya.</p>
+</section>
+{{end}}
+
+<script src="/static/playlist.js" data-csrf="{{.CSRF}}" defer></script>
+{{end}}

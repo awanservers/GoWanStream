@@ -1,0 +1,217 @@
+{{define "content"}}
+{{$l := .Live}}
+<section class="card asset-card">
+  <h2 class="list-title">Stream</h2>
+  <p class="hint list-hint">Stream memutar satu video atau satu playlist ke satu tujuan. Satu tujuan hanya boleh dipakai satu stream yang live bersamaan. Mengubah stream, playlist, atau tujuan saat live tidak mengganggu siaran; perubahan berlaku saat start atau restart berikutnya.</p>
+  {{if $l.Streams}}
+  <ul class="asset-list">
+    {{range $l.Streams}}
+    {{$st := .}}
+    <li class="asset-row stream-row" data-stream="{{.ID}}">
+      <div class="asset-main">
+        <div class="asset-name" title="{{.Name}}">{{.Name}} <span class="badge {{.StatusClass}}" data-status-badge>{{.StatusLabel}}</span></div>
+        <div class="asset-meta">{{.SourceLabel}} → tujuan “{{.DestinationName}}”</div>
+        <div class="asset-meta" data-meta>{{.Meta}}</div>
+        <div class="asset-reason" data-error{{if not .LastError}} hidden{{end}}>{{.LastError}}</div>
+      </div>
+      <div class="row-actions stream-actions">
+        <form method="post" action="/live/stream/{{.ID}}/start" data-start-form>
+          <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+          {{if .Warnings}}<input type="hidden" name="peringatan_hash" value="{{.WarningsHash}}"><label class="check confirm-check"><input type="checkbox" name="konfirmasi" value="1" required> Saya paham risikonya, tetap live</label>{{end}}
+          <button class="btn btn-sm" type="submit" data-action="start"{{if .Active}} disabled{{end}}>Start</button>
+        </form>
+        <form method="post" action="/live/stream/{{.ID}}/stop">
+          <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+          <button class="btn btn-ghost btn-sm" type="submit" data-action="stop"{{if not .Active}} disabled{{end}}>Stop</button>
+        </form>
+        <form method="post" action="/live/stream/{{.ID}}/restart" data-start-form>
+          <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+          {{if .Warnings}}<input type="hidden" name="peringatan_hash" value="{{.WarningsHash}}"><label class="check confirm-check"><input type="checkbox" name="konfirmasi" value="1" required> Saya paham risikonya, tetap live</label>{{end}}
+          <button class="btn btn-ghost btn-sm" type="submit" data-action="restart"{{if not .Active}} disabled{{end}}>Restart</button>
+        </form>
+      </div>
+      {{if .Warnings}}
+      <div class="warn-box stream-warn" role="alert">
+        <p class="warn-title">Peringatan sebelum live</p>
+        <ul>
+          {{range .Warnings}}<li>{{.}}</li>{{end}}
+        </ul>
+        <p>Live tetap boleh, tapi centang konfirmasi di tombol Start/Restart dulu. Tanpa centang, server menolak menjalankan stream ini.</p>
+      </div>
+      {{end}}
+      <div class="asset-actions stream-manage">
+        <details>
+          <summary>Kelola</summary>
+          <form method="post" action="/live/stream/{{.ID}}/ubah" data-stream-form>
+            <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+            <div class="field">
+              <label>Nama stream
+                <input type="text" name="nama" value="{{.Name}}" maxlength="80" required>
+              </label>
+            </div>
+            <div class="field">
+              <label>Sumber video tunggal
+                <select name="aset_id" data-source="aset">
+                  <option value="">— tidak pakai video tunggal —</option>
+                  {{range $l.Videos}}<option value="{{.ID}}"{{if eq $st.AssetIDVal .ID}} selected{{end}}>{{.Label}}</option>{{end}}
+                </select>
+              </label>
+            </div>
+            <div class="field">
+              <label>atau sumber playlist
+                <select name="playlist_id" data-source="playlist">
+                  <option value="">— tidak pakai playlist —</option>
+                  {{range $l.Playlists}}<option value="{{.ID}}"{{if eq $st.PlaylistVal .ID}} selected{{end}}>{{.Label}}</option>{{end}}
+                </select>
+              </label>
+              <p class="hint">Pilih salah satu saja. Loop playlist mengikuti pengaturan playlist-nya.</p>
+            </div>
+            <div class="field">
+              <label>Tujuan
+                <select name="tujuan_id" required>
+                  {{range $l.Destinations}}<option value="{{.ID}}"{{if eq $st.DestinationID .ID}} selected{{end}}>{{.Name}} (key {{.KeyMasked}})</option>{{end}}
+                </select>
+              </label>
+            </div>
+            <label class="check"><input type="checkbox" name="loop" value="1"{{if .Loop}} checked{{end}}> Loop video tunggal (mengulang terus)</label>
+            <p class="hint">Perubahan berlaku saat start atau restart berikutnya; yang sedang live tidak berubah.</p>
+            <button class="btn btn-ghost" type="submit">Simpan</button>
+          </form>
+          <form method="post" action="/live/stream/{{.ID}}/hapus" data-confirm="Hapus stream ini? Riwayat live-nya tetap ada di halaman Riwayat.">
+            <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+            <button class="btn btn-danger" type="submit">Hapus stream</button>
+          </form>
+        </details>
+        <details>
+          <summary>Log terakhir</summary>
+          <pre class="stream-log" data-log>{{range .Log}}{{.}}
+{{end}}</pre>
+        </details>
+      </div>
+    </li>
+    {{end}}
+  </ul>
+  {{else}}
+  <div class="empty">
+    <p class="t">Belum ada stream</p>
+    <p>Buat stream pertama lewat form di bawah. Siapkan video di <a href="/aset?jenis=video">Aset</a> atau <a href="/playlist">Playlist</a>, dan tujuan RTMP di bagian Tujuan.</p>
+  </div>
+  {{end}}
+</section>
+
+<section class="card">
+  <h2>Buat stream</h2>
+  <p>Stream adalah satu siaran: satu sumber (video tunggal atau playlist) diputar ke satu tujuan. Video tunggal bisa di-loop; playlist mengikuti pengaturan loop-nya sendiri.</p>
+  <form method="post" action="/live/stream" data-stream-form>
+    <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+    <div class="field">
+      <label for="stream-nama">Nama stream</label>
+      <input type="text" id="stream-nama" name="nama" placeholder="mis. Ambient Malam" maxlength="80" required>
+    </div>
+    <div class="field">
+      <label for="stream-aset">Sumber video tunggal</label>
+      <select id="stream-aset" name="aset_id" data-source="aset">
+        <option value="">— tidak pakai video tunggal —</option>
+        {{range $l.Videos}}<option value="{{.ID}}">{{.Label}}</option>{{end}}
+      </select>
+      {{if not $l.Videos}}<p class="hint">Belum ada video. Upload dulu di halaman <a href="/aset?jenis=video">Aset</a>.</p>{{end}}
+    </div>
+    <div class="field">
+      <label for="stream-playlist">atau sumber playlist</label>
+      <select id="stream-playlist" name="playlist_id" data-source="playlist">
+        <option value="">— tidak pakai playlist —</option>
+        {{range $l.Playlists}}<option value="{{.ID}}">{{.Label}}</option>{{end}}
+      </select>
+      <p class="hint">Pilih salah satu saja: video tunggal atau playlist.</p>
+    </div>
+    <div class="field">
+      <label for="stream-tujuan">Tujuan</label>
+      <select id="stream-tujuan" name="tujuan_id" required>
+        <option value="">— pilih tujuan —</option>
+        {{range $l.Destinations}}<option value="{{.ID}}">{{.Name}} (key {{.KeyMasked}})</option>{{end}}
+      </select>
+      {{if not $l.Destinations}}<p class="hint">Belum ada tujuan. Tambahkan dulu di bagian Tujuan di bawah.</p>{{end}}
+    </div>
+    <label class="check"><input type="checkbox" name="loop" value="1" checked> Loop video tunggal (mengulang terus)</label>
+    <p class="hint">Tanpa loop, live berhenti sendiri sesudah video selesai dan tercatat “selesai” di Riwayat.</p>
+    <button class="btn" type="submit">Buat stream</button>
+  </form>
+</section>
+
+<section class="card">
+  <h2>Tambah tujuan</h2>
+  <p>Tujuan adalah alamat server live platform (YouTube, Facebook, Twitch, atau server RTMP sendiri) beserta stream key-nya. URL hanya alamat servernya, contoh <span class="mono">rtmp://a.rtmp.youtube.com/live2</span>; stream key diisi terpisah dan disimpan terenkripsi. Sesudah disimpan, stream key tidak pernah tampil utuh lagi, hanya 4 karakter terakhirnya.</p>
+  <form method="post" action="/live/tujuan">
+    <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+    <div class="field">
+      <label for="tujuan-nama">Nama tujuan</label>
+      <input type="text" id="tujuan-nama" name="nama" placeholder="mis. YouTube Utama" maxlength="80" required>
+    </div>
+    <div class="field">
+      <label for="tujuan-url">URL RTMP</label>
+      <input type="text" id="tujuan-url" name="url" placeholder="rtmp://a.rtmp.youtube.com/live2" required autocomplete="off" spellcheck="false">
+      <p class="hint">Harus diawali rtmp:// atau rtmps://, tanpa username/password dan tanpa tanda tanya (?…). Stream key jangan ditempel di URL.</p>
+    </div>
+    <div class="field">
+      <label for="tujuan-key">Stream key</label>
+      <input type="password" id="tujuan-key" name="stream_key" placeholder="Salin dari halaman live platform" required autocomplete="off">
+    </div>
+    <button class="btn" type="submit">Simpan tujuan</button>
+  </form>
+</section>
+
+<section class="card asset-card">
+  <h2 class="list-title">Tujuan tersimpan</h2>
+  <p class="hint list-hint">Mengubah URL atau stream key tujuan yang sedang live tidak mengganggu siaran; perubahan berlaku saat stream di-start atau di-restart berikutnya.</p>
+  {{if $l.Destinations}}
+  <ul class="asset-list">
+    {{range $l.Destinations}}
+    <li class="asset-row">
+      <div class="asset-main">
+        <div class="asset-name" title="{{.Name}}">{{.Name}}</div>
+        <div class="asset-meta mono ellipsis" title="{{.RTMPURL}}">{{.RTMPURL}}</div>
+        <div class="asset-meta">Stream key <span class="mono">{{.KeyMasked}}</span>{{if not .KeyReadable}} — <span class="asset-reason">tidak bisa dibaca, kunci enkripsi server berubah. Ganti stream key lewat Kelola.</span>{{end}}</div>
+      </div>
+      <div class="asset-actions">
+        <details>
+          <summary>Kelola</summary>
+          <form method="post" action="/live/tujuan/{{.ID}}/ubah">
+            <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+            <div class="field">
+              <label>Nama tujuan
+                <input type="text" name="nama" value="{{.Name}}" maxlength="80" required>
+              </label>
+            </div>
+            <div class="field">
+              <label>URL RTMP
+                <input type="text" name="url" value="{{.RTMPURL}}" required autocomplete="off" spellcheck="false">
+              </label>
+            </div>
+            <div class="field">
+              <label>Stream key baru
+                <input type="password" name="stream_key_baru" placeholder="Kosongkan bila tidak diganti (sekarang {{.KeyMasked}})" autocomplete="off">
+              </label>
+              <p class="hint">Kosong berarti stream key lama tetap dipakai. Isi hanya bila mau mengganti key.</p>
+            </div>
+            <button class="btn btn-ghost" type="submit">Simpan</button>
+          </form>
+          <form method="post" action="/live/tujuan/{{.ID}}/hapus" data-confirm="Hapus tujuan ini beserta stream key-nya?">
+            <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+            <button class="btn btn-danger" type="submit">Hapus tujuan</button>
+          </form>
+        </details>
+      </div>
+    </li>
+    {{end}}
+  </ul>
+  {{else}}
+  <div class="empty">
+    <p class="t">Belum ada tujuan</p>
+    <p>Tambahkan tujuan pertama lewat form di atas.</p>
+  </div>
+  {{end}}
+</section>
+
+<script src="/static/playlist.js" data-csrf="{{.CSRF}}" defer></script>
+<script src="/static/live.js" defer></script>
+{{end}}

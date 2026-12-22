@@ -1,0 +1,105 @@
+{{define "layout"}}<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.Title}} — GoWanStream</title>
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<header class="mobile-top">
+  <div class="brand">{{template "logo" .}}<span class="name">GoWanStream</span></div>
+  <div class="mobile-user">
+    {{template "lonceng" .}}
+    <span class="u">{{.Username}}</span>
+    <form method="post" action="/logout">
+      <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+      <button class="logout-btn" type="submit" title="Keluar" aria-label="Keluar">{{template "icon-keluar" .}}</button>
+    </form>
+  </div>
+</header>
+<div class="layout">
+  <aside class="sidebar">
+    <div class="side-top">
+      <div class="brand">{{template "logo" .}}<span class="name">GoWanStream</span></div>
+      {{template "lonceng" .}}
+    </div>
+    <nav class="nav" aria-label="Menu utama">
+      {{range .Menus}}<a href="{{.Path}}"{{if .Active}} class="active" aria-current="page"{{end}}>{{.Icon}}{{.Label}}</a>
+      {{end}}
+    </nav>
+    <div class="spacer"></div>
+    <div class="side-user">
+      <div class="avatar" aria-hidden="true">{{.Initial}}</div>
+      <div class="who">
+        <div class="u">{{.Username}}</div>
+        <div class="role">Admin</div>
+      </div>
+      <form method="post" action="/logout">
+        <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+        <button class="logout-btn" type="submit" title="Keluar" aria-label="Keluar">{{template "icon-keluar" .}}</button>
+      </form>
+    </div>
+    <div class="version">v{{.Version}}{{if .Commit}} · {{.Commit}}{{end}}</div>
+  </aside>
+
+  <main class="main">
+    <div class="page-head">
+      <h1>{{.Heading}}</h1>
+      <p>{{.Description}}</p>
+    </div>
+    <div class="content">
+      {{if .Error}}<div class="alert alert-error" role="alert">{{.Error}}</div>{{end}}
+      {{if .Notice}}<div class="alert alert-ok" role="status">{{.Notice}}</div>{{end}}
+      {{template "content" .}}
+    </div>
+  </main>
+</div>
+
+<nav class="bottom-nav" aria-label="Menu utama">
+  {{range .Menus}}<a href="{{.Path}}"{{if .Active}} class="active" aria-current="page"{{end}}>{{.Icon}}<span>{{.Label}}</span></a>
+  {{end}}
+</nav>
+</body>
+</html>
+{{end}}
+
+{{define "logo"}}<svg class="mark" width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><rect x="1" y="1" width="28" height="28" rx="8" fill="#243143" stroke="#334155"/><path d="M12 9.5v11l9-5.5z" fill="#4ADE80"/></svg>{{end}}
+
+{{define "icon-keluar"}}<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/></svg>{{end}}
+
+{{define "lonceng"}}
+<details class="notif">
+  <summary class="notif-btn" title="Notifikasi" aria-label="Notifikasi{{if .Notif.Badge}}: {{.Notif.Badge}} kegagalan dalam 24 jam terakhir{{end}}">
+    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 8-3 8h18s-3-1-3-8"/><path d="M13.7 20a2 2 0 0 1-3.4 0"/></svg>
+    {{if .Notif.Badge}}<span class="notif-badge">{{.Notif.Badge}}</span>{{end}}
+  </summary>
+  <div class="notif-panel">
+    {{if .Notif.Empty}}
+    <p class="notif-empty">Tidak ada notifikasi. Kegagalan 24 jam terakhir, stream yang sedang live, dan jadwal terdekat akan tampil di sini.</p>
+    {{else}}
+    {{if .Notif.Gagal}}
+    <p class="notif-head">Gagal dalam 24 jam terakhir</p>
+    {{range .Notif.Gagal}}<a class="notif-item" href="{{.Href}}"><span class="notif-title">{{.Title}}</span><span class="notif-detail">{{.Detail}}</span></a>
+    {{end}}
+    {{if .Notif.GagalLain}}<a class="notif-item" href="/riwayat"><span class="notif-detail">+{{.Notif.GagalLain}} kegagalan lain — lihat Riwayat</span></a>{{end}}
+    {{end}}
+    {{if .Notif.Dilewati}}
+    <p class="notif-head">Jadwal dilewati dalam 24 jam terakhir</p>
+    {{range .Notif.Dilewati}}<a class="notif-item" href="{{.Href}}"><span class="notif-title">{{.Title}}</span><span class="notif-detail">{{.Detail}}</span></a>
+    {{end}}
+    {{end}}
+    {{if .Notif.Live}}
+    <p class="notif-head">Sedang live</p>
+    {{range .Notif.Live}}<a class="notif-item" href="{{.Href}}"><span class="notif-title">{{.Title}}</span><span class="notif-detail">{{.Detail}}</span></a>
+    {{end}}
+    {{end}}
+    {{if .Notif.Next}}
+    <p class="notif-head">Jadwal terdekat</p>
+    <a class="notif-item" href="{{.Notif.Next.Href}}"><span class="notif-title">{{.Notif.Next.Title}}</span><span class="notif-detail">{{.Notif.Next.Detail}}</span></a>
+    {{end}}
+    {{end}}
+  </div>
+</details>
+{{end}}

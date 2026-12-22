@@ -1,0 +1,39 @@
+{{define "auth"}}<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Setup awal — GoWanStream</title>
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<div class="auth-wrap">
+  <main class="auth-card">
+    <div class="brand">{{template "logo" .}}<span class="name">GoWanStream</span></div>
+    <h1>Setup awal</h1>
+    <p class="sub">Buat akun admin pertama. Halaman ini hanya muncul sekali, sebelum ada akun.</p>
+    {{if .Error}}<div class="alert alert-error" role="alert">{{.Error}}</div>{{end}}
+    <form method="post" action="/setup">
+      <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+      <div class="field">
+        <label for="username">Username</label>
+        <input type="text" id="username" name="username" value="{{.Username}}" autocomplete="username" autocapitalize="none" spellcheck="false" required autofocus>
+        <div class="hint">3–32 karakter: huruf, angka, titik, garis bawah, atau strip.</div>
+      </div>
+      <div class="field">
+        <label for="password">Password</label>
+        <input type="password" id="password" name="password" autocomplete="new-password" minlength="8" required>
+        <div class="hint">Minimal 8 karakter.</div>
+      </div>
+      <div class="field">
+        <label for="confirm_password">Ulangi password</label>
+        <input type="password" id="confirm_password" name="confirm_password" autocomplete="new-password" minlength="8" required>
+      </div>
+      <button class="btn btn-block" type="submit">Buat akun admin</button>
+    </form>
+  </main>
+</div>
+</body>
+</html>
+{{end}}

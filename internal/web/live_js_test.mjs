@@ -1,0 +1,210 @@
+// Tes live.js asli (SSE status + reconnect + pilihan sumber) dengan
+// DOM/EventSource minimal, tanpa dependensi baru. Jalankan:
+//   node --test internal/web/live_js_test.mjs
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { dirname, join } from "node:path";
+import vm from "node:vm";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const source = readFileSync(join(here, "static", "live.js"), "utf8");
+
+function el(extra = {}) {
+  return Object.assign(
+    {
+      textContent: "",
+      className: "",
+      hidden: false,
+      disabled: false,
+      value: "",
+      listeners: {},
+      addEventListener(type, fn) { this.listeners[type] = fn; },
+      fire(type) { if (this.listeners[type]) this.listeners[type](); },
+    },
+    extra,
+  );
+}
+
+function makeWorld({ withRow = true } = {}) {
+  const badge = el({ className: "badge", textContent: "Berhenti" });
+  const meta = el();
+  const err = el({ hidden: true });
+  const log = el();
+  const buttons = ["start", "stop", "restart"].map((action) =>
+    el({ getAttribute: (n) => (n === "data-action" ? action : null) }),
+  );
+  const byAction = Object.fromEntries(
+    buttons.map((b) => [b.getAttribute("data-action"), b]),
+  );
+  const row = el({
+    getAttribute: (n) => (n === "data-stream" ? "7" : null),
+    querySelector(sel) {
+      return {
+        "[data-status-badge]": badge,
+        "[data-meta]": meta,
+        "[data-error]": err,
+        "[data-log]": log,
+      }[sel] || null;
+    },
+    querySelectorAll(sel) {
+      assert.equal(sel, "[data-action]");
+      return buttons;
+    },
+  });
+  const aset = el();
+  const playlist = el();
+  const form = el({
+    querySelector(sel) {
+      return { '[data-source="aset"]': aset, '[data-source="playlist"]': playlist }[sel] || null;
+    },
+  });
+  const sources = [];
+  class FakeEventSource {
+    constructor(url) {
+      this.url = url;
+      this.listeners = {};
+      this.closed = false;
+      sources.push(this);
+    }
+    addEventListener(type, fn) { this.listeners[type] = fn; }
+    close() { this.closed = true; }
+    emitStatus(payload) {
+      this.listeners.status({ data: JSON.stringify(payload) });
+    }
+  }
+  const timers = [];
+  const sandbox = {
+    document: {
+      querySelectorAll(sel) {
+        if (sel === "form[data-stream-form]") return [form];
+        if (sel === "[data-stream]") return withRow ? [row] : [];
+        throw new Error("selector tak dikenal: " + sel);
+      },
+    },
+    EventSource: FakeEventSource,
+    setTimeout(fn, delay) {
+      timers.push({ fn, delay });
+      return timers.length;
+    },
+    Date,
+    JSON,
+    console,
+  };
+  vm.createContext(sandbox);
+  vm.runInContext(source, sandbox);
+  return { badge, meta, err, log, byAction, aset, playlist, sources, timers };
+}
+
+test("event status live memperbarui badge, meta, tombol, log", () => {
+  const w = makeWorld();
+  assert.equal(w.sources.length, 1);
+  assert.equal(w.sources[0].url, "/live/events");
+  w.sources[0].emitStatus({
+    streams: [{
+      id: 7, status: "live", statusLabel: "LIVE", active: true,
+      uptimeSeconds: 3725, bitrateKbps: 612.4, frame: 12345,
+      retryCount: 0, lastError: "", log: ["mulai", "frame ok"],
+    }],
+  });
+  assert.equal(w.badge.textContent, "LIVE");
+  assert.equal(w.badge.className, "badge badge-ready");
+  assert.equal(w.meta.textContent, "berjalan 1:02:05 · 612 kbps · frame 12345");
+  assert.equal(w.byAction.start.disabled, true);
+  assert.equal(w.byAction.stop.disabled, false);
+  assert.equal(w.byAction.restart.disabled, false);
+  assert.equal(w.log.textContent, "mulai\nframe ok\n");
+  assert.equal(w.err.hidden, true);
+});
+
+test("retrying menampilkan hitung mundur + alasan; berhenti mengaktifkan Start", () => {
+  const w = makeWorld();
+  w.sources[0].emitStatus({
+    streams: [{
+      id: 7, status: "retrying", statusLabel: "Mencoba lagi", active: true,
+      uptimeSeconds: 65, bitrateKbps: 0, frame: 0, retryCount: 2,
+      nextRetryAt: new Date(Date.now() + 4000).toISOString(),
+      lastError: "koneksi RTMP putus", log: [],
+    }],
+  });
+  assert.equal(w.badge.className, "badge badge-proses");
+  assert.match(w.meta.textContent, /berjalan 1:05 · percobaan berikutnya dalam [34] detik \(retry ke-2\)/);
+  assert.equal(w.err.textContent, "koneksi RTMP putus");
+  assert.equal(w.err.hidden, false);
+
+  w.sources[0].emitStatus({
+    streams: [{
+      id: 7, status: "stopped", statusLabel: "Berhenti", active: false,
+      uptimeSeconds: 0, bitrateKbps: 0, frame: 0, retryCount: 0,
+      lastError: "", log: [],
+    }],
+  });
+  assert.equal(w.meta.textContent, "");
+  assert.equal(w.byAction.start.disabled, false);
+  assert.equal(w.byAction.stop.disabled, true);
+  // Restart hanya saat aktif; saat berhenti ia bukan Start kedua.
+  assert.equal(w.byAction.restart.disabled, true);
+
+  // Gagal sama seperti berhenti: Start aktif, Restart nonaktif.
+  w.sources[0].emitStatus({
+    streams: [{
+      id: 7, status: "failed", statusLabel: "Gagal", active: false,
+      uptimeSeconds: 0, bitrateKbps: 0, frame: 0, retryCount: 0,
+      lastError: "koneksi RTMP putus", log: [],
+    }],
+  });
+  assert.equal(w.byAction.start.disabled, false);
+  assert.equal(w.byAction.stop.disabled, true);
+  assert.equal(w.byAction.restart.disabled, true);
+
+  // Aktif (termasuk stopping): Restart aktif, Start nonaktif.
+  for (const status of ["starting", "live", "retrying", "stopping"]) {
+    w.sources[0].emitStatus({
+      streams: [{
+        id: 7, status, statusLabel: status, active: true,
+        uptimeSeconds: 1, bitrateKbps: 0, frame: 0, retryCount: 0,
+        lastError: "", log: [],
+      }],
+    });
+    assert.equal(w.byAction.start.disabled, true, status);
+    assert.equal(w.byAction.stop.disabled, false, status);
+    assert.equal(w.byAction.restart.disabled, false, status);
+  }
+});
+
+test("koneksi putus menyambung lagi dengan jeda bertingkat, reset sesudah event", () => {
+  const w = makeWorld();
+  // Putus pertama: tutup + jadwal 1 detik.
+  w.sources[0].onerror();
+  assert.equal(w.sources[0].closed, true);
+  assert.equal(w.timers.length, 1);
+  assert.equal(w.timers[0].delay, 1000);
+  // onerror dobel tidak menjadwalkan dua kali.
+  w.timers[0].fn();
+  assert.equal(w.sources.length, 2);
+  // Putus lagi tanpa event: jeda naik.
+  w.sources[1].onerror();
+  assert.equal(w.timers[1].delay, 2000);
+  w.timers[1].fn();
+  // Event masuk mereset hitungan jeda.
+  w.sources[2].emitStatus({ streams: [] });
+  w.sources[2].onerror();
+  assert.equal(w.timers[2].delay, 1000);
+});
+
+test("pilihan sumber video/playlist saling mengosongkan", () => {
+  const w = makeWorld();
+  w.aset.value = "3";
+  w.playlist.value = "9";
+  w.aset.fire("change");
+  assert.equal(w.playlist.value, "");
+  w.playlist.value = "9";
+  w.playlist.fire("change");
+  assert.equal(w.aset.value, "");
+});
+
+test("tanpa baris stream tidak membuka koneksi SSE", () => {
+  const w = makeWorld({ withRow: false });
+  assert.equal(w.sources.length, 0);
+});

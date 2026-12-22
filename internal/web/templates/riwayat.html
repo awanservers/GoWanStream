@@ -1,0 +1,33 @@
+{{define "content"}}
+{{$r := .Riwayat}}
+<section class="card asset-card">
+  <h2 class="list-title">Riwayat live</h2>
+  <p class="hint list-hint">Terbaru di atas. Semua jam zona waktu aplikasi {{$r.Timezone}}. Stream yang sudah dihapus tetap tercatat namanya di sini.</p>
+  {{if $r.Runs}}
+  <ul class="asset-list">
+    {{range $r.Runs}}
+    <li class="asset-row">
+      <div class="asset-main">
+        <div class="asset-name" title="{{.StreamName}}">{{.StreamName}}{{if .Deleted}} <span class="asset-meta">(sudah dihapus)</span>{{end}} <span class="badge {{.ResultClass}}">{{.ResultLabel}}</span></div>
+        <div class="asset-meta">Mulai {{.Started}} · Selesai {{.Finished}} · Durasi {{.Duration}} · {{.OwnerLabel}}</div>
+        {{if .Reason}}<div class="asset-meta">{{.Reason}}</div>{{end}}
+        {{if .Warning}}<div class="asset-reason">Peringatan saat mulai: {{.Warning}}</div>{{end}}
+      </div>
+    </li>
+    {{end}}
+  </ul>
+  {{if gt $r.TotalPages 1}}
+  <div class="pagination">
+    {{if $r.PrevPage}}<a class="btn btn-ghost btn-sm" href="/riwayat?halaman={{$r.PrevPage}}">← Lebih baru</a>{{end}}
+    <span class="asset-meta">Halaman {{$r.Page}} dari {{$r.TotalPages}} ({{$r.Total}} catatan)</span>
+    {{if $r.NextPage}}<a class="btn btn-ghost btn-sm" href="/riwayat?halaman={{$r.NextPage}}">Lebih lama →</a>{{end}}
+  </div>
+  {{end}}
+  {{else}}
+  <div class="empty">
+    <p class="t">Belum ada riwayat</p>
+    <p>Riwayat terisi sesudah ada live yang berjalan. Mulai dari halaman <a href="/live">Live</a>.</p>
+  </div>
+  {{end}}
+</section>
+{{end}}

@@ -1,0 +1,51 @@
+{{define "content"}}
+<section class="card">
+  <h2>Aplikasi</h2>
+  <div class="kv"><span class="k">Zona waktu aktif</span><span class="v">{{.Pengaturan.Timezone}}</span></div>
+  <div class="kv"><span class="k">Batas upload per file</span><span class="v">{{.Pengaturan.MaxUploadText}}</span></div>
+  <div class="kv"><span class="k">Versi</span><span class="v">v{{.Version}}{{if .Commit}} · {{.Commit}}{{end}}</span></div>
+  <form method="post" action="/pengaturan/aplikasi">
+    <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+    <div class="field">
+      <label for="timezone">Zona waktu</label>
+      <select id="timezone" name="timezone">
+        {{range .Pengaturan.Zona}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>
+        {{end}}
+      </select>
+      <div class="hint">Dipakai untuk jadwal dan semua tampilan jam. Jadwal harian mengikuti jam dinding zona baru (19.00 tetap 19.00) dan run berikutnya dihitung ulang saat disimpan. Jendela jadwal yang sedang berjalan tidak diubah, dan jadwal yang hari ini sudah jalan, gagal, atau dihentikan tidak dijalankan lagi hari yang sama sesudah ganti zona.</div>
+    </div>
+    <div class="field">
+      <label for="timezone_custom">Zona lain (nama IANA)</label>
+      <input type="text" id="timezone_custom" name="timezone_custom" placeholder="mis. Asia/Manila" autocomplete="off">
+      <div class="hint">Kosongkan bila memakai pilihan daftar di atas. Bila diisi, isian ini yang dipakai.</div>
+    </div>
+    <div class="field">
+      <label for="max_upload_gb">Batas upload per file (GB)</label>
+      <input type="number" id="max_upload_gb" name="max_upload_gb" value="{{.Pengaturan.MaxUploadGB}}" min="0.001" max="1024" step="any" required>
+      <div class="hint">1 GB = 1024 MB. Berlaku langsung untuk upload berikutnya, tanpa restart. Upload yang sedang berjalan tidak dipotong.</div>
+    </div>
+    <button class="btn" type="submit">Simpan pengaturan</button>
+  </form>
+</section>
+<section class="card">
+  <h2>Ganti password</h2>
+  <p>Sesudah password diganti, sesi login di perangkat lain dicabut. Sesi ini tetap masuk.</p>
+  <form method="post" action="/pengaturan/password">
+    <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+    <div class="field">
+      <label for="current_password">Password lama</label>
+      <input type="password" id="current_password" name="current_password" autocomplete="current-password" required>
+    </div>
+    <div class="field">
+      <label for="new_password">Password baru</label>
+      <input type="password" id="new_password" name="new_password" autocomplete="new-password" minlength="8" required>
+      <div class="hint">Minimal 8 karakter.</div>
+    </div>
+    <div class="field">
+      <label for="confirm_password">Ulangi password baru</label>
+      <input type="password" id="confirm_password" name="confirm_password" autocomplete="new-password" minlength="8" required>
+    </div>
+    <button class="btn" type="submit">Ganti password</button>
+  </form>
+</section>
+{{end}}

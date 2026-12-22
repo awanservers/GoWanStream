@@ -1,0 +1,93 @@
+{{define "content"}}
+<section class="card">
+  <div class="section-head">
+    <h2>Sedang live</h2>
+    <a href="/live">Buka Live</a>
+  </div>
+  {{if .Beranda.Live}}
+  <ul class="dash-list">
+    {{range .Beranda.Live}}
+    <li class="dash-row">
+      <div class="dash-main">
+        <div class="dash-name">{{.Name}}</div>
+        <div class="dash-meta">{{.OwnerLabel}}{{if .Meta}} · {{.Meta}}{{end}}</div>
+      </div>
+      <span class="badge {{.StatusClass}}">{{.StatusLabel}}</span>
+    </li>
+    {{end}}
+  </ul>
+  {{else if .Beranda.StreamCount}}
+  <p class="empty-line">Tidak ada stream yang live sekarang. Mulai dari halaman <a href="/live">Live</a> atau buat <a href="/jadwal">jadwal</a> supaya live berjalan otomatis.</p>
+  {{else}}
+  <p class="empty-line">Belum ada stream. <a href="/aset">Upload video</a> dulu, lalu <a href="/live">buat stream</a> untuk mulai live.</p>
+  {{end}}
+</section>
+
+<section class="card">
+  <div class="section-head">
+    <h2>Jadwal terdekat</h2>
+    <a href="/jadwal">Buka Jadwal</a>
+  </div>
+  {{if .Beranda.Jadwal}}
+  <ul class="dash-list">
+    {{range .Beranda.Jadwal}}
+    <li class="dash-row">
+      <div class="dash-main">
+        <div class="dash-name">{{.StreamName}}</div>
+        <div class="dash-meta">{{.Pattern}} · durasi {{.Duration}}</div>
+      </div>
+      <div class="dash-side">{{.NextRun}}</div>
+    </li>
+    {{end}}
+  </ul>
+  {{else}}
+  <p class="empty-line">Belum ada jadwal aktif berikutnya. <a href="/jadwal">Buat jadwal</a> supaya stream mulai dan berhenti live otomatis. Semua jam dalam zona waktu aplikasi {{.Beranda.Timezone}}.</p>
+  {{end}}
+</section>
+
+<section class="card">
+  <div class="section-head">
+    <h2>Aset dan playlist</h2>
+    <a href="/aset">Buka Aset</a>
+  </div>
+  <div class="kv"><span class="k">Video</span><span class="v">{{.Beranda.Video}}</span></div>
+  <div class="kv"><span class="k">Audio</span><span class="v">{{.Beranda.Audio}}</span></div>
+  <div class="kv"><span class="k">Gambar</span><span class="v">{{.Beranda.Gambar}}</span></div>
+  {{if .Beranda.BelumReady}}<div class="kv"><span class="k">BELUM READY</span><span class="v">{{.Beranda.BelumReady}} aset — alasannya tampil di halaman Aset</span></div>{{end}}
+  {{if .Beranda.Memproses}}<div class="kv"><span class="k">Sedang diperiksa</span><span class="v">{{.Beranda.Memproses}} aset</span></div>{{end}}
+  <div class="kv"><span class="k">Playlist</span><span class="v">{{.Beranda.Playlist}}{{if .Beranda.Playlist}} ({{.Beranda.PlaylistItems}} video){{end}}</span></div>
+  {{if and (not .Beranda.Video) (not .Beranda.Audio) (not .Beranda.Gambar)}}
+  <p class="empty-line">Belum ada aset. <a href="/aset">Upload video</a> untuk bahan live.</p>
+  {{end}}
+</section>
+
+<section class="card">
+  <div class="section-head">
+    <h2>Riwayat terakhir</h2>
+    <a href="/riwayat">Buka Riwayat</a>
+  </div>
+  {{if .Beranda.Runs}}
+  <ul class="dash-list">
+    {{range .Beranda.Runs}}
+    <li class="dash-row">
+      <div class="dash-main">
+        <div class="dash-name">{{.StreamName}}</div>
+        <div class="dash-meta">{{.Started}}{{if .Reason}} · {{.Reason}}{{end}}</div>
+      </div>
+      <span class="badge {{.ResultClass}}">{{.ResultLabel}}</span>
+    </li>
+    {{end}}
+  </ul>
+  {{else}}
+  <p class="empty-line">Belum ada riwayat live. Hasil tiap live, termasuk yang gagal dan jadwal yang dilewati, akan tercatat di sini.</p>
+  {{end}}
+</section>
+
+<section class="card">
+  <h2>Server</h2>
+  <div class="kv"><span class="k">Sisa disk folder data</span><span class="v">{{if .Beranda.DiskFree}}{{.Beranda.DiskFree}}{{else}}tidak terbaca{{end}}</span></div>
+  <div class="kv"><span class="k">Server berjalan</span><span class="v">{{.Beranda.Uptime}}</span></div>
+  <div class="kv"><span class="k">Zona waktu aplikasi</span><span class="v">{{.Beranda.Timezone}}</span></div>
+  <div class="kv"><span class="k">Versi</span><span class="v">v{{.Version}}{{if .Commit}} · {{.Commit}}{{end}}</span></div>
+</section>
+{{end}}

@@ -1,0 +1,134 @@
+{{define "content"}}
+{{$a := .Aset}}
+<nav class="tabs" aria-label="Jenis aset">
+  {{range $a.Tabs}}<a href="/aset?jenis={{.Kind}}" class="tab tab-{{.Kind}}{{if .Active}} active{{end}}"{{if .Active}} aria-current="page"{{end}}>{{.Label}} <span class="tab-count">{{.Count}}</span></a>
+  {{end}}
+</nav>
+
+{{if $a.Notices}}
+<section class="card notices" aria-label="Upload ditolak">
+  <h2>Upload ditolak</h2>
+  {{range $a.Notices}}
+  <div class="notice-row">
+    <p><strong>{{.Name}}</strong> — {{.Message}} <span class="notice-date">{{.Date}}</span></p>
+    <form method="post" action="/aset/pemberitahuan/{{.ID}}/tutup">
+      <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+      <input type="hidden" name="jenis" value="{{$a.Kind}}">
+      <button class="btn btn-ghost" type="submit">Tutup</button>
+    </form>
+  </div>
+  {{end}}
+</section>
+{{end}}
+
+<section class="card">
+  <h2>Upload {{if eq $a.Kind "video"}}video{{else if eq $a.Kind "audio"}}audio{{else}}gambar{{end}}</h2>
+  <p>Seret file ke kotak di bawah, atau klik untuk memilih. Bisa banyak file sekaligus, maksimal {{$a.MaxUploadText}} per file. Kalau koneksi putus di tengah, seret file yang sama lagi dan upload dilanjutkan dari titik terakhir. Sesudah upload, isi file diperiksa otomatis; file yang isinya tidak cocok akan ditolak dan alasannya tampil di halaman ini.</p>
+  <div id="dropzone" class="dropzone" tabindex="0" role="button" aria-label="Pilih atau seret file untuk diupload">
+    <p class="dz-title">Seret file ke sini</p>
+    <p class="dz-sub">atau klik untuk memilih file</p>
+  </div>
+  <input type="file" id="file-input" multiple accept="{{$a.Accept}}" hidden>
+  <div class="upload-target">
+    <label for="upload-folder">Simpan ke folder</label>
+    <select id="upload-folder">
+      <option value="">Tanpa folder</option>
+      {{range $a.Folders}}<option value="{{.ID}}"{{if .Active}} selected{{end}}>{{.Name}}</option>{{end}}
+    </select>
+  </div>
+  <ul id="upload-list" class="upload-list"></ul>
+</section>
+
+<section class="card">
+  <div class="folder-bar">
+    <a href="/aset?jenis={{$a.Kind}}" class="chip{{if eq $a.FolderFilter ""}} active{{end}}">Semua</a>
+    <a href="/aset?jenis={{$a.Kind}}&folder=0" class="chip{{if eq $a.FolderFilter "0"}} active{{end}}">Tanpa folder</a>
+    {{range $a.Folders}}<a href="/aset?jenis={{$a.Kind}}&folder={{.ID}}" class="chip{{if .Active}} active{{end}}">{{.Name}} <span class="tab-count">{{.Count}}</span></a>
+    {{end}}
+  </div>
+  <form method="post" action="/aset/folder" class="inline-form">
+    <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+    <input type="hidden" name="jenis" value="{{$a.Kind}}">
+    <input type="text" name="nama" placeholder="Nama folder baru" maxlength="80" required aria-label="Nama folder baru">
+    <button class="btn btn-ghost" type="submit">Buat folder</button>
+  </form>
+  {{if $a.SelectedID}}
+  <div class="folder-actions">
+    <form method="post" action="/aset/folder/{{$a.SelectedID}}/rename" class="inline-form">
+      <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+      <input type="hidden" name="jenis" value="{{$a.Kind}}">
+      <input type="text" name="nama" value="{{$a.FolderName}}" maxlength="80" required aria-label="Nama folder">
+      <button class="btn btn-ghost" type="submit">Ganti nama folder</button>
+    </form>
+    <form method="post" action="/aset/folder/{{$a.SelectedID}}/hapus" data-confirm="Hapus folder ini? Aset di dalamnya pindah ke tanpa folder, tidak ikut terhapus.">
+      <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+      <input type="hidden" name="jenis" value="{{$a.Kind}}">
+      <button class="btn btn-danger" type="submit">Hapus folder</button>
+    </form>
+  </div>
+  {{end}}
+</section>
+
+<section class="card asset-card">
+  {{if $a.Assets}}
+  <ul class="asset-list">
+    {{range $a.Assets}}
+    <li class="asset-row">
+      {{if .ThumbURL}}<img class="asset-thumb" src="{{.ThumbURL}}" alt="" loading="lazy">
+      {{else}}<div class="asset-thumb asset-thumb-empty" aria-hidden="true">{{if eq $a.Kind "audio"}}♪{{else if eq $a.Kind "gambar"}}▦{{else}}▶{{end}}</div>{{end}}
+      <div class="asset-main">
+        <div class="asset-name" title="{{.Name}}">{{.Name}}</div>
+        <div class="asset-meta">{{.Meta}}</div>
+        {{if .Reason}}<div class="asset-reason">{{.Reason}}</div>{{end}}
+      </div>
+      <span class="badge {{.BadgeClass}}">{{.Badge}}</span>
+      {{if .ProbeUlang}}
+      <form method="post" action="/aset/{{.ID}}/probe-ulang">
+        <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+        <input type="hidden" name="jenis" value="{{$a.Kind}}">
+        <input type="hidden" name="folder" value="{{$a.FolderFilter}}">
+        <button class="btn btn-ghost" type="submit">Periksa ulang</button>
+      </form>
+      {{end}}
+      <div class="asset-actions">
+        <details>
+          <summary>Kelola</summary>
+          <form method="post" action="/aset/{{.ID}}/rename" class="inline-form">
+            <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+            <input type="hidden" name="jenis" value="{{$a.Kind}}">
+            <input type="hidden" name="folder" value="{{$a.FolderFilter}}">
+            <input type="text" name="nama" value="{{.Name}}" maxlength="200" required aria-label="Nama aset">
+            <button class="btn btn-ghost" type="submit">Ganti nama</button>
+          </form>
+          <form method="post" action="/aset/{{.ID}}/pindah" class="inline-form">
+            <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+            <input type="hidden" name="jenis" value="{{$a.Kind}}">
+            <input type="hidden" name="folder" value="{{$a.FolderFilter}}">
+            <select name="folder_id" aria-label="Pindah ke folder">
+              <option value="0"{{if eq .FolderID 0}} selected{{end}}>Tanpa folder</option>
+              {{$fid := .FolderID}}
+              {{range $a.Folders}}<option value="{{.ID}}"{{if eq .ID $fid}} selected{{end}}>{{.Name}}</option>{{end}}
+            </select>
+            <button class="btn btn-ghost" type="submit">Pindah</button>
+          </form>
+          <form method="post" action="/aset/{{.ID}}/hapus" data-confirm="Hapus aset ini permanen beserta filenya?">
+            <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+            <input type="hidden" name="jenis" value="{{$a.Kind}}">
+            <input type="hidden" name="folder" value="{{$a.FolderFilter}}">
+            <button class="btn btn-danger" type="submit">Hapus aset</button>
+          </form>
+        </details>
+      </div>
+    </li>
+    {{end}}
+  </ul>
+  {{else}}
+  <div class="empty">
+    <p class="t">Belum ada aset di sini</p>
+    <p>Upload file lewat kotak di atas, nanti daftarnya tampil di sini.</p>
+  </div>
+  {{end}}
+</section>
+
+<script src="/static/aset.js" data-csrf="{{.CSRF}}" data-jenis="{{$a.Kind}}" defer></script>
+{{end}}

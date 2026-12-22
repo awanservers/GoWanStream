@@ -1,0 +1,109 @@
+{{define "jadwal-fields"}}
+{{$f := .}}
+<input type="hidden" name="csrf_token" value="{{$f.CSRF}}">
+<div class="field">
+  <label for="{{$f.IDPrefix}}-stream">Stream</label>
+  <select id="{{$f.IDPrefix}}-stream" name="stream_id" required>
+    <option value="">— pilih stream —</option>
+    {{range $f.Streams}}<option value="{{.ID}}"{{if eq $f.StreamID .ID}} selected{{end}}>{{.Label}}</option>{{end}}
+  </select>
+  {{if not $f.Streams}}<p class="hint">Belum ada stream. Buat dulu di halaman <a href="/live">Live</a>.</p>{{end}}
+</div>
+<div class="field">
+  <span class="field-label">Jenis jadwal</span>
+  <div class="days-row">
+    <label class="check"><input type="radio" name="jenis" value="harian"{{if eq $f.Kind "harian"}} checked{{end}}> Harian (berulang)</label>
+    <label class="check"><input type="radio" name="jenis" value="sekali"{{if eq $f.Kind "sekali"}} checked{{end}}> Sekali saja</label>
+  </div>
+</div>
+<div class="field" data-jenis-field="harian">
+  <label for="{{$f.IDPrefix}}-jam">Jam mulai, untuk jadwal harian</label>
+  <input type="time" id="{{$f.IDPrefix}}-jam" name="jam" value="{{$f.ClockValue}}">
+  <p class="hint">Jam dinding di zona waktu aplikasi, sama setiap hari terpilih.</p>
+</div>
+<div class="field" data-jenis-field="harian">
+  <span class="field-label">Hari, untuk jadwal harian</span>
+  <div class="days-row">
+    {{range $f.Days}}<label class="check"><input type="checkbox" name="hari" value="{{.Value}}"{{if .Checked}} checked{{end}}> {{.Label}}</label>{{end}}
+  </div>
+</div>
+<div class="field" data-jenis-field="sekali">
+  <label for="{{$f.IDPrefix}}-tanggal">Tanggal dan jam mulai, untuk jadwal sekali</label>
+  <input type="datetime-local" id="{{$f.IDPrefix}}-tanggal" name="tanggal_jam" value="{{$f.OnceValue}}" step="1">
+</div>
+<div class="field">
+  <label for="{{$f.IDPrefix}}-durasi">Durasi live (menit)</label>
+  <input type="number" id="{{$f.IDPrefix}}-durasi" name="durasi_menit" value="{{$f.Duration}}" min="1" max="10080" required>
+  <p class="hint">Sesudah durasi habis stream dihentikan otomatis. Jadwal harian maksimal 1440 menit (24 jam), jadwal sekali maksimal 10080 menit (7 hari). Isi yang habis lebih dulu berhenti alami dan jadwal dianggap selesai.</p>
+</div>
+<label class="check"><input type="checkbox" name="aktif" value="1"{{if $f.Enabled}} checked{{end}}> Jadwal aktif</label>
+{{end}}
+
+{{define "content"}}
+{{$j := .Jadwal}}
+<section class="card asset-card">
+  <h2 class="list-title">Jadwal tersimpan</h2>
+  <p class="hint list-hint">Semua jam zona waktu aplikasi {{$j.Timezone}}. Jadwal yang jendelanya bertabrakan untuk stream yang sama ditolak. Stop manual menang: stream jadwal yang di-stop manual tidak dihidupkan lagi sampai run berikutnya. Stream yang sudah live manual sebelum jam jadwal membuat run jadwal dilewati dan tercatat di Riwayat. Menonaktifkan atau menghapus jadwal yang sedang live menghentikan stream run itu juga.</p>
+  {{if $j.Schedules}}
+  <ul class="asset-list">
+    {{range $j.Schedules}}
+    <li class="asset-row stream-row">
+      <div class="asset-main">
+        <div class="asset-name" title="{{.StreamName}}">{{.StreamName}} <span class="badge {{.StatusClass}}">{{.StatusLabel}}</span></div>
+        <div class="asset-meta">{{.Pattern}} · durasi {{.Duration}}</div>
+        <div class="asset-meta">Run berikutnya: {{.NextRun}}</div>
+        {{if .LastLabel}}<div class="asset-meta">{{.LastLabel}}</div>{{end}}
+      </div>
+      {{if .ShowToggle}}<div class="row-actions stream-actions">
+        <form method="post" action="/jadwal/{{.ID}}/aktif">
+          <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+          {{if .Enabled}}<input type="hidden" name="aktif" value="0"><button class="btn btn-ghost btn-sm" type="submit">Nonaktifkan</button>
+          {{else}}<input type="hidden" name="aktif" value="1"><button class="btn btn-sm" type="submit">Aktifkan</button>{{end}}
+        </form>
+      </div>{{end}}
+      {{if .Warnings}}
+      <div class="warn-box stream-warn" role="alert">
+        <p class="warn-title">Peringatan kesiapan</p>
+        <ul>
+          {{range .Warnings}}<li>{{.}}</li>{{end}}
+        </ul>
+        <p>Jadwal tetap jalan tanpa konfirmasi manual. Peringatan ini dicatat di Riwayat tiap run jadwal dimulai.</p>
+      </div>
+      {{end}}
+      <div class="asset-actions stream-manage">
+        <details>
+          <summary>Kelola</summary>
+          <form method="post" action="/jadwal/{{.ID}}/ubah">
+            {{template "jadwal-fields" .Form}}
+            <p class="hint">Perubahan berlaku run berikutnya. Yang sedang live tidak berubah, termasuk akhir jendelanya.</p>
+            <button class="btn btn-ghost" type="submit">Simpan</button>
+          </form>
+          <form method="post" action="/jadwal/{{.ID}}/hapus" data-confirm="Hapus jadwal ini? Bila run-nya sedang live, stream run itu ikut dihentikan. Riwayat tetap ada.">
+            <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+            <button class="btn btn-danger" type="submit">Hapus jadwal</button>
+          </form>
+        </details>
+      </div>
+    </li>
+    {{end}}
+  </ul>
+  {{else}}
+  <div class="empty">
+    <p class="t">Belum ada jadwal</p>
+    <p>Buat jadwal pertama lewat form di bawah. Siapkan stream dulu di halaman <a href="/live">Live</a>.</p>
+  </div>
+  {{end}}
+</section>
+
+<section class="card">
+  <h2>Buat jadwal</h2>
+  <p>Jadwal memulai live pada jamnya dan menghentikannya sesudah durasi habis. Terlewat sampai 10 menit (misalnya server mati saat jam mulai, atau jadwal baru dibuat/diaktifkan beberapa menit sesudah jam mulai) tetap dimulai dengan sisa durasi; lewat dari itu run berikutnya hari terpilih berikutnya dan run yang terlewat tercatat, tidak dijalankan terlambat.</p>
+  <form method="post" action="/jadwal">
+    {{template "jadwal-fields" $j.CreateForm}}
+    <button class="btn" type="submit">Buat jadwal</button>
+  </form>
+</section>
+
+<script src="/static/playlist.js" data-csrf="{{.CSRF}}" defer></script>
+<script src="/static/jadwal.js" defer></script>
+{{end}}
