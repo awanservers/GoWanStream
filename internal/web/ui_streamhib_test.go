@@ -1,0 +1,93 @@
+package web
+
+import (
+	"net/http"
+	"strings"
+	"testing"
+)
+
+// Rombak UI plek StreamHib (audit 2026-12-26): shell topbar +
+// sidebar Kecilkan, segmented File Media/Koleksi, tab underline
+// aset, pill tab playlist/pengaturan, login gradasi. Fungsi
+// tidak berubah; tes ini mengunci penanda tampilannya saja.
+func TestUIStreamHibShellDanHalaman(t *testing.T) {
+	e := newBerandaEnv(t)
+	c := newClient(t)
+	e.setupAdmin(t, c)
+
+	halaman := map[string][]string{
+		"/": {
+			`class="topbar"`, "Timezone Server:", "WIB", "Server Aktif",
+			"data-clock", `id="sidebar-toggle"`, "Kecilkan",
+			"menu-beranda active", "Status Stream", "Akses Cepat",
+			"Penggunaan Disk", "/static/shell.js",
+		},
+		"/aset": {
+			"segmented", "File Media", "Koleksi", "tabs-underline",
+			"tab-video active", "tab-audio", "tab-gambar",
+			`id="upload-btn"`, "Folder Baru", "folder-grid",
+			`id="aset-cari"`, `id="aset-urut"`, "menu-aset active",
+		},
+		"/aset?jenis=audio":  {"tab-audio active", "kind-audio", "Upload Audio"},
+		"/aset?jenis=gambar": {"tab-gambar active", "kind-gambar", "Upload Gambar"},
+		"/playlist": {
+			"segmented", "seg-indigo active", "pill-tab active",
+			"Video Playlist", "menu-playlist active",
+		},
+		"/live":       {"menu-live active"},
+		"/jadwal":     {"menu-jadwal active"},
+		"/riwayat":    {"menu-riwayat active"},
+		"/pengaturan": {"pill-tabs", "menu-pengaturan active"},
+	}
+	for path, mau := range halaman {
+		resp, body := do(t, c, "GET", e.srv.URL+path, nil)
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("GET %s = %d", path, resp.StatusCode)
+		}
+		for _, s := range mau {
+			if !strings.Contains(body, s) {
+				t.Errorf("GET %s tidak memuat %q", path, s)
+			}
+		}
+		// Tanpa blok profil bawah sidebar gaya lama.
+		if strings.Contains(body, "side-user") {
+			t.Errorf("GET %s masih memuat blok profil sidebar lama", path)
+		}
+	}
+
+	// shell.js terlayani (collapse persisten + jam berdetak).
+	resp, body := do(t, c, "GET", e.srv.URL+"/static/shell.js", nil)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("GET /static/shell.js = %d", resp.StatusCode)
+	}
+	for _, s := range []string{"sidebar-collapsed", "localStorage", "setInterval"} {
+		if !strings.Contains(body, s) {
+			t.Errorf("shell.js tidak memuat %q", s)
+		}
+	}
+
+	// Login gaya StreamHib: kartu putih + tombol biru auth.
+	anon := newClient(t)
+	resp, body = do(t, anon, "GET", e.srv.URL+"/login", nil)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("GET /login = %d", resp.StatusCode)
+	}
+	for _, s := range []string{"auth-card", "btn-auth", "name-a", "name-b"} {
+		if !strings.Contains(body, s) {
+			t.Errorf("login tidak memuat %q", s)
+		}
+	}
+}
+
+func TestTimezoneLabel(t *testing.T) {
+	for tz, mau := range map[string]string{
+		"Asia/Jakarta":   "WIB",
+		"Asia/Pontianak": "WIB",
+		"Asia/Makassar":  "WITA",
+		"Asia/Jayapura":  "WIT",
+	} {
+		if got := timezoneLabel(tz); got != mau {
+			t.Errorf("timezoneLabel(%q) = %q, mau %q", tz, got, mau)
+		}
+	}
+}

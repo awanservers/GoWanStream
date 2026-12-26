@@ -393,6 +393,12 @@ func (s *Store) ListAssets(kind string, folderID *int64, filterFolder bool) ([]A
 // upload.
 func DiskFree(path string) (uint64, error) { return diskFree(path) }
 
+// DiskUsage total + sisa byte filesystem path, untuk kartu
+// Penggunaan Disk di Beranda (tampilan saja).
+func DiskUsage(path string) (total, free uint64, err error) {
+	return diskUsage(path)
+}
+
 // ReadinessCounts jumlah aset BELUM READY yang sudah selesai
 // diperiksa dan yang masih memproses (untuk ringkasan Beranda).
 // Aset memproses readiness-nya memang 'not_ready' di DB, tapi belum

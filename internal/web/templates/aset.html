@@ -1,6 +1,12 @@
 {{define "content"}}
 {{$a := .Aset}}
-<nav class="tabs" aria-label="Jenis aset">
+<div class="page-tools">
+  <nav class="segmented" aria-label="File media atau koleksi">
+    <a href="/aset" class="seg seg-green active" aria-current="page">File Media</a>
+    <a href="/playlist" class="seg seg-indigo">Koleksi</a>
+  </nav>
+</div>
+<nav class="tabs tabs-underline" aria-label="Jenis aset">
   {{range $a.Tabs}}<a href="/aset?jenis={{.Kind}}" class="tab tab-{{.Kind}}{{if .Active}} active{{end}}"{{if .Active}} aria-current="page"{{end}}>{{.Label}} <span class="tab-count">{{.Count}}</span></a>
   {{end}}
 </nav>
@@ -21,7 +27,7 @@
 </section>
 {{end}}
 
-<section class="card">
+<section class="card kind-{{$a.Kind}}">
   <h2>Upload {{if eq $a.Kind "video"}}video{{else if eq $a.Kind "audio"}}audio{{else}}gambar{{end}}</h2>
   <p>Seret file ke kotak di bawah, atau klik untuk memilih. Bisa banyak file sekaligus, maksimal {{$a.MaxUploadText}} per file. Kalau koneksi putus di tengah, seret file yang sama lagi dan upload dilanjutkan dari titik terakhir. Sesudah upload, isi file diperiksa otomatis; file yang isinya tidak cocok akan ditolak dan alasannya tampil di halaman ini.</p>
   <div id="dropzone" class="dropzone" tabindex="0" role="button" aria-label="Pilih atau seret file untuk diupload">
@@ -29,6 +35,9 @@
     <p class="dz-sub">atau klik untuk memilih file</p>
   </div>
   <input type="file" id="file-input" multiple accept="{{$a.Accept}}" hidden>
+  <div class="toolbar">
+    <button type="button" id="upload-btn" class="btn btn-upload">Upload {{if eq $a.Kind "video"}}Video{{else if eq $a.Kind "audio"}}Audio{{else}}Gambar{{end}}</button>
+  </div>
   <div class="upload-target">
     <label for="upload-folder">Simpan ke folder</label>
     <select id="upload-folder">
@@ -39,18 +48,19 @@
   <ul id="upload-list" class="upload-list"></ul>
 </section>
 
-<section class="card">
-  <div class="folder-bar">
-    <a href="/aset?jenis={{$a.Kind}}" class="chip{{if eq $a.FolderFilter ""}} active{{end}}">Semua</a>
-    <a href="/aset?jenis={{$a.Kind}}&folder=0" class="chip{{if eq $a.FolderFilter "0"}} active{{end}}">Tanpa folder</a>
-    {{range $a.Folders}}<a href="/aset?jenis={{$a.Kind}}&folder={{.ID}}" class="chip{{if .Active}} active{{end}}">{{.Name}} <span class="tab-count">{{.Count}}</span></a>
+<section class="card kind-{{$a.Kind}}">
+  <h2>Folder</h2>
+  <div class="folder-bar folder-grid">
+    <a href="/aset?jenis={{$a.Kind}}" class="chip folder-card{{if eq $a.FolderFilter ""}} active{{end}}"><span class="folder-icon" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></span><span class="folder-name">Semua</span></a>
+    <a href="/aset?jenis={{$a.Kind}}&folder=0" class="chip folder-card{{if eq $a.FolderFilter "0"}} active{{end}}"><span class="folder-icon" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></span><span class="folder-name">Tanpa folder</span></a>
+    {{range $a.Folders}}<a href="/aset?jenis={{$a.Kind}}&folder={{.ID}}" class="chip folder-card{{if .Active}} active{{end}}"><span class="folder-icon" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></span><span class="folder-name">{{.Name}}</span> <span class="tab-count">{{.Count}}</span></a>
     {{end}}
   </div>
   <form method="post" action="/aset/folder" class="inline-form">
     <input type="hidden" name="csrf_token" value="{{.CSRF}}">
     <input type="hidden" name="jenis" value="{{$a.Kind}}">
     <input type="text" name="nama" placeholder="Nama folder baru" maxlength="80" required aria-label="Nama folder baru">
-    <button class="btn btn-ghost" type="submit">Buat folder</button>
+    <button class="btn btn-slate" type="submit">Folder Baru</button>
   </form>
   {{if $a.SelectedID}}
   <div class="folder-actions">
@@ -69,11 +79,19 @@
   {{end}}
 </section>
 
-<section class="card asset-card">
+<section class="card asset-card kind-{{$a.Kind}}">
+  <div class="toolbar toolbar-list">
+    <label class="search-box"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="text" id="aset-cari" placeholder="Cari nama file…" aria-label="Cari nama file"></label>
+    <select id="aset-urut" aria-label="Urutkan daftar">
+      <option value="">Urutan bawaan</option>
+      <option value="az">Nama A–Z</option>
+      <option value="za">Nama Z–A</option>
+    </select>
+  </div>
   {{if $a.Assets}}
-  <ul class="asset-list">
+  <ul class="asset-list" id="aset-list">
     {{range $a.Assets}}
-    <li class="asset-row">
+    <li class="asset-row" data-name="{{.Name}}">
       {{if .ThumbURL}}<img class="asset-thumb" src="{{.ThumbURL}}" alt="" loading="lazy">
       {{else}}<div class="asset-thumb asset-thumb-empty" aria-hidden="true">{{if eq $a.Kind "audio"}}♪{{else if eq $a.Kind "gambar"}}▦{{else}}▶{{end}}</div>{{end}}
       <div class="asset-main">
@@ -92,7 +110,7 @@
       {{end}}
       <div class="asset-actions">
         <details>
-          <summary>Kelola</summary>
+          <summary class="summary-tint">Kelola</summary>
           <form method="post" action="/aset/{{.ID}}/rename" class="inline-form">
             <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
             <input type="hidden" name="jenis" value="{{$a.Kind}}">
@@ -122,8 +140,10 @@
     </li>
     {{end}}
   </ul>
+  <p id="aset-kosong" class="empty-line" hidden>Tidak ada aset yang cocok dengan pencarian.</p>
   {{else}}
-  <div class="empty">
+  <div class="empty empty-dashed">
+    <span class="empty-icon" aria-hidden="true"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 9h18M7 5v14M17 5v14"/></svg></span>
     <p class="t">Belum ada aset di sini</p>
     <p>Upload file lewat kotak di atas, nanti daftarnya tampil di sini.</p>
   </div>

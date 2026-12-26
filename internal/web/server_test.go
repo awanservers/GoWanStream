@@ -44,7 +44,7 @@ func newTestEnvMutate(t *testing.T, mutate func(*Server)) *testEnv {
 	if err := db.NewSettings(database).SeedTimezone("Asia/Jakarta"); err != nil {
 		t.Fatalf("SeedTimezone: %v", err)
 	}
-	panel, err := New(database, dataDir, "0.1.0-dev", "abc1234", "")
+	panel, err := New(database, dataDir, "0.1.1-dev", "abc1234", "")
 	t.Cleanup(panel.Close)
 	if err != nil {
 		t.Fatalf("web.New: %v", err)
@@ -475,18 +475,27 @@ func TestHeaderKeamanan(t *testing.T) {
 			t.Errorf("%s: Cache-Control = %q, mau no-store", path, h.Get("Cache-Control"))
 		}
 	}
-	// CSS slate persis acuan, tanpa glow.
+	// CSS plek StreamHib (audit 2026-12-26): token persis, kartu
+	// flat tanpa shadow — satu-satunya shadow lembut kartu login
+	// putih di atas gradasi, sesuai audit.
 	resp, body := do(t, c, "GET", e.srv.URL+"/static/app.css", nil)
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("GET /static/app.css = %d", resp.StatusCode)
 	}
-	for _, warna := range []string{"#0F172A", "#1E293B", "#243143", "#334155", "#4ADE80", "#F472B6"} {
+	for _, warna := range []string{
+		"#0E1622", "#141E2C", "#1A2637", "#2A3A52", "#2B3A4F",
+		"#2E9BFF", "#F43F3F", "#22C55E", "#5B5BD6", "#F05252",
+		"#F59E0B", "#8B5CF6", "#FFC531", "#EC1C6B", "#8CA0B8",
+	} {
 		if !strings.Contains(body, warna) {
-			t.Errorf("CSS tidak memuat warna acuan %s", warna)
+			t.Errorf("CSS tidak memuat warna StreamHib %s", warna)
 		}
 	}
-	if strings.Contains(body, "box-shadow") || strings.Contains(body, "text-shadow") {
-		t.Error("CSS memuat shadow/glow, dilarang anti-slop")
+	if n := strings.Count(body, "box-shadow"); n != 1 {
+		t.Errorf("box-shadow muncul %d kali, mau 1 (kartu login saja)", n)
+	}
+	if strings.Contains(body, "text-shadow") {
+		t.Error("CSS memuat text-shadow/glow, dilarang anti-slop")
 	}
 }
 

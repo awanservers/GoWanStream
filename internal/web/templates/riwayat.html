@@ -6,10 +6,10 @@
   {{if $r.Runs}}
   <ul class="asset-list">
     {{range $r.Runs}}
-    <li class="asset-row">
+    <li class="asset-row riwayat-row">
       <div class="asset-main">
-        <div class="asset-name" title="{{.StreamName}}">{{.StreamName}}{{if .Deleted}} <span class="asset-meta">(sudah dihapus)</span>{{end}} <span class="badge {{.ResultClass}}">{{.ResultLabel}}</span></div>
-        <div class="asset-meta">Mulai {{.Started}} · Selesai {{.Finished}} · Durasi {{.Duration}} · {{.OwnerLabel}}</div>
+        <div class="asset-name" title="{{.StreamName}}">{{.StreamName}}{{if .Deleted}} <span class="asset-meta">(sudah dihapus)</span>{{end}} <span class="badge badge-status {{.ResultClass}}">{{.ResultLabel}}</span> <span class="pill-mono mono">{{.Duration}}</span></div>
+        <div class="asset-meta">Mulai {{.Started}} · Selesai {{.Finished}} · {{.OwnerLabel}}</div>
         {{if .Reason}}<div class="asset-meta">{{.Reason}}</div>{{end}}
         {{if .Warning}}<div class="asset-reason">Peringatan saat mulai: {{.Warning}}</div>{{end}}
       </div>
@@ -24,7 +24,7 @@
   </div>
   {{end}}
   {{else}}
-  <div class="empty">
+  <div class="empty empty-dashed">
     <p class="t">Belum ada riwayat</p>
     <p>Riwayat terisi sesudah ada live yang berjalan. Mulai dari halaman <a href="/live">Live</a>.</p>
   </div>

@@ -1,5 +1,9 @@
 {{define "content"}}
-<section class="card">
+<nav class="pill-tabs" aria-label="Bagian pengaturan">
+  <a class="pill-tab active" href="#pengaturan-aplikasi">Aplikasi</a>
+  <a class="pill-tab" href="#pengaturan-password">Password</a>
+</nav>
+<section class="card" id="pengaturan-aplikasi">
   <h2>Aplikasi</h2>
   <div class="kv"><span class="k">Zona waktu aktif</span><span class="v">{{.Pengaturan.Timezone}}</span></div>
   <div class="kv"><span class="k">Batas upload per file</span><span class="v">{{.Pengaturan.MaxUploadText}}</span></div>
@@ -24,10 +28,10 @@
       <input type="number" id="max_upload_gb" name="max_upload_gb" value="{{.Pengaturan.MaxUploadGB}}" min="0.001" max="1024" step="any" required>
       <div class="hint">1 GB = 1024 MB. Berlaku langsung untuk upload berikutnya, tanpa restart. Upload yang sedang berjalan tidak dipotong.</div>
     </div>
-    <button class="btn" type="submit">Simpan pengaturan</button>
+    <button class="btn btn-yellow" type="submit">Simpan pengaturan</button>
   </form>
 </section>
-<section class="card">
+<section class="card" id="pengaturan-password">
   <h2>Ganti password</h2>
   <p>Sesudah password diganti, sesi login di perangkat lain dicabut. Sesi ini tetap masuk.</p>
   <form method="post" action="/pengaturan/password">
@@ -45,7 +49,7 @@
       <label for="confirm_password">Ulangi password baru</label>
       <input type="password" id="confirm_password" name="confirm_password" autocomplete="new-password" minlength="8" required>
     </div>
-    <button class="btn" type="submit">Ganti password</button>
+    <button class="btn btn-yellow" type="submit">Ganti password</button>
   </form>
 </section>
 {{end}}

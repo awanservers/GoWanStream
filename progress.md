@@ -1845,3 +1845,20 @@ Repo lokal saja; TANPA repo GitHub/push/rilis/deploy (Task 12).
 - ⏳ Repo github.com/awanservers/GoWanStream terverifikasi public, kosong, token push=true. Grep secret/domain pribadi bersih. README dipangkas bare minimum + LICENSE MIT ditambah sebelum push pertama.
 - ⏳ Push main selesai HEAD 1e88b95 (151 berkas; tree API menolak satu tree besar, jadi beberapa commit berurutan dengan workflow di akhir, CI concurrency membatalkan run antara). Pantau CI main.
 - ❌ CI main pertama merah di job image saja: `aquasecurity/trivy-action@0.28.0` tidak ada (tes/vet/JS/build 3 platform hijau). Diperbaiki ke `v0.36.0` (versi terbukti di AwanStream) di ci.yml+release.yml.
+- ✅ CI main hijau run 51092538817 (vet/tes/JS/build 3 platform + image multi-arch GHCR + Trivy lolos) di commit 03241c7. Tag v0.1.0 dibuat, pantau release workflow.
+- ✅ Release v0.1.0 terbit run 51094351503 hijau semua job. Aset: binary linux amd64/arm64 + windows amd64 + SHA256SUMS. Image ghcr.io/awanservers/gowanstream:0.1.0 = latest, manifest publik amd64+arm64 terverifikasi anonim.
+- ⏳ Deploy QA VM instabox awanse (keputusan user): port host 8081 bind 172.17.0.1, /data/gowanstream, image :0.1.0. Akses VM via browser aaPanel — di luar kemampuan subagent generik, diteruskan ke parent sebagai tugas browser. Hostname Cloudflare langkah user.
+
+## Rombak UI plek StreamHib (2026-12-26, perintah user)
+- ✅ Audit UI StreamHib read-only: docs/streamhib-ui-audit-2026-12-26.md.
+- ⏳ Implementer rombak semua halaman (shell topbar/sidebar collapse, aksen per menu, token audit, Beranda/Aset/Playlist/Live/Jadwal/Riwayat/Pengaturan/login). Fungsi tidak berubah. Screenshot dulu ke user, belum push/rilis/deploy.
+- ✅ Implementer rombak UI selesai: semua halaman gaya StreamHib, tes 12 paket hijau 0 skip, JS 11/11, 22 screenshot streamhib-* dinilai sendiri.
+- ⏳ Reviewer segar visual vs audit + regresi fungsi.
+- ✅ Reviewer segar BERSIH 0 kritis 0 mayor (22 screenshot vs audit, fungsi tidak regresi, tes web+JS hijau). Minor dicatat.
+- ⏳ Fixer minor murah: checkbox putih bocor, jam 24:xx, urut aset pulih, label tile, kedip collapse.
+- ✅ Fixer minor 4/5 beres (putih bocor hilang terbukti screenshot, jam h23, urut pulih, label tile); kedip collapse dilewati CSP script-src 'self'.
+- ⏳ Re-reviewer fixer.
+- ✅ Re-reviewer BERSIH. Rombak UI plek StreamHib selesai lokal, screenshot menunggu penilaian user sebelum push/rilis/deploy.
+
+## Rilis v0.1.1 — UI StreamHib (2026-12-26, persetujuan user)
+- ⏳ User menyetujui screenshot, rilis v0.1.1 + deploy QA. Bump CHANGELOG + versi default 0.1.1-dev, berkas sisa v0.1.0 (README bare minimum, LICENSE, trivy v0.36.0, audit UI) di-commit rapi. Tes akhir, push main sekali jalan, pantau CI, tag v0.1.1.

@@ -10,7 +10,7 @@
 <body>
 <div class="auth-wrap">
   <main class="auth-card">
-    <div class="brand">{{template "logo" .}}<span class="name">GoWanStream</span></div>
+    <div class="brand auth-brand">{{template "logo" .}}{{template "wordmark" .}}</div>
     <h1>Setup awal</h1>
     <p class="sub">Buat akun admin pertama. Halaman ini hanya muncul sekali, sebelum ada akun.</p>
     {{if .Error}}<div class="alert alert-error" role="alert">{{.Error}}</div>{{end}}
@@ -30,7 +30,7 @@
         <label for="confirm_password">Ulangi password</label>
         <input type="password" id="confirm_password" name="confirm_password" autocomplete="new-password" minlength="8" required>
       </div>
-      <button class="btn btn-block" type="submit">Buat akun admin</button>
+      <button class="btn btn-block btn-auth" type="submit">Buat akun admin</button>
     </form>
   </main>
 </div>

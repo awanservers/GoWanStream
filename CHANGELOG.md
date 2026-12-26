@@ -3,6 +3,15 @@
 Semua perubahan penting GoWanStream dicatat di sini. Bagian per versi
 (`## vX.Y.Z`) dipakai workflow rilis sebagai GitHub Release notes.
 
+## v0.1.1
+
+- UI dirombak mengikuti StreamHib: topbar + sidebar bisa dikecilkan,
+  warna aksen per menu, kartu flat, tab segmented/underline/pill,
+  badge dan modal gaya StreamHib, login/setup gradasi biru-ungu.
+  Fungsi tidak berubah.
+- Beranda: tile Status Stream, Akses Cepat, Penggunaan Disk dengan
+  total/terpakai/bebas.
+
 ## v0.1.0
 
 Rilis pertama.

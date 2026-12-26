@@ -10,7 +10,7 @@
 <body>
 <div class="auth-wrap">
   <main class="auth-card">
-    <div class="brand">{{template "logo" .}}<span class="name">GoWanStream</span></div>
+    <div class="brand auth-brand">{{template "logo" .}}{{template "wordmark" .}}</div>
     <h1>Masuk</h1>
     <p class="sub">Masuk dengan akun admin untuk membuka panel.</p>
     {{if .Error}}<div class="alert alert-error" role="alert">{{.Error}}</div>{{end}}
@@ -25,7 +25,7 @@
         <label for="password">Password</label>
         <input type="password" id="password" name="password" autocomplete="current-password" required>
       </div>
-      <button class="btn btn-block" type="submit">Masuk</button>
+      <button class="btn btn-block btn-auth" type="submit">Masuk</button>
     </form>
   </main>
 </div>

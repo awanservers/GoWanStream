@@ -94,6 +94,7 @@ type streamView struct {
 	Log          []string
 	AssetIDVal   int64 // 0 bila sumber playlist (untuk select edit)
 	PlaylistVal  int64
+	ThumbURL     string // thumbnail sumber (video tunggal / item pertama playlist)
 }
 
 type livePageData struct {
@@ -227,6 +228,21 @@ func (s *Server) buildLivePage() (*livePageData, error) {
 		return nil, err
 	}
 	page := &livePageData{Destinations: dests}
+	thumbByAsset := map[int64]string{}
+	for _, a := range videos {
+		if a.ThumbnailPath != "" {
+			thumbByAsset[a.ID] = fmt.Sprintf("/aset/%d/thumbnail", a.ID)
+		}
+	}
+	thumbByPlaylist := map[int64]string{}
+	for _, p := range playlists {
+		for _, it := range p.Items {
+			if it.ThumbnailPath != "" {
+				thumbByPlaylist[p.ID] = fmt.Sprintf("/aset/%d/thumbnail", it.AssetID)
+				break
+			}
+		}
+	}
 	for _, a := range videos {
 		label := a.Name
 		switch {
@@ -261,9 +277,11 @@ func (s *Server) buildLivePage() (*livePageData, error) {
 		}
 		if st.AssetID != nil {
 			view.AssetIDVal = *st.AssetID
+			view.ThumbURL = thumbByAsset[*st.AssetID]
 		}
 		if st.PlaylistID != nil {
 			view.PlaylistVal = *st.PlaylistID
+			view.ThumbURL = thumbByPlaylist[*st.PlaylistID]
 		}
 		warnings, err := s.streams.Warnings(st.ID)
 		if err != nil {

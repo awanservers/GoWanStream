@@ -62,6 +62,7 @@
   function applyStatus(st) {
     var row = rows[String(st.id)];
     if (!row) return; // stream baru dari tab lain: muat ulang menampilkannya
+    if (row.classList) row.classList.toggle("is-live", !!st.active);
     var badge = row.querySelector("[data-status-badge]");
     if (badge) {
       badge.textContent = st.statusLabel;

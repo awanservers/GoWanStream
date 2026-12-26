@@ -28,6 +28,40 @@
   });
 
   dropzone.addEventListener("click", function () { input.click(); });
+  var uploadBtn = document.getElementById("upload-btn");
+  if (uploadBtn) uploadBtn.addEventListener("click", function () { input.click(); });
+
+  // Cari + urut daftar aset (tampilan saja, data tetap dari server).
+  var cari = document.getElementById("aset-cari");
+  var urut = document.getElementById("aset-urut");
+  var asetList = document.getElementById("aset-list");
+  if (asetList && (cari || urut)) {
+    // rows = urutan awal dari server; "Urutan bawaan" memulihkannya.
+    var rows = Array.prototype.slice.call(asetList.querySelectorAll(".asset-row"));
+    var kosong = document.getElementById("aset-kosong");
+    var applyFilter = function () {
+      var q = cari ? cari.value.toLowerCase() : "";
+      var tampil = 0;
+      rows.forEach(function (row) {
+        var nama = (row.getAttribute("data-name") || "").toLowerCase();
+        var cocok = !q || nama.indexOf(q) !== -1;
+        row.style.display = cocok ? "" : "none";
+        if (cocok) tampil++;
+      });
+      if (kosong) kosong.hidden = tampil !== 0;
+      var urutan = rows;
+      if (urut && urut.value) {
+        urutan = rows.slice().sort(function (a, b) {
+          var cmp = (a.getAttribute("data-name") || "").localeCompare(
+            b.getAttribute("data-name") || "", "id");
+          return urut.value === "za" ? -cmp : cmp;
+        });
+      }
+      urutan.forEach(function (row) { asetList.appendChild(row); });
+    };
+    if (cari) cari.addEventListener("input", applyFilter);
+    if (urut) urut.addEventListener("change", applyFilter);
+  }
   dropzone.addEventListener("keydown", function (e) {
     if (e.key === "Enter" || e.key === " ") { e.preventDefault(); input.click(); }
   });

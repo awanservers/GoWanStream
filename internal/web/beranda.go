@@ -220,6 +220,16 @@ type berandaPageData struct {
 	Runs          []berandaRun
 	DiskFree      string // kosong bila tidak terbaca
 	Uptime        string
+	// Statistik tile + kartu disk gaya Dashboard StreamHib,
+	// semua dari data yang sudah dibaca halaman ini.
+	LiveCount   int
+	AsetTotal   int
+	JadwalAktif int
+	Gagal24     int
+	DiskTotal   string
+	DiskUsed    string
+	DiskPercent int // persen terpakai 0-100, -1 bila tidak terbaca
+	DiskStatus  string
 }
 
 func (s *Server) berandaPage(w http.ResponseWriter, r *http.Request) {
@@ -242,13 +252,18 @@ func (s *Server) buildBeranda() (*berandaPageData, error) {
 	if err != nil {
 		return nil, err
 	}
-	page := &berandaPageData{Timezone: tz}
+	page := &berandaPageData{Timezone: tz, DiskPercent: -1}
 
 	snaps, err := s.engine.Snapshots()
 	if err != nil {
 		return nil, err
 	}
 	page.StreamCount = len(snaps)
+	for _, snap := range snaps {
+		if snap.Status.Active() {
+			page.LiveCount++
+		}
+	}
 	for _, snap := range snaps {
 		if !snap.Status.Active() {
 			continue
@@ -268,6 +283,11 @@ func (s *Server) buildBeranda() (*berandaPageData, error) {
 	if err != nil {
 		return nil, err
 	}
+	for _, sch := range schedules {
+		if sch.Enabled {
+			page.JadwalAktif++
+		}
+	}
 	for _, sch := range upcomingSchedules(schedules, 3) {
 		page.Jadwal = append(page.Jadwal, berandaJadwal{
 			StreamName: sch.StreamName,
@@ -284,6 +304,7 @@ func (s *Server) buildBeranda() (*berandaPageData, error) {
 	page.Video = counts[assets.KindVideo]
 	page.Audio = counts[assets.KindAudio]
 	page.Gambar = counts[assets.KindGambar]
+	page.AsetTotal = page.Video + page.Audio + page.Gambar
 	belumReady, memproses, err := s.assets.ReadinessCounts()
 	if err != nil {
 		return nil, err
@@ -330,10 +351,29 @@ func (s *Server) buildBeranda() (*berandaPageData, error) {
 		page.Runs = append(page.Runs, view)
 	}
 
-	if free, err := s.diskFreeFn(s.dataDir); err != nil {
+	if total, free, err := s.diskUsageFn(s.dataDir); err == nil && total > 0 {
+		used := total - free
+		if free > total {
+			used = 0
+		}
+		page.DiskFree = humanBytes(int64(free))
+		page.DiskTotal = humanBytes(int64(total))
+		page.DiskUsed = humanBytes(int64(used))
+		page.DiskPercent = int(used * 100 / total)
+		page.DiskStatus = "NORMAL"
+		if page.DiskPercent >= 90 {
+			page.DiskStatus = "PENUH"
+		} else if page.DiskPercent >= 75 {
+			page.DiskStatus = "WASPADA"
+		}
+	} else if free, err := s.diskFreeFn(s.dataDir); err != nil {
 		log.Printf("beranda: sisa disk %s: %v", s.dataDir, err)
 	} else {
 		page.DiskFree = humanBytes(int64(free))
+	}
+	if _, gagalTotal, _, err := s.streams.RecentFailures(
+		s.scheduler.Now().Add(-24*time.Hour), s.scheduler.Now(), 0); err == nil {
+		page.Gagal24 = gagalTotal
 	}
 	page.Uptime = humanUptime(time.Since(s.startedAt))
 	return page, nil

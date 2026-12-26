@@ -64,7 +64,7 @@ import (
 	"github.com/awanservers/GoWanStream/internal/streams"
 )
 
-//go:embed templates/*.html static/app.css static/aset.js static/playlist.js static/live.js static/jadwal.js static/favicon.svg
+//go:embed templates/*.html static/app.css static/aset.js static/playlist.js static/live.js static/jadwal.js static/shell.js static/favicon.svg
 var assetsFS embed.FS
 
 const (
@@ -127,8 +127,10 @@ type Server struct {
 	dataDir    string
 	startedAt  time.Time
 	diskFreeFn func(path string) (uint64, error)
-	pages      map[string]*template.Template
-	limiter    *loginLimiter
+	// diskUsageFn total+sisa disk folder data (kartu Beranda).
+	diskUsageFn func(path string) (total, free uint64, err error)
+	pages       map[string]*template.Template
+	limiter     *loginLimiter
 	// argon semaphore global operasi argon2 (kapasitas
 	// argonMaxConcurrent); ambil dengan acquireArgon.
 	argon chan struct{}
@@ -207,6 +209,7 @@ func New(database *sql.DB, dataDir, version, commit, secret string) (*Server, er
 		dataDir:         dataDir,
 		startedAt:       time.Now(),
 		diskFreeFn:      assets.DiskFree,
+		diskUsageFn:     assets.DiskUsage,
 		pages:           map[string]*template.Template{},
 		limiter:         newLoginLimiter(),
 		argon:           make(chan struct{}, argonMaxConcurrent),
@@ -276,6 +279,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /static/playlist.js", s.staticFile("static/playlist.js", "text/javascript; charset=utf-8"))
 	mux.HandleFunc("GET /static/live.js", s.staticFile("static/live.js", "text/javascript; charset=utf-8"))
 	mux.HandleFunc("GET /static/jadwal.js", s.staticFile("static/jadwal.js", "text/javascript; charset=utf-8"))
+	mux.HandleFunc("GET /static/shell.js", s.staticFile("static/shell.js", "text/javascript; charset=utf-8"))
 	mux.HandleFunc("GET /setup", s.setupForm)
 	mux.HandleFunc("POST /setup", s.setupSubmit)
 	mux.HandleFunc("GET /login", s.loginForm)
@@ -384,23 +388,31 @@ type pageData struct {
 	Title       string
 	Heading     string
 	Description string
-	Menus       []menuItem
-	Username    string
-	Initial     string
-	CSRF        string
-	Version     string
-	Commit      string
-	Error       string
-	Notice      string
-	Timezone    string
-	Notif       notifData
-	Beranda     *berandaPageData
-	Pengaturan  *pengaturanPageData
-	Aset        *asetPageData
-	Playlist    *playlistPageData
-	Live        *livePageData
-	Jadwal      *jadwalPageData
-	Riwayat     *riwayatPageData
+	// AccentKey kunci menu aktif (aksen warna halaman StreamHib);
+	// HeadingIcon ikon menu aktif ukuran judul.
+	AccentKey   string
+	HeadingIcon template.HTML
+	// TZName nama IANA zona aplikasi, TZLabel singkatan tampil
+	// topbar (WIB/WITA/WIT atau singkatan zona lain).
+	TZName     string
+	TZLabel    string
+	Menus      []menuItem
+	Username   string
+	Initial    string
+	CSRF       string
+	Version    string
+	Commit     string
+	Error      string
+	Notice     string
+	Timezone   string
+	Notif      notifData
+	Beranda    *berandaPageData
+	Pengaturan *pengaturanPageData
+	Aset       *asetPageData
+	Playlist   *playlistPageData
+	Live       *livePageData
+	Jadwal     *jadwalPageData
+	Riwayat    *riwayatPageData
 }
 
 func (s *Server) baseData(active string, sess auth.Session) pageData {
@@ -413,17 +425,50 @@ func (s *Server) baseData(active string, sess auth.Session) pageData {
 	if r := []rune(strings.TrimSpace(sess.Username)); len(r) > 0 {
 		initial = strings.ToUpper(string(r[0]))
 	}
+	tzName, tzLabel := "Asia/Jakarta", "WIB"
+	if tz, err := s.settings.Timezone(); err == nil {
+		tzName, tzLabel = tz, timezoneLabel(tz)
+	}
+	var headingIcon template.HTML
+	for _, m := range menus {
+		if m.Key == active {
+			headingIcon = m.Icon
+		}
+	}
 	return pageData{
-		Menus:    ms,
-		Username: sess.Username,
-		Initial:  initial,
-		CSRF:     sess.CSRFToken,
-		Version:  s.version,
-		Commit:   s.commit,
+		AccentKey:   active,
+		HeadingIcon: headingIcon,
+		TZName:      tzName,
+		TZLabel:     tzLabel,
+		Menus:       ms,
+		Username:    sess.Username,
+		Initial:     initial,
+		CSRF:        sess.CSRFToken,
+		Version:     s.version,
+		Commit:      s.commit,
 		// Lonceng di semua halaman panel, dibaca segar saat
 		// halaman dibuka.
 		Notif: s.buildNotifications(),
 	}
+}
+
+// timezoneLabel singkatan zona aplikasi untuk topbar: WIB/WITA/WIT
+// untuk zona Indonesia, singkatan resmi zona lain bila ada.
+func timezoneLabel(tz string) string {
+	switch tz {
+	case "Asia/Jakarta", "Asia/Pontianak":
+		return "WIB"
+	case "Asia/Makassar":
+		return "WITA"
+	case "Asia/Jayapura":
+		return "WIT"
+	}
+	if loc, err := time.LoadLocation(tz); err == nil {
+		if abbr := time.Now().In(loc).Format("MST"); abbr != "" {
+			return abbr
+		}
+	}
+	return tz
 }
 
 func (s *Server) render(w http.ResponseWriter, status int, page, define string, data pageData) {

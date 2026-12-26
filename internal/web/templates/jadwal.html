@@ -47,18 +47,18 @@
   {{if $j.Schedules}}
   <ul class="asset-list">
     {{range $j.Schedules}}
-    <li class="asset-row stream-row">
+    <li class="asset-row stream-row jadwal-row{{if not .Enabled}} is-off{{end}}">
       <div class="asset-main">
-        <div class="asset-name" title="{{.StreamName}}">{{.StreamName}} <span class="badge {{.StatusClass}}">{{.StatusLabel}}</span></div>
-        <div class="asset-meta">{{.Pattern}} · durasi {{.Duration}}</div>
+        <div class="asset-name" title="{{.StreamName}}">{{.StreamName}} <span class="badge badge-status {{.StatusClass}}">{{.StatusLabel}}</span> <span class="badge badge-rekurensi">{{.Pattern}}</span></div>
+        <div class="asset-meta">Durasi {{.Duration}}</div>
         <div class="asset-meta">Run berikutnya: {{.NextRun}}</div>
         {{if .LastLabel}}<div class="asset-meta">{{.LastLabel}}</div>{{end}}
       </div>
       {{if .ShowToggle}}<div class="row-actions stream-actions">
         <form method="post" action="/jadwal/{{.ID}}/aktif">
           <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
-          {{if .Enabled}}<input type="hidden" name="aktif" value="0"><button class="btn btn-ghost btn-sm" type="submit">Nonaktifkan</button>
-          {{else}}<input type="hidden" name="aktif" value="1"><button class="btn btn-sm" type="submit">Aktifkan</button>{{end}}
+          {{if .Enabled}}<input type="hidden" name="aktif" value="0"><button class="btn btn-tint-amber btn-sm" type="submit">Nonaktifkan</button>
+          {{else}}<input type="hidden" name="aktif" value="1"><button class="btn btn-indigo btn-sm" type="submit">Aktifkan</button>{{end}}
         </form>
       </div>{{end}}
       {{if .Warnings}}
@@ -72,7 +72,7 @@
       {{end}}
       <div class="asset-actions stream-manage">
         <details>
-          <summary>Kelola</summary>
+          <summary class="summary-tint">Kelola</summary>
           <form method="post" action="/jadwal/{{.ID}}/ubah">
             {{template "jadwal-fields" .Form}}
             <p class="hint">Perubahan berlaku run berikutnya. Yang sedang live tidak berubah, termasuk akhir jendelanya.</p>
@@ -88,7 +88,8 @@
     {{end}}
   </ul>
   {{else}}
-  <div class="empty">
+  <div class="empty empty-dashed">
+    <span class="empty-icon" aria-hidden="true"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg></span>
     <p class="t">Belum ada jadwal</p>
     <p>Buat jadwal pertama lewat form di bawah. Siapkan stream dulu di halaman <a href="/live">Live</a>.</p>
   </div>
@@ -100,7 +101,7 @@
   <p>Jadwal memulai live pada jamnya dan menghentikannya sesudah durasi habis. Terlewat sampai 10 menit (misalnya server mati saat jam mulai, atau jadwal baru dibuat/diaktifkan beberapa menit sesudah jam mulai) tetap dimulai dengan sisa durasi; lewat dari itu run berikutnya hari terpilih berikutnya dan run yang terlewat tercatat, tidak dijalankan terlambat.</p>
   <form method="post" action="/jadwal">
     {{template "jadwal-fields" $j.CreateForm}}
-    <button class="btn" type="submit">Buat jadwal</button>
+    <button class="btn btn-indigo" type="submit">Buat jadwal</button>
   </form>
 </section>
 

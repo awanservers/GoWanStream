@@ -30,6 +30,9 @@ func newBerandaEnv(t *testing.T) *testEnv {
 		s.diskFreeFn = func(string) (uint64, error) {
 			return 42 << 30, nil
 		}
+		s.diskUsageFn = func(string) (uint64, uint64, error) {
+			return 100 << 30, 42 << 30, nil
+		}
 	})
 }
 
@@ -48,7 +51,10 @@ func TestBerandaKosongDanLoncengTanpaBadge(t *testing.T) {
 		"Aset dan playlist", "Belum ada aset",
 		"Riwayat terakhir", "Belum ada riwayat live",
 		"Server", "Sisa disk folder data", "42.0 GiB",
-		"Server berjalan", "Asia/Jakarta", "v0.1.0-dev",
+		"Penggunaan Disk", "NORMAL", "58% terpakai", "100.0 GiB",
+		"Status Stream", "Akses Cepat", "Timezone Server:", "WIB",
+		"Server Aktif", "Kecilkan",
+		"Server berjalan", "Asia/Jakarta", "v0.1.1-dev",
 		// Lonceng desktop + HP, dropdown kosong jujur.
 		"Notifikasi", "Tidak ada notifikasi",
 	} {
@@ -385,7 +391,7 @@ func TestBootPanelReconcileSebelumMelayani(t *testing.T) {
 		}
 	}
 
-	panel, err := New(database, dataDir, "0.1.0-dev", "", "")
+	panel, err := New(database, dataDir, "0.1.1-dev", "", "")
 	if err != nil {
 		t.Fatalf("web.New: %v", err)
 	}
@@ -521,7 +527,7 @@ func TestBootPanelCrashSaatStoppingTidakResume(t *testing.T) {
 					t.Fatalf("seed: %v", err)
 				}
 			}
-			panel, err := New(database, dataDir, "0.1.0-dev", "",
+			panel, err := New(database, dataDir, "0.1.1-dev", "",
 				"secret-tes-boot-123")
 			if err != nil {
 				t.Fatalf("web.New: %v", err)

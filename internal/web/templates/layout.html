@@ -7,46 +7,53 @@
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <link rel="stylesheet" href="/static/app.css">
 </head>
-<body>
-<header class="mobile-top">
-  <div class="brand">{{template "logo" .}}<span class="name">GoWanStream</span></div>
-  <div class="mobile-user">
+<body class="accent-{{.AccentKey}}">
+<header class="topbar">
+  <div class="topbar-brand">
+    <div class="brand">{{template "logo" .}}<span class="name"><span class="name-a">GoWan</span><span class="name-b">Stream</span></span></div>
+    <div class="tz-line">Timezone Server: <span class="tz-label">{{.TZLabel}}</span></div>
+  </div>
+  <div class="topbar-right">
+    <span class="pill-server"><span class="dot-live" aria-hidden="true"></span>Server Aktif</span>
+    <span class="pill-clock mono" data-clock data-tz="{{.TZName}}" title="Jam zona aplikasi {{.TZName}}">—</span>
     {{template "lonceng" .}}
-    <span class="u">{{.Username}}</span>
     <form method="post" action="/logout">
       <input type="hidden" name="csrf_token" value="{{.CSRF}}">
-      <button class="logout-btn" type="submit" title="Keluar" aria-label="Keluar">{{template "icon-keluar" .}}</button>
+      <button class="logout-btn" type="submit" title="Keluar ({{.Username}})" aria-label="Keluar">{{template "icon-keluar" .}}</button>
     </form>
+  </div>
+</header>
+<header class="mobile-top">
+  <div class="brand">{{template "logo" .}}<span class="name"><span class="name-a">GoWan</span><span class="name-b">Stream</span></span></div>
+  <div class="mobile-user">
+    {{template "lonceng" .}}
+    <form method="post" action="/logout">
+      <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+      <button class="logout-btn" type="submit" title="Keluar ({{.Username}})" aria-label="Keluar">{{template "icon-keluar" .}}</button>
+    </form>
+  </div>
+  <div class="mobile-meta">
+    <span class="tz-line">Timezone Server: <span class="tz-label">{{.TZLabel}}</span></span>
+    <span class="pill-server"><span class="dot-live" aria-hidden="true"></span>Server Aktif</span>
+    <span class="pill-clock mono" data-clock data-tz="{{.TZName}}">—</span>
   </div>
 </header>
 <div class="layout">
   <aside class="sidebar">
-    <div class="side-top">
-      <div class="brand">{{template "logo" .}}<span class="name">GoWanStream</span></div>
-      {{template "lonceng" .}}
-    </div>
+    <button type="button" id="sidebar-toggle" class="nav-collapse" aria-expanded="true" title="Kecilkan menu">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span class="nav-label">Kecilkan</span>
+    </button>
     <nav class="nav" aria-label="Menu utama">
-      {{range .Menus}}<a href="{{.Path}}"{{if .Active}} class="active" aria-current="page"{{end}}>{{.Icon}}{{.Label}}</a>
+      {{range .Menus}}<a href="{{.Path}}" class="menu-{{.Key}}{{if .Active}} active{{end}}" title="{{.Label}}"{{if .Active}} aria-current="page"{{end}}>{{.Icon}}<span class="nav-label">{{.Label}}</span></a>
       {{end}}
     </nav>
     <div class="spacer"></div>
-    <div class="side-user">
-      <div class="avatar" aria-hidden="true">{{.Initial}}</div>
-      <div class="who">
-        <div class="u">{{.Username}}</div>
-        <div class="role">Admin</div>
-      </div>
-      <form method="post" action="/logout">
-        <input type="hidden" name="csrf_token" value="{{.CSRF}}">
-        <button class="logout-btn" type="submit" title="Keluar" aria-label="Keluar">{{template "icon-keluar" .}}</button>
-      </form>
-    </div>
     <div class="version">v{{.Version}}{{if .Commit}} · {{.Commit}}{{end}}</div>
   </aside>
 
   <main class="main">
     <div class="page-head">
-      <h1>{{.Heading}}</h1>
+      <h1><span class="head-icon" aria-hidden="true">{{.HeadingIcon}}</span>{{.Heading}}</h1>
       <p>{{.Description}}</p>
     </div>
     <div class="content">
@@ -58,14 +65,17 @@
 </div>
 
 <nav class="bottom-nav" aria-label="Menu utama">
-  {{range .Menus}}<a href="{{.Path}}"{{if .Active}} class="active" aria-current="page"{{end}}>{{.Icon}}<span>{{.Label}}</span></a>
+  {{range .Menus}}<a href="{{.Path}}" class="menu-{{.Key}}{{if .Active}} active{{end}}"{{if .Active}} aria-current="page"{{end}}>{{.Icon}}<span>{{.Label}}</span></a>
   {{end}}
 </nav>
+<script src="/static/shell.js" defer></script>
 </body>
 </html>
 {{end}}
 
-{{define "logo"}}<svg class="mark" width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><rect x="1" y="1" width="28" height="28" rx="8" fill="#243143" stroke="#334155"/><path d="M12 9.5v11l9-5.5z" fill="#4ADE80"/></svg>{{end}}
+{{define "logo"}}<svg class="mark" width="44" height="44" viewBox="0 0 44 44" aria-hidden="true"><rect x="1" y="1" width="42" height="42" rx="10" fill="#0B1220" stroke="#2A3A52"/><path d="M17 13.5v17l14-8.5z" fill="#F43F3F"/></svg>{{end}}
+
+{{define "wordmark"}}<span class="name"><span class="name-a">GoWan</span><span class="name-b">Stream</span></span>{{end}}
 
 {{define "icon-keluar"}}<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/></svg>{{end}}
 
