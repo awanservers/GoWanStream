@@ -34,14 +34,45 @@ import (
 	"github.com/awanservers/GoWanStream/internal/playlists"
 )
 
+// Mode putar stream/jadwal (paritas StreamHib): loop urut, loop
+// acak, tanpa loop. Mode milik stream (jadwal boleh menimpa),
+// bukan lagi milik playlist.
+const (
+	PlayLoopUrut  = "loop-urut"
+	PlayLoopAcak  = "loop-acak"
+	PlayTanpaLoop = "tanpa-loop"
+)
+
+func ValidPlayMode(mode string) bool {
+	switch mode {
+	case PlayLoopUrut, PlayLoopAcak, PlayTanpaLoop:
+		return true
+	}
+	return false
+}
+
+// PlayModeLabel label tampil mode putar.
+func PlayModeLabel(mode string) string {
+	switch mode {
+	case PlayLoopAcak:
+		return "Loop/Acak"
+	case PlayTanpaLoop:
+		return "Tanpa Loop"
+	default:
+		return "Loop/Urut"
+	}
+}
+
 // Stream satu definisi stream beserta label sumber/tujuannya.
 type Stream struct {
 	ID              int64
 	Name            string
 	AssetID         *int64 // tepat satu dari AssetID/PlaylistID terisi
 	PlaylistID      *int64
+	PlaylistKind    string // video | muxing bila sumber playlist
 	DestinationID   int64
-	Loop            bool // hanya berarti untuk sumber aset tunggal
+	Loop            bool // turunan PlayMode != tanpa-loop (kompatibilitas)
+	PlayMode        string
 	SourceLabel     string
 	DestinationName string
 }
@@ -130,9 +161,17 @@ func (s *Store) validate(name string, assetID, playlistID, destinationID int64) 
 		if err != nil {
 			return "", err
 		}
+		if pl.Kind != playlists.KindVideo && pl.Kind != playlists.KindMuxing {
+			return "", &ErrValidation{fmt.Sprintf(
+				"“%s” adalah koleksi %s. Sumber live hanya bisa Video Playlist atau Muxing Playlist.", pl.Name, pl.Kind)}
+		}
 		if len(pl.Items) == 0 {
 			return "", &ErrValidation{fmt.Sprintf(
-				"Playlist “%s” masih kosong. Isi video dulu di halaman Playlist, baru buat stream-nya.", pl.Name)}
+				"Playlist “%s” masih kosong. Isi video dulu di Koleksi, baru buat stream-nya.", pl.Name)}
+		}
+		if pl.Kind == playlists.KindMuxing && len(pl.AudioItems) == 0 {
+			return "", &ErrValidation{fmt.Sprintf(
+				"Muxing Playlist “%s” belum punya audio. Isi sisi audionya dulu di Koleksi.", pl.Name)}
 		}
 	}
 	if destinationID <= 0 {
@@ -157,16 +196,29 @@ func nullID(id int64) any {
 	return id
 }
 
-// Create membuat stream baru. assetID/playlistID: tepat satu > 0.
+// Create membuat stream baru (loop lama dipetakan ke mode putar).
 func (s *Store) Create(name string, assetID, playlistID, destinationID int64, loop bool) (Stream, error) {
+	mode := PlayTanpaLoop
+	if loop {
+		mode = PlayLoopUrut
+	}
+	return s.CreateMode(name, assetID, playlistID, destinationID, mode)
+}
+
+// CreateMode membuat stream baru dengan mode putar eksplisit.
+func (s *Store) CreateMode(name string, assetID, playlistID, destinationID int64, playMode string) (Stream, error) {
+	if !ValidPlayMode(playMode) {
+		return Stream{}, &ErrValidation{"Mode putar harus Loop/Urut, Loop/Acak, atau Tanpa Loop."}
+	}
 	name, err := s.validate(name, assetID, playlistID, destinationID)
 	if err != nil {
 		return Stream{}, err
 	}
 	res, err := s.db.Exec(`INSERT INTO streams
-		(name, asset_id, playlist_id, destination_id, loop)
-		VALUES (?, ?, ?, ?, ?)`,
-		name, nullID(assetID), nullID(playlistID), destinationID, boolInt(loop))
+		(name, asset_id, playlist_id, destination_id, loop, play_mode)
+		VALUES (?, ?, ?, ?, ?, ?)`,
+		name, nullID(assetID), nullID(playlistID), destinationID,
+		boolInt(playMode != PlayTanpaLoop), playMode)
 	if err != nil {
 		return Stream{}, err
 	}
@@ -178,15 +230,27 @@ func (s *Store) Create(name string, assetID, playlistID, destinationID int64, lo
 // engine memakai snapshot konfigurasi start-nya, perubahan ini
 // berlaku start/restart berikutnya (keputusan §12.6).
 func (s *Store) Update(id int64, name string, assetID, playlistID, destinationID int64, loop bool) error {
+	mode := PlayTanpaLoop
+	if loop {
+		mode = PlayLoopUrut
+	}
+	return s.UpdateMode(id, name, assetID, playlistID, destinationID, mode)
+}
+
+// UpdateMode mengubah stream termasuk mode putarnya.
+func (s *Store) UpdateMode(id int64, name string, assetID, playlistID, destinationID int64, playMode string) error {
+	if !ValidPlayMode(playMode) {
+		return &ErrValidation{"Mode putar harus Loop/Urut, Loop/Acak, atau Tanpa Loop."}
+	}
 	name, err := s.validate(name, assetID, playlistID, destinationID)
 	if err != nil {
 		return err
 	}
 	res, err := s.db.Exec(`UPDATE streams SET
 		name = ?, asset_id = ?, playlist_id = ?, destination_id = ?,
-		loop = ?, updated_at = ? WHERE id = ?`,
+		loop = ?, play_mode = ?, updated_at = ? WHERE id = ?`,
 		name, nullID(assetID), nullID(playlistID), destinationID,
-		boolInt(loop), now(), id)
+		boolInt(playMode != PlayTanpaLoop), playMode, now(), id)
 	if err != nil {
 		return err
 	}
@@ -221,8 +285,8 @@ func (s *Store) Delete(id int64) error {
 }
 
 const streamCols = `s.id, s.name, s.asset_id, s.playlist_id,
-	s.destination_id, s.loop,
-	COALESCE(a.name, ''), COALESCE(p.name, ''), COALESCE(d.name, '')`
+	s.destination_id, s.loop, s.play_mode,
+	COALESCE(a.name, ''), COALESCE(p.name, ''), COALESCE(p.kind, ''), COALESCE(d.name, '')`
 
 const streamJoins = `FROM streams s
 	LEFT JOIN assets a ON a.id = s.asset_id
@@ -235,23 +299,24 @@ func scanStream(row interface{ Scan(...any) error }) (Stream, error) {
 	var loop int
 	var assetName, playlistName string
 	err := row.Scan(&st.ID, &st.Name, &assetID, &playlistID,
-		&st.DestinationID, &loop, &assetName, &playlistName,
-		&st.DestinationName)
+		&st.DestinationID, &loop, &st.PlayMode, &assetName, &playlistName,
+		&st.PlaylistKind, &st.DestinationName)
 	if err != nil {
 		return Stream{}, err
 	}
 	st.Loop = loop == 1
 	if assetID.Valid {
 		st.AssetID = &assetID.Int64
-		loopLabel := "berhenti di akhir video"
-		if st.Loop {
-			loopLabel = "loop mengulang terus"
-		}
-		st.SourceLabel = fmt.Sprintf("Video “%s” · %s", assetName, loopLabel)
+		st.SourceLabel = fmt.Sprintf("Video “%s” · %s", assetName, PlayModeLabel(st.PlayMode))
 	}
 	if playlistID.Valid {
 		st.PlaylistID = &playlistID.Int64
-		st.SourceLabel = fmt.Sprintf("Playlist “%s”", playlistName)
+		kindLabel := "Video"
+		if st.PlaylistKind == playlists.KindMuxing {
+			kindLabel = "Muxing"
+		}
+		st.SourceLabel = fmt.Sprintf("Playlist “%s” (%s) · %s",
+			playlistName, kindLabel, PlayModeLabel(st.PlayMode))
 	}
 	return st, nil
 }
@@ -307,6 +372,10 @@ func (s *Store) Warnings(id int64) ([]string, error) {
 		if len(pl.Items) == 0 {
 			return []string{fmt.Sprintf(
 				"Playlist “%s” sekarang kosong. Isi video dulu sebelum live.", pl.Name)}, nil
+		}
+		if pl.Kind == playlists.KindMuxing && len(pl.AudioItems) == 0 {
+			return []string{fmt.Sprintf(
+				"Muxing Playlist “%s” belum punya audio. Isi sisi audionya dulu sebelum live.", pl.Name)}, nil
 		}
 		return pl.Warnings, nil
 	}

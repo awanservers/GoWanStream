@@ -22,6 +22,7 @@ func (s *Server) registerAssetRoutes(mux *http.ServeMux) {
 	api := func(h http.HandlerFunc) http.Handler { return s.requireAuthAPI(h) }
 	mux.Handle("GET /aset", auth(s.assetPage))
 	mux.Handle("GET /aset/{id}/thumbnail", auth(s.assetThumbnail))
+	mux.Handle("GET /aset/{id}/gambar", auth(s.assetGambar))
 	mux.Handle("POST /aset/folder", auth(s.folderCreate))
 	mux.Handle("POST /aset/folder/{id}/rename", auth(s.folderRename))
 	mux.Handle("POST /aset/folder/{id}/hapus", auth(s.folderDelete))
@@ -267,6 +268,8 @@ func (s *Server) assetPage(w http.ResponseWriter, r *http.Request) {
 		}
 		if a.ThumbnailPath != "" {
 			row.ThumbURL = fmt.Sprintf("/aset/%d/thumbnail", a.ID)
+		} else if a.Kind == assets.KindGambar {
+			row.ThumbURL = fmt.Sprintf("/aset/%d/gambar", a.ID)
 		}
 		page.Assets = append(page.Assets, row)
 	}
@@ -328,7 +331,13 @@ func redirectAset(w http.ResponseWriter, r *http.Request, kind, folder, pesan, g
 
 // formPanel mem-parse form + CSRF; mengembalikan false bila sudah dijawab.
 func (s *Server) formPanel(w http.ResponseWriter, r *http.Request) bool {
-	if !parseForm(w, r) {
+	return s.formPanelLimit(w, r, maxFormBytes)
+}
+
+// formPanelLimit seperti formPanel dengan batas body sendiri
+// (form koleksi/bulk beritem banyak).
+func (s *Server) formPanelLimit(w http.ResponseWriter, r *http.Request, maxBytes int64) bool {
+	if !parseFormLimit(w, r, maxBytes) {
 		return false
 	}
 	return checkSessionCSRF(w, r, sessionFrom(r))
@@ -530,6 +539,49 @@ func (s *Server) assetThumbnail(w http.ResponseWriter, r *http.Request) {
 }
 
 // ---------- API upload ----------
+
+// assetGambar menyajikan file gambar aset (kartu Thumbnail
+// Playlist + baris gambar Aset). Auth wajib; hanya aset gambar,
+// path terverifikasi di folder aset.
+func (s *Server) assetGambar(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(r)
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	asset, err := s.assets.GetAsset(id)
+	if err != nil || asset.Kind != assets.KindGambar {
+		http.NotFound(w, r)
+		return
+	}
+	abs, err := s.assets.AssetAbs(asset)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	f, err := os.Open(abs)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	defer f.Close()
+	st, err := f.Stat()
+	if err != nil || st.IsDir() {
+		http.NotFound(w, r)
+		return
+	}
+	ext := strings.ToLower(asset.Path[strings.LastIndex(asset.Path, ".")+1:])
+	ct := map[string]string{
+		"jpg": "image/jpeg", "jpeg": "image/jpeg", "png": "image/png",
+		"webp": "image/webp", "gif": "image/gif", "bmp": "image/bmp",
+	}[ext]
+	if ct == "" {
+		ct = "application/octet-stream"
+	}
+	w.Header().Set("Content-Type", ct)
+	w.Header().Set("Cache-Control", "private, max-age=86400")
+	http.ServeContent(w, r, "gambar."+ext, st.ModTime(), f)
+}
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")

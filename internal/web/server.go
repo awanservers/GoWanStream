@@ -652,11 +652,24 @@ func (s *Server) serverError(w http.ResponseWriter, err error) {
 	http.Error(w, "Terjadi kesalahan di server. Coba lagi.", http.StatusInternalServerError)
 }
 
+// maxKoleksiFormBytes batas form koleksi/bulk (modal picker
+// video_id/audio_id, bulk item_id, reorder): 1000+1000 item id
+// jauh melewati batas form biasa 16 KiB, jadi form ini diberi
+// 256 KiB (belasan ribu id). Lewat batas = pesan jelas, bukan
+// gagal diam-diam.
+const maxKoleksiFormBytes = 256 << 10
+
 // parseForm membatasi ukuran body lalu mem-parse form POST.
 func parseForm(w http.ResponseWriter, r *http.Request) bool {
-	r.Body = http.MaxBytesReader(w, r.Body, maxFormBytes)
+	return parseFormLimit(w, r, maxFormBytes)
+}
+
+func parseFormLimit(w http.ResponseWriter, r *http.Request, maxBytes int64) bool {
+	r.Body = http.MaxBytesReader(w, r.Body, maxBytes)
 	if err := r.ParseForm(); err != nil {
-		http.Error(w, "Form tidak valid.", http.StatusBadRequest)
+		http.Error(w, fmt.Sprintf(
+			"Form tidak valid atau terlalu besar (maksimal %d KiB). Kurangi jumlah item yang dipilih lalu coba lagi.",
+			maxBytes>>10), http.StatusBadRequest)
 		return false
 	}
 	return true

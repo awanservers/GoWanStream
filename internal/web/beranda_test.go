@@ -54,7 +54,7 @@ func TestBerandaKosongDanLoncengTanpaBadge(t *testing.T) {
 		"Penggunaan Disk", "NORMAL", "58% terpakai", "100.0 GiB",
 		"Status Stream", "Akses Cepat", "Timezone Server:", "WIB",
 		"Server Aktif", "Kecilkan",
-		"Server berjalan", "Asia/Jakarta", "v0.1.1-dev",
+		"Server berjalan", "Asia/Jakarta", "v0.2.0-dev",
 		// Lonceng desktop + HP, dropdown kosong jujur.
 		"Notifikasi", "Tidak ada notifikasi",
 	} {
@@ -391,7 +391,7 @@ func TestBootPanelReconcileSebelumMelayani(t *testing.T) {
 		}
 	}
 
-	panel, err := New(database, dataDir, "0.1.1-dev", "", "")
+	panel, err := New(database, dataDir, "0.2.0-dev", "", "")
 	if err != nil {
 		t.Fatalf("web.New: %v", err)
 	}
@@ -527,7 +527,7 @@ func TestBootPanelCrashSaatStoppingTidakResume(t *testing.T) {
 					t.Fatalf("seed: %v", err)
 				}
 			}
-			panel, err := New(database, dataDir, "0.1.1-dev", "",
+			panel, err := New(database, dataDir, "0.2.0-dev", "",
 				"secret-tes-boot-123")
 			if err != nil {
 				t.Fatalf("web.New: %v", err)

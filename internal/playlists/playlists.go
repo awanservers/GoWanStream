@@ -27,11 +27,35 @@ import (
 	"unicode/utf8"
 )
 
-// Mode urutan (sama dengan CHECK di skema).
+// Mode urutan lama di playlist (kolom warisan; mode putar kini milik
+// stream/jadwal, lihat streams.play_mode).
 const (
 	ModeUrut = "urut"
 	ModeAcak = "acak"
 )
+
+// Jenis koleksi (playlists.kind, migrasi 0005).
+const (
+	KindVideo     = "video"
+	KindMuxing    = "muxing"
+	KindJudul     = "judul"
+	KindThumbnail = "thumbnail"
+)
+
+// Sisi item playlist_items.side.
+const (
+	SideVideo  = "video"
+	SideAudio  = "audio"
+	SideGambar = "gambar"
+)
+
+func ValidKind(kind string) bool {
+	switch kind {
+	case KindVideo, KindMuxing, KindJudul, KindThumbnail:
+		return true
+	}
+	return false
+}
 
 // fpsTolerance selisih relatif fps yang masih dianggap sama (1%).
 const fpsTolerance = 0.01
@@ -40,11 +64,36 @@ const fpsTolerance = 0.01
 type Playlist struct {
 	ID            int64
 	Name          string
-	OrderMode     string
-	Loop          bool
-	Items         []Item
-	TotalDuration float64 // detik, dari durasi item yang diketahui
+	Kind          string // video | muxing | judul | thumbnail
+	OrderMode     string // warisan, tidak lagi menentukan putar
+	Loop          bool   // warisan, tidak lagi menentukan putar
+	CreatedAt     string
+	UpdatedAt     string
+	Items         []Item // sisi video (video playlist / muxing)
+	AudioItems    []Item // sisi audio (muxing)
+	ImageItems    []Item // item gambar (thumbnail)
+	Titles        []TitleItem
+	TotalDuration float64 // detik, dari durasi item video yang diketahui
 	Warnings      []string
+	// Used true bila koleksi dirujuk stream (video/muxing) atau
+	// jadwal (judul/thumbnail): hapus terkunci. UsedLabel menyebut
+	// pemakainya. ActiveUsed true bila stream pemakai sedang aktif
+	// (starting/live/retrying/stopping): edit ikut terkunci supaya
+	// siaran berjalan tidak berubah; edit saat tidak live berlaku
+	// run berikutnya (jadwal membaca isi terkini tiap start).
+	Used       bool
+	UsedLabel  string
+	ActiveUsed bool
+}
+
+// TitleItem satu judul di Judul Playlist.
+type TitleItem struct {
+	ID          int64
+	PlaylistID  int64
+	Position    int
+	Title       string
+	Description string
+	Tags        string // dipisah koma
 }
 
 // Item satu baris playlist_items + ringkasan asetnya.
@@ -64,6 +113,11 @@ type Item struct {
 	Readiness       string
 	ReadinessReason string
 	ThumbnailPath   string
+	Side            string
+	SizeBytes       int64
+	Bitrate         *int64
+	FolderID        *int64
+	AssetKind       string
 }
 
 var ErrNotFound = errors.New("tidak ditemukan")
@@ -139,6 +193,9 @@ func (s *Store) Create(name, mode string, loop bool) (Playlist, error) {
 
 // Update mengganti nama/mode/loop.
 func (s *Store) Update(id int64, name, mode string, loop bool) error {
+	if err := s.guardEdit(id); err != nil {
+		return err
+	}
 	name, err := cleanName(name)
 	if err != nil {
 		return err
@@ -181,37 +238,68 @@ func (s *Store) Delete(id int64) error {
 	return err
 }
 
+// inUse pesan pemakai koleksi (stream untuk video/muxing, jadwal
+// untuk judul/thumbnail), "" bila bebas. Guard hapus di server,
+// bukan hanya tombol nonaktif di UI.
 func (s *Store) inUse(id int64) (string, error) {
-	rows, err := s.db.Query(
-		`SELECT name FROM streams WHERE playlist_id = ? ORDER BY name`, id)
+	names := func(query string, args ...any) ([]string, error) {
+		rows, err := s.db.Query(query, args...)
+		if err != nil {
+			return nil, err
+		}
+		defer rows.Close()
+		var out []string
+		for rows.Next() {
+			var name string
+			if err := rows.Scan(&name); err != nil {
+				return nil, err
+			}
+			out = append(out, "“"+name+"”")
+		}
+		return out, rows.Err()
+	}
+	var parts []string
+	streams, err := names(`SELECT name FROM streams WHERE playlist_id = ? ORDER BY name`, id)
 	if err != nil {
 		return "", err
 	}
-	defer rows.Close()
-	var names []string
-	for rows.Next() {
-		var name string
-		if err := rows.Scan(&name); err != nil {
-			return "", err
-		}
-		names = append(names, "“"+name+"”")
+	if len(streams) > 0 {
+		parts = append(parts, "stream "+strings.Join(streams, ", "))
 	}
-	if err := rows.Err(); err != nil {
+	scheds, err := names(`SELECT DISTINCT st.name FROM schedules sc
+		JOIN streams st ON st.id = sc.stream_id
+		WHERE sc.title_playlist_id = ? OR sc.thumbnail_playlist_id = ?
+		ORDER BY st.name`, id, id)
+	if err != nil {
 		return "", err
 	}
-	if len(names) == 0 {
+	if len(scheds) > 0 {
+		parts = append(parts, "jadwal stream "+strings.Join(scheds, ", "))
+	}
+	if len(parts) == 0 {
 		return "", nil
 	}
-	return "Playlist masih dipakai stream " + strings.Join(names, ", ") +
-		". Lepaskan dulu dari stream itu sebelum menghapus.", nil
+	return "Koleksi ini masih dipakai " + strings.Join(parts, " dan ") +
+		". Lepaskan dulu dari sana sebelum menghapus.", nil
 }
 
-// Get satu playlist beserta item terurut + peringatan.
+// activeUsed true bila stream pemakai koleksi sedang aktif.
+func (s *Store) activeUsed(id int64) (bool, error) {
+	var n int
+	err := s.db.QueryRow(`SELECT COUNT(*) FROM streams
+		WHERE playlist_id = ? AND status IN ('starting','live','retrying','stopping')`,
+		id).Scan(&n)
+	return n > 0, err
+}
+
+// Get satu koleksi beserta item semua sisi + judul + peringatan +
+// status dipakai.
 func (s *Store) Get(id int64) (Playlist, error) {
 	var p Playlist
 	var loop int
-	err := s.db.QueryRow(`SELECT id, name, order_mode, loop
-		FROM playlists WHERE id = ?`, id).Scan(&p.ID, &p.Name, &p.OrderMode, &loop)
+	err := s.db.QueryRow(`SELECT id, name, kind, order_mode, loop, created_at, updated_at
+		FROM playlists WHERE id = ?`, id).Scan(&p.ID, &p.Name, &p.Kind,
+		&p.OrderMode, &loop, &p.CreatedAt, &p.UpdatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Playlist{}, ErrNotFound
 	}
@@ -223,15 +311,78 @@ func (s *Store) Get(id int64) (Playlist, error) {
 	if err != nil {
 		return Playlist{}, err
 	}
-	p.Items = items
+	for _, it := range items {
+		switch it.Side {
+		case SideAudio:
+			p.AudioItems = append(p.AudioItems, it)
+		case SideGambar:
+			p.ImageItems = append(p.ImageItems, it)
+		default:
+			p.Items = append(p.Items, it)
+		}
+	}
+	if p.Kind == KindJudul {
+		titles, err := s.titles(id)
+		if err != nil {
+			return Playlist{}, err
+		}
+		p.Titles = titles
+	}
+	if msg, err := s.inUse(id); err != nil {
+		return Playlist{}, err
+	} else if msg != "" {
+		p.Used = true
+		p.UsedLabel = msg
+	}
+	active, err := s.activeUsed(id)
+	if err != nil {
+		return Playlist{}, err
+	}
+	p.ActiveUsed = active
 	p.finish()
 	return p, nil
 }
 
-// List semua playlist (nama urut abjad) beserta item + peringatan,
-// untuk halaman Playlist yang menampilkan isi tiap playlist.
-func (s *Store) List() ([]Playlist, error) {
-	rows, err := s.db.Query(`SELECT id FROM playlists ORDER BY name COLLATE NOCASE, id`)
+func (s *Store) titles(playlistID int64) ([]TitleItem, error) {
+	rows, err := s.db.Query(`SELECT id, playlist_id, position, title,
+		description, tags FROM title_items WHERE playlist_id = ?
+		ORDER BY position`, playlistID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []TitleItem
+	for rows.Next() {
+		var t TitleItem
+		if err := rows.Scan(&t.ID, &t.PlaylistID, &t.Position, &t.Title,
+			&t.Description, &t.Tags); err != nil {
+			return nil, err
+		}
+		out = append(out, t)
+	}
+	return out, rows.Err()
+}
+
+// List semua koleksi (nama urut abjad) beserta isinya.
+func (s *Store) List() ([]Playlist, error) { return s.listKind("") }
+
+// ListKind koleksi satu jenis saja.
+func (s *Store) ListKind(kind string) ([]Playlist, error) {
+	if !ValidKind(kind) {
+		return nil, &ErrValidation{"Jenis koleksi tidak dikenal."}
+	}
+	return s.listKind(kind)
+}
+
+func (s *Store) listKind(kind string) ([]Playlist, error) {
+	query := `SELECT id FROM playlists`
+	var args []any
+	if kind != "" {
+		query += ` WHERE kind = ?`
+		args = append(args, kind)
+	}
+	query += ` ORDER BY name COLLATE NOCASE, id`
+	rows, err := s.db.Query(query, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -260,13 +411,33 @@ func (s *Store) List() ([]Playlist, error) {
 	return out, nil
 }
 
+// Counts jumlah koleksi per jenis (pill tab Koleksi).
+func (s *Store) Counts() (map[string]int, error) {
+	out := map[string]int{KindVideo: 0, KindMuxing: 0, KindJudul: 0, KindThumbnail: 0}
+	rows, err := s.db.Query(`SELECT kind, COUNT(*) FROM playlists GROUP BY kind`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var kind string
+		var n int
+		if err := rows.Scan(&kind, &n); err != nil {
+			return nil, err
+		}
+		out[kind] = n
+	}
+	return out, rows.Err()
+}
+
 func (s *Store) items(playlistID int64) ([]Item, error) {
 	rows, err := s.db.Query(`SELECT pi.id, pi.playlist_id, pi.asset_id,
 			pi.position, a.name, a.duration_seconds, a.video_codec,
 			a.audio_codec, a.width, a.height, a.fps, a.probe_status,
-			a.readiness, a.readiness_reason, a.thumbnail_path
+			a.readiness, a.readiness_reason, a.thumbnail_path,
+			pi.side, a.size_bytes, a.bitrate, a.folder_id, a.kind
 		FROM playlist_items pi JOIN assets a ON a.id = pi.asset_id
-		WHERE pi.playlist_id = ? ORDER BY pi.position`, playlistID)
+		WHERE pi.playlist_id = ? ORDER BY pi.side, pi.position`, playlistID)
 	if err != nil {
 		return nil, err
 	}
@@ -275,11 +446,12 @@ func (s *Store) items(playlistID int64) ([]Item, error) {
 	for rows.Next() {
 		var it Item
 		var dur, fps sql.NullFloat64
-		var w, h sql.NullInt64
+		var w, h, bitrate, folderID sql.NullInt64
 		if err := rows.Scan(&it.ID, &it.PlaylistID, &it.AssetID, &it.Position,
 			&it.AssetName, &dur, &it.VideoCodec, &it.AudioCodec, &w, &h,
 			&fps, &it.ProbeStatus, &it.Readiness, &it.ReadinessReason,
-			&it.ThumbnailPath); err != nil {
+			&it.ThumbnailPath, &it.Side, &it.SizeBytes, &bitrate,
+			&folderID, &it.AssetKind); err != nil {
 			return nil, err
 		}
 		if dur.Valid {
@@ -294,6 +466,12 @@ func (s *Store) items(playlistID int64) ([]Item, error) {
 		if fps.Valid {
 			it.FPS = &fps.Float64
 		}
+		if bitrate.Valid {
+			it.Bitrate = &bitrate.Int64
+		}
+		if folderID.Valid {
+			it.FolderID = &folderID.Int64
+		}
 		out = append(out, it)
 	}
 	return out, rows.Err()
@@ -307,7 +485,96 @@ func (p *Playlist) finish() {
 			p.TotalDuration += *it.DurationSeconds
 		}
 	}
+	if p.Kind == KindMuxing {
+		p.Warnings = muxingWarnings(p.Items, p.AudioItems)
+		return
+	}
 	p.Warnings = Warnings(p.Items)
+}
+
+// muxingWarnings peringatan kesiapan muxing. Audio asli video
+// DIBUANG saat live muxing (suara dari sisi audio), jadi video
+// bisu / codec audio video bukan AAC tidak diperingatkan, dan
+// codec audio antar video tidak relevan. Codec beda antar audio
+// sisi audio juga tidak diperingatkan: engine menormalisasi tiap
+// file audio (decode per file + concat filter) sebelum encode AAC.
+// Yang tetap diperingatkan: item masih diperiksa, alasan BELUM
+// READY selain audio video (codec video/GOP), dan beda
+// codec/resolusi/fps antar video (sisi video stream-copy concat).
+func muxingWarnings(videos, audios []Item) []string {
+	var out []string
+	for _, it := range videos {
+		switch {
+		case it.ProbeStatus == "memproses":
+			out = append(out, fmt.Sprintf(
+				"“%s” masih diperiksa isinya (BELUM READY). Tunggu probe selesai sebelum live.",
+				it.AssetName))
+		case it.Readiness != "ready":
+			if reason := stripAudioReadiness(it.ReadinessReason); reason != "" {
+				out = append(out, fmt.Sprintf(
+					"“%s” BELUM READY: %s Live tetap boleh, tapi bisa ditolak platform.",
+					it.AssetName, reason))
+			}
+		}
+	}
+	for _, it := range audios {
+		if it.ProbeStatus == "memproses" {
+			out = append(out, fmt.Sprintf(
+				"Audio “%s” masih diperiksa isinya. Tunggu probe selesai sebelum live.", it.AssetName))
+		}
+	}
+	if len(videos) < 2 {
+		return out
+	}
+	if vals := distinct(videos, func(it Item) string { return it.VideoCodec }); len(vals) > 1 {
+		out = append(out, "Codec video antar item beda ("+strings.Join(vals, ", ")+
+			"). Samakan codec semua video supaya sambungan antar video mulus.")
+	}
+	if vals := distinct(videos, func(it Item) string {
+		if it.Width == nil || it.Height == nil {
+			return ""
+		}
+		return fmt.Sprintf("%d×%d", *it.Width, *it.Height)
+	}); len(vals) > 1 {
+		out = append(out, "Resolusi antar item beda ("+strings.Join(vals, ", ")+
+			"). Samakan resolusi semua video supaya sambungan antar video mulus.")
+	}
+	if clusters := fpsClusters(videos); len(clusters) > 1 {
+		parts := make([]string, len(clusters))
+		for i, fps := range clusters {
+			parts[i] = formatFPS(fps) + " fps"
+		}
+		out = append(out, "FPS antar item beda ("+strings.Join(parts, ", ")+
+			"). Samakan fps semua video supaya sambungan antar video mulus.")
+	}
+	return out
+}
+
+// stripAudioReadiness membuang kalimat alasan readiness yang soal
+// trek/codec audio video (tidak relevan muxing: audio video
+// dibuang). Alasan readiness digabung per kalimat oleh probe.
+func stripAudioReadiness(reason string) string {
+	var keep []string
+	for _, sentence := range strings.Split(reason, ". ") {
+		s := strings.TrimSpace(sentence)
+		if s == "" {
+			continue
+		}
+		lower := strings.ToLower(s)
+		if strings.Contains(lower, "trek audio") ||
+			strings.Contains(lower, "codec audio") {
+			continue
+		}
+		keep = append(keep, s)
+	}
+	if len(keep) == 0 {
+		return ""
+	}
+	out := strings.Join(keep, ". ")
+	if !strings.HasSuffix(out, ".") {
+		out += "."
+	}
+	return out
 }
 
 // Warnings peringatan kompatibilitas antar item. Kosong = seragam dan
@@ -413,45 +680,75 @@ func formatFPS(fps float64) string {
 	return s
 }
 
-// AddItem menambahkan aset video ke akhir playlist. Item dobel boleh.
-// Audio/gambar ditolak jelas.
+// sideFor menentukan sisi item dari jenis koleksi + jenis aset.
+// Validasi tipe per sisi di server: video hanya video, audio hanya
+// audio, thumbnail hanya gambar, judul tidak menerima aset.
+func sideFor(collKind, assetKind string) (string, bool) {
+	switch collKind {
+	case KindVideo:
+		return SideVideo, assetKind == "video"
+	case KindMuxing:
+		if assetKind == "video" {
+			return SideVideo, true
+		}
+		if assetKind == "audio" {
+			return SideAudio, true
+		}
+	case KindThumbnail:
+		return SideGambar, assetKind == "gambar"
+	}
+	return "", false
+}
+
+// AddItem menambahkan aset ke akhir sisi yang sesuai jenis koleksi.
+// Item dobel boleh (jalur lama); modal Koleksi memakai SetItems.
 func (s *Store) AddItem(playlistID, assetID int64) (Item, error) {
+	if err := s.guardEdit(playlistID); err != nil {
+		return Item{}, err
+	}
 	tx, err := s.db.Begin()
 	if err != nil {
 		return Item{}, err
 	}
 	defer tx.Rollback()
 
-	var exists int
-	if err := tx.QueryRow(`SELECT COUNT(*) FROM playlists WHERE id = ?`,
-		playlistID).Scan(&exists); err != nil {
-		return Item{}, err
-	}
-	if exists == 0 {
+	var collKind string
+	err = tx.QueryRow(`SELECT kind FROM playlists WHERE id = ?`,
+		playlistID).Scan(&collKind)
+	if errors.Is(err, sql.ErrNoRows) {
 		return Item{}, ErrNotFound
+	}
+	if err != nil {
+		return Item{}, err
 	}
 	var kind, name string
 	err = tx.QueryRow(`SELECT kind, name FROM assets WHERE id = ?`, assetID).
 		Scan(&kind, &name)
 	if errors.Is(err, sql.ErrNoRows) {
-		return Item{}, &ErrValidation{"Video yang dipilih tidak ditemukan. Muat ulang halaman lalu coba lagi."}
+		return Item{}, &ErrValidation{"Aset yang dipilih tidak ditemukan. Muat ulang halaman lalu coba lagi."}
 	}
 	if err != nil {
 		return Item{}, err
 	}
-	if kind != "video" {
-		label := map[string]string{"audio": "audio", "gambar": "gambar"}[kind]
+	side, ok := sideFor(collKind, kind)
+	if !ok {
+		if collKind == KindVideo {
+			return Item{}, &ErrValidation{fmt.Sprintf(
+				"“%s” adalah aset %s. Video Playlist hanya bisa diisi video.",
+				name, kind)}
+		}
 		return Item{}, &ErrValidation{fmt.Sprintf(
-			"“%s” adalah aset %s. Playlist hanya bisa diisi video; aset %s belum bisa masuk playlist.",
-			name, label, label)}
+			"“%s” adalah aset %s dan tidak bisa masuk koleksi %s ini.",
+			name, kind, collKind)}
 	}
 	var pos int
 	if err := tx.QueryRow(`SELECT COALESCE(MAX(position), 0) + 1
-		FROM playlist_items WHERE playlist_id = ?`, playlistID).Scan(&pos); err != nil {
+		FROM playlist_items WHERE playlist_id = ? AND side = ?`,
+		playlistID, side).Scan(&pos); err != nil {
 		return Item{}, err
 	}
-	res, err := tx.Exec(`INSERT INTO playlist_items (playlist_id, asset_id, position)
-		VALUES (?, ?, ?)`, playlistID, assetID, pos)
+	res, err := tx.Exec(`INSERT INTO playlist_items (playlist_id, asset_id, side, position)
+		VALUES (?, ?, ?, ?)`, playlistID, assetID, side, pos)
 	if err != nil {
 		return Item{}, err
 	}
@@ -463,12 +760,19 @@ func (s *Store) AddItem(playlistID, assetID int64) (Item, error) {
 		return Item{}, err
 	}
 	id, _ := res.LastInsertId()
-	return Item{ID: id, PlaylistID: playlistID, AssetID: assetID, Position: pos}, nil
+	return Item{ID: id, PlaylistID: playlistID, AssetID: assetID, Position: pos, Side: side}, nil
 }
 
 // RemoveItem menghapus satu item lalu merapatkan posisi 1..n.
 func (s *Store) RemoveItem(playlistID, itemID int64) error {
-	return s.withItems(playlistID, func(tx *sql.Tx, ids []int64) ([]int64, error) {
+	if err := s.guardEdit(playlistID); err != nil {
+		return err
+	}
+	side, err := s.itemSide(playlistID, itemID)
+	if err != nil {
+		return err
+	}
+	return s.withSideItems(playlistID, side, func(tx *sql.Tx, ids []int64) ([]int64, error) {
 		out := ids[:0:0]
 		found := false
 		for _, id := range ids {
@@ -495,7 +799,14 @@ func (s *Store) MoveItem(playlistID, itemID int64, dir int) error {
 	if dir != -1 && dir != 1 {
 		return &ErrValidation{"Arah geser tidak valid."}
 	}
-	return s.withItems(playlistID, func(tx *sql.Tx, ids []int64) ([]int64, error) {
+	if err := s.guardEdit(playlistID); err != nil {
+		return err
+	}
+	side, err := s.itemSide(playlistID, itemID)
+	if err != nil {
+		return err
+	}
+	return s.withSideItems(playlistID, side, func(tx *sql.Tx, ids []int64) ([]int64, error) {
 		i := indexOf(ids, itemID)
 		if i < 0 {
 			return nil, ErrNotFound
@@ -515,7 +826,10 @@ func (s *Store) MoveItem(playlistID, itemID int64, dir int) error {
 // Reorder memasang urutan penuh baru (drag JS). Daftar harus persis
 // berisi semua item playlist ini, tanpa dobel/kurang/asing.
 func (s *Store) Reorder(playlistID int64, orderedIDs []int64) error {
-	return s.withItems(playlistID, func(tx *sql.Tx, ids []int64) ([]int64, error) {
+	if err := s.guardEdit(playlistID); err != nil {
+		return err
+	}
+	return s.withSideItems(playlistID, SideVideo, func(tx *sql.Tx, ids []int64) ([]int64, error) {
 		if len(orderedIDs) != len(ids) {
 			return nil, &ErrValidation{"Urutan baru tidak lengkap. Muat ulang halaman lalu coba lagi."}
 		}
@@ -543,12 +857,22 @@ func indexOf(ids []int64, want int64) int {
 	return -1
 }
 
-// withItems menjalankan mutasi urutan dalam satu transaksi: baca id
+func (s *Store) itemSide(playlistID, itemID int64) (string, error) {
+	var side string
+	err := s.db.QueryRow(`SELECT side FROM playlist_items
+		WHERE id = ? AND playlist_id = ?`, itemID, playlistID).Scan(&side)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", ErrNotFound
+	}
+	return side, err
+}
+
+// withSideItems menjalankan mutasi urutan satu sisi dalam satu transaksi: baca id
 // item terurut, fn menentukan urutan akhir (dan boleh menghapus baris
 // lewat tx), lalu posisi ditulis ulang rapat 1..n. Penulisan dua tahap
 // (geser ke offset besar dulu) menghindari tabrakan UNIQUE
 // (playlist_id, position) di tengah jalan.
-func (s *Store) withItems(playlistID int64,
+func (s *Store) withSideItems(playlistID int64, side string,
 	fn func(tx *sql.Tx, ids []int64) ([]int64, error)) error {
 	tx, err := s.db.Begin()
 	if err != nil {
@@ -565,7 +889,7 @@ func (s *Store) withItems(playlistID int64,
 		return ErrNotFound
 	}
 	rows, err := tx.Query(`SELECT id FROM playlist_items
-		WHERE playlist_id = ? ORDER BY position`, playlistID)
+		WHERE playlist_id = ? AND side = ? ORDER BY position`, playlistID, side)
 	if err != nil {
 		return err
 	}
@@ -590,7 +914,7 @@ func (s *Store) withItems(playlistID int64,
 	}
 	const offset = 1_000_000
 	if _, err := tx.Exec(`UPDATE playlist_items SET position = position + ?
-		WHERE playlist_id = ?`, offset, playlistID); err != nil {
+		WHERE playlist_id = ? AND side = ?`, offset, playlistID, side); err != nil {
 		return err
 	}
 	for i, id := range final {

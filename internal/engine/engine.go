@@ -18,11 +18,15 @@
 //     restart balapan stop semuanya terserialisasi di channel
 //     supervisor: perintah diproses satu per satu, yang terakhir
 //     yang berlaku, tidak pernah ada dua ffmpeg untuk satu stream.
-//   - Satu ffmpeg per stream: playlist lewat concat demuxer
+//   - Satu ffmpeg per stream: playlist video lewat concat demuxer
 //     (-stream_loop -1 bila loop), aset tunggal loop on/off, mode
 //     acak diacak sekali saat start (loop mengulang urutan acak yang
 //     sama, retry memakai urutan yang sama), -re untuk input file,
-//     stream copy (-c copy) ke satu koneksi RTMP.
+//     stream copy (-c copy) ke satu koneksi RTMP. Muxing: video
+//     concat demuxer berputar + audio concat FILTER (tiap file audio
+//     didecode sendiri lewat amovie lalu dinormalisasi 48kHz stereo,
+//     jadi campuran mp3/wav/flac/m4a bunyi bersih — concat demuxer
+//     satu decoder merusak audio beda codec) di-encode AAC.
 //   - Konfigurasi snapshot saat start: sumber, urutan putar, tujuan,
 //     URL, dan stream key dibekukan di memori supervisor. Edit
 //     stream/playlist/tujuan saat live berlaku start berikutnya
@@ -210,6 +214,15 @@ type Options struct {
 	// Hanya untuk tes (mis. -loglevel debug untuk stderr banjir);
 	// tidak diekspos ke panel.
 	extraArgs []string
+	// muxingCycleTargetSeconds target durasi satu siklus audio
+	// muxing mode loop sebelum supervisor memulai siklus berikutnya
+	// (ffmpeg baru, run yang sama). Bawaan 24 jam. Hanya untuk tes
+	// dipersingkat; tidak diekspos ke panel.
+	muxingCycleTargetSeconds float64
+	// muxingMaxAudioInstances batas instance amovie dalam satu
+	// filtergraph muxing (pengulangan daftar audio mode loop).
+	// Bawaan 256. Hanya untuk tes; tidak diekspos ke panel.
+	muxingMaxAudioInstances int
 }
 
 func (o Options) withDefaults() Options {
@@ -248,6 +261,12 @@ func (o Options) withDefaults() Options {
 	}
 	if o.Shuffle == nil {
 		o.Shuffle = rand.Shuffle
+	}
+	if o.muxingCycleTargetSeconds <= 0 {
+		o.muxingCycleTargetSeconds = 24 * 3600
+	}
+	if o.muxingMaxAudioInstances <= 0 {
+		o.muxingMaxAudioInstances = 256
 	}
 	return o
 }
@@ -335,7 +354,17 @@ type StartOptions struct {
 	Owner      string
 	ScheduleID *int64
 	Warning    string
+	// PlayMode menimpa mode putar stream untuk run ini (jadwal);
+	// kosong = ikut streams.play_mode.
+	PlayMode string
 }
+
+// Mode putar (sama dengan streams.play_mode).
+const (
+	PlayLoopUrut  = "loop-urut"
+	PlayLoopAcak  = "loop-acak"
+	PlayTanpaLoop = "tanpa-loop"
+)
 
 // runConfig snapshot konfigurasi satu run: dibekukan saat start,
 // retry memakai ini apa adanya (edit DB berlaku start berikutnya).
@@ -345,11 +374,19 @@ type runConfig struct {
 	streamID   int64
 	streamName string
 	isPlaylist bool
-	files      []string // path absolut urutan putar
+	isMuxing   bool
+	files      []string // path absolut urutan putar (sisi video)
+	audioFiles []string // muxing: path absolut urutan audio
 	playOrder  []string // nama file saja, untuk snapshot
-	loop       bool
-	destID     int64
-	destName   string
+	playMode   string
+	loop       bool // playMode != tanpa-loop
+	// audioDuration total durasi audio muxing (detik) satu putaran
+	// daftar audio: output dibatasi -t sebesar ini (tanpa loop) atau
+	// kelipatannya (loop, satu siklus), bukan -shortest. Selalu
+	// terisi saat loadConfig (DB atau ffprobe) untuk muxing.
+	audioDuration float64
+	destID        int64
+	destName      string
 	// destIdentity hash identitas tujuan efektif (URL
 	// ternormalisasi + stream key) untuk klaim manager; key
 	// plaintext tidak pernah jadi kunci map/log.
@@ -952,18 +989,26 @@ func (m *Manager) loadConfig(streamID int64, so StartOptions) (*runConfig, error
 		}
 		m.ffmpegOK = true
 	}
-	var name string
+	var name, streamMode string
 	var assetID, playlistID sql.NullInt64
 	var destID int64
-	var streamLoop int
-	err := m.db.QueryRow(`SELECT name, asset_id, playlist_id, destination_id, loop
+	err := m.db.QueryRow(`SELECT name, asset_id, playlist_id, destination_id, play_mode
 		FROM streams WHERE id = ?`, streamID).
-		Scan(&name, &assetID, &playlistID, &destID, &streamLoop)
+		Scan(&name, &assetID, &playlistID, &destID, &streamMode)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
 	if err != nil {
 		return nil, err
+	}
+	playMode := streamMode
+	if so.PlayMode != "" {
+		playMode = so.PlayMode
+	}
+	switch playMode {
+	case PlayLoopUrut, PlayLoopAcak, PlayTanpaLoop:
+	default:
+		return nil, &ErrValidation{"Mode putar stream tidak valid. Pilih Loop/Urut, Loop/Acak, atau Tanpa Loop."}
 	}
 	cfg := &runConfig{
 		streamID:   streamID,
@@ -972,6 +1017,8 @@ func (m *Manager) loadConfig(streamID int64, so StartOptions) (*runConfig, error
 		owner:      so.Owner,
 		scheduleID: so.ScheduleID,
 		warning:    so.Warning,
+		playMode:   playMode,
+		loop:       playMode != PlayTanpaLoop,
 	}
 
 	switch {
@@ -982,60 +1029,125 @@ func (m *Manager) loadConfig(streamID int64, so StartOptions) (*runConfig, error
 		}
 		cfg.files = []string{file}
 		cfg.playOrder = []string{filepath.Base(file)}
-		cfg.loop = streamLoop == 1
 		cfg.sourceLabel = label
 	case playlistID.Valid:
+		// Isi playlist dibaca segar tiap start (snapshot saat
+		// start): edit koleksi berlaku run berikutnya, retry
+		// memakai snapshot ini apa adanya.
 		cfg.isPlaylist = true
-		var plName, mode string
-		var plLoop int
-		err := m.db.QueryRow(`SELECT name, order_mode, loop FROM playlists WHERE id = ?`,
-			playlistID.Int64).Scan(&plName, &mode, &plLoop)
+		var plName, plKind string
+		err := m.db.QueryRow(`SELECT name, kind FROM playlists WHERE id = ?`,
+			playlistID.Int64).Scan(&plName, &plKind)
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, &ErrValidation{"Playlist sumber stream tidak ditemukan. Pilih playlist lain."}
 		}
 		if err != nil {
 			return nil, err
 		}
-		rows, err := m.db.Query(`SELECT asset_id FROM playlist_items
-			WHERE playlist_id = ? ORDER BY position`, playlistID.Int64)
+		if plKind != "video" && plKind != "muxing" {
+			return nil, &ErrValidation{fmt.Sprintf(
+				"“%s” adalah koleksi %s, bukan playlist video/muxing. Pilih playlist lain.", plName, plKind)}
+		}
+		cfg.isMuxing = plKind == "muxing"
+		rows, err := m.db.Query(`SELECT pi.side, pi.asset_id, a.duration_seconds
+			FROM playlist_items pi JOIN assets a ON a.id = pi.asset_id
+			WHERE pi.playlist_id = ? ORDER BY pi.side, pi.position`, playlistID.Int64)
 		if err != nil {
 			return nil, err
 		}
-		var itemIDs []int64
+		type itemRef struct {
+			side string
+			id   int64
+			dur  sql.NullFloat64
+		}
+		var refs []itemRef
 		for rows.Next() {
-			var id int64
-			if err := rows.Scan(&id); err != nil {
+			var ref itemRef
+			if err := rows.Scan(&ref.side, &ref.id, &ref.dur); err != nil {
 				rows.Close()
 				return nil, err
 			}
-			itemIDs = append(itemIDs, id)
+			refs = append(refs, ref)
 		}
 		if err := rows.Err(); err != nil {
 			rows.Close()
 			return nil, err
 		}
 		rows.Close()
-		if len(itemIDs) == 0 {
+		for _, ref := range refs {
+			switch ref.side {
+			case "video":
+				file, _, err := m.assetFileKind(ref.id, "video")
+				if err != nil {
+					return nil, err
+				}
+				cfg.files = append(cfg.files, file)
+				cfg.playOrder = append(cfg.playOrder, filepath.Base(file))
+			case "audio":
+				if !cfg.isMuxing {
+					return nil, &ErrValidation{fmt.Sprintf(
+						"Playlist “%s” berisi audio tapi bukan Muxing Playlist.", plName)}
+				}
+				file, _, err := m.assetFileKind(ref.id, "audio")
+				if err != nil {
+					return nil, err
+				}
+				cfg.audioFiles = append(cfg.audioFiles, file)
+				if ref.dur.Valid && ref.dur.Float64 > 0 {
+					cfg.audioDuration += ref.dur.Float64
+				} else {
+					// Durasi wajib di SEMUA mode muxing: tanpa
+					// loop untuk batas akhir, loop untuk panjang
+					// satu siklus sebelum supervisor memulai
+					// siklus berikutnya. Tanpa durasi, audio
+					// habis = video berputar bisu status live.
+					dur, err := m.probeDuration(file)
+					if err != nil || dur <= 0 {
+						return nil, &ErrValidation{
+							"Durasi audio muxing belum terbaca. Tunggu pemeriksaan aset selesai, lalu coba lagi."}
+					}
+					cfg.audioDuration += dur
+				}
+			default:
+				return nil, &ErrValidation{fmt.Sprintf(
+					"Playlist “%s” berisi item yang tidak bisa diputar live.", plName)}
+			}
+		}
+		if len(cfg.files) == 0 {
 			return nil, &ErrValidation{fmt.Sprintf(
 				"Playlist “%s” masih kosong. Isi video dulu sebelum live.", plName)}
 		}
-		for _, id := range itemIDs {
-			file, _, err := m.assetFile(id)
-			if err != nil {
-				return nil, err
-			}
-			cfg.files = append(cfg.files, file)
-			cfg.playOrder = append(cfg.playOrder, filepath.Base(file))
+		if cfg.isMuxing && len(cfg.audioFiles) == 0 {
+			return nil, &ErrValidation{fmt.Sprintf(
+				"Muxing Playlist “%s” belum punya audio. Isi sisi audionya dulu sebelum live.", plName)}
 		}
-		cfg.loop = plLoop == 1
-		cfg.sourceLabel = "playlist “" + plName + "”"
-		if mode == "acak" && len(cfg.files) > 1 {
+		kindLabel := "Video"
+		if cfg.isMuxing {
+			kindLabel = "Muxing"
+		}
+		cfg.sourceLabel = "playlist “" + plName + "” (" + kindLabel + ")"
+		if cfg.playMode == PlayLoopAcak {
 			// Diacak sekali saat start; loop dan retry mengulang
-			// urutan acak yang sama sampai restart (desain §6).
-			m.opts.Shuffle(len(cfg.files), func(i, j int) {
-				cfg.files[i], cfg.files[j] = cfg.files[j], cfg.files[i]
-				cfg.playOrder[i], cfg.playOrder[j] = cfg.playOrder[j], cfg.playOrder[i]
-			})
+			// urutan acak yang sama sampai restart. Muxing: yang
+			// diacak urutan audionya, video tetap berputar urut.
+			if cfg.isMuxing && len(cfg.audioFiles) > 1 {
+				m.opts.Shuffle(len(cfg.audioFiles), func(i, j int) {
+					cfg.audioFiles[i], cfg.audioFiles[j] = cfg.audioFiles[j], cfg.audioFiles[i]
+				})
+			} else if !cfg.isMuxing && len(cfg.files) > 1 {
+				m.opts.Shuffle(len(cfg.files), func(i, j int) {
+					cfg.files[i], cfg.files[j] = cfg.files[j], cfg.files[i]
+					cfg.playOrder[i], cfg.playOrder[j] = cfg.playOrder[j], cfg.playOrder[i]
+				})
+			}
+		}
+		if cfg.isMuxing {
+			// Urutan putar snapshot muxing = urutan audionya
+			// (video berputar terus, audio yang menentukan isi).
+			cfg.playOrder = cfg.playOrder[:0]
+			for _, f := range cfg.audioFiles {
+				cfg.playOrder = append(cfg.playOrder, filepath.Base(f))
+			}
 		}
 	default:
 		return nil, &ErrValidation{"Stream belum punya sumber video atau playlist."}
@@ -1065,9 +1177,30 @@ func (m *Manager) loadConfig(streamID int64, so StartOptions) (*runConfig, error
 	return cfg, nil
 }
 
-// assetFile memvalidasi satu aset sumber: ada, jenis video, file di
-// disk ada. BELUM READY tidak ditolak di sini (keputusan §12.7).
+// assetFile memvalidasi satu aset video sumber.
 func (m *Manager) assetFile(assetID int64) (string, string, error) {
+	return m.assetFileKind(assetID, "video")
+}
+
+// probeDuration membaca durasi file dengan ffprobe (fallback bila
+// durasi audio muxing belum tersimpan di DB).
+func (m *Manager) probeDuration(path string) (float64, error) {
+	ffprobe := "ffprobe"
+	if dir := filepath.Dir(m.opts.FFmpegPath); dir != "." && dir != "" {
+		ffprobe = filepath.Join(dir, "ffprobe")
+	}
+	out, err := exec.Command(ffprobe, "-v", "error",
+		"-show_entries", "format=duration", "-of", "csv=p=0", path).Output()
+	if err != nil {
+		return 0, err
+	}
+	return strconv.ParseFloat(strings.TrimSpace(string(out)), 64)
+}
+
+// assetFileKind memvalidasi satu aset sumber: ada, jenisnya persis
+// yang diminta, file di disk ada. BELUM READY tidak ditolak di sini
+// (keputusan §12.7).
+func (m *Manager) assetFileKind(assetID int64, wantKind string) (string, string, error) {
 	var kind, name, rel string
 	err := m.db.QueryRow(`SELECT kind, name, path FROM assets WHERE id = ?`, assetID).
 		Scan(&kind, &name, &rel)
@@ -1077,9 +1210,9 @@ func (m *Manager) assetFile(assetID int64) (string, string, error) {
 	if err != nil {
 		return "", "", err
 	}
-	if kind != "video" {
+	if kind != wantKind {
 		return "", "", &ErrValidation{fmt.Sprintf(
-			"“%s” adalah aset %s, bukan video. Sumber live harus video.", name, kind)}
+			"“%s” adalah aset %s, bukan %s. Sumber live harus %s.", name, kind, wantKind, wantKind)}
 	}
 	abs := filepath.Join(m.dataDir, filepath.FromSlash(rel))
 	// Path DB relatif terhadap folder data; tolak yang keluar dari
@@ -1093,5 +1226,5 @@ func (m *Manager) assetFile(assetID int64) (string, string, error) {
 		return "", "", &ErrValidation{fmt.Sprintf(
 			"File “%s” tidak ada di server. Upload ulang video itu.", name)}
 	}
-	return abs, "video “" + name + "”", nil
+	return abs, wantKind + " “" + name + "”", nil
 }

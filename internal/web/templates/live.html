@@ -66,7 +66,7 @@
                   {{range $l.Playlists}}<option value="{{.ID}}"{{if eq $st.PlaylistVal .ID}} selected{{end}}>{{.Label}}</option>{{end}}
                 </select>
               </label>
-              <p class="hint">Pilih salah satu saja. Loop playlist mengikuti pengaturan playlist-nya.</p>
+              <p class="hint">Pilih salah satu saja. Isi playlist dibaca terbaru tiap start.</p>
             </div>
             <div class="field">
               <label>Tujuan
@@ -75,7 +75,16 @@
                 </select>
               </label>
             </div>
-            <label class="check"><input type="checkbox" name="loop" value="1"{{if .Loop}} checked{{end}}> Loop video tunggal (mengulang terus)</label>
+            <div class="field">
+              <label>Mode Pemutaran
+                <select name="mode_putar">
+                  <option value="loop-urut"{{if eq .PlayMode "loop-urut"}} selected{{end}}>Loop/Urut</option>
+                  <option value="loop-acak"{{if eq .PlayMode "loop-acak"}} selected{{end}}>Loop/Acak</option>
+                  <option value="tanpa-loop"{{if eq .PlayMode "tanpa-loop"}} selected{{end}}>Tanpa Loop</option>
+                </select>
+              </label>
+              <p class="hint">Muxing: video berputar terus, audio berurutan (acak = urutan audio diacak). Tanpa Loop selesai saat isi/audio habis.</p>
+            </div>
             <p class="hint">Perubahan berlaku saat start atau restart berikutnya; yang sedang live tidak berubah.</p>
             <button class="btn btn-ghost" type="submit">Simpan</button>
           </form>
@@ -104,7 +113,7 @@
 
 <section class="card">
   <h2>Buat stream</h2>
-  <p>Stream adalah satu siaran: satu sumber (video tunggal atau playlist) diputar ke satu tujuan. Video tunggal bisa di-loop; playlist mengikuti pengaturan loop-nya sendiri.</p>
+  <p>Stream adalah satu siaran: satu sumber (video tunggal, Video Playlist, atau Muxing Playlist) diputar ke satu tujuan dengan mode putar pilihanmu.</p>
   <form method="post" action="/live/stream" data-stream-form>
     <input type="hidden" name="csrf_token" value="{{.CSRF}}">
     <div class="field">
@@ -135,8 +144,15 @@
       </select>
       {{if not $l.Destinations}}<p class="hint">Belum ada tujuan. Tambahkan dulu di bagian Tujuan di bawah.</p>{{end}}
     </div>
-    <label class="check"><input type="checkbox" name="loop" value="1" checked> Loop video tunggal (mengulang terus)</label>
-    <p class="hint">Tanpa loop, live berhenti sendiri sesudah video selesai dan tercatat “selesai” di Riwayat.</p>
+    <div class="field">
+      <label for="stream-mode">Mode Pemutaran</label>
+      <select id="stream-mode" name="mode_putar">
+        <option value="loop-urut" selected>Loop/Urut</option>
+        <option value="loop-acak">Loop/Acak</option>
+        <option value="tanpa-loop">Tanpa Loop</option>
+      </select>
+      <p class="hint">Tanpa Loop: live berhenti sendiri sesudah isi selesai (muxing: sesudah audio habis) dan tercatat “selesai” di Riwayat.</p>
+    </div>
     <button class="btn btn-coral" type="submit">Buat stream</button>
   </form>
 </section>

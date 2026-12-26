@@ -318,7 +318,7 @@ func (s *Server) buildBeranda() (*berandaPageData, error) {
 	}
 	page.Playlist = len(playlists)
 	for _, p := range playlists {
-		page.PlaylistItems += len(p.Items)
+		page.PlaylistItems += len(p.Items) + len(p.AudioItems) + len(p.ImageItems) + len(p.Titles)
 	}
 
 	runs, _, err := s.streams.Runs(5, 0)

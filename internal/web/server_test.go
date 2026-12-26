@@ -44,7 +44,7 @@ func newTestEnvMutate(t *testing.T, mutate func(*Server)) *testEnv {
 	if err := db.NewSettings(database).SeedTimezone("Asia/Jakarta"); err != nil {
 		t.Fatalf("SeedTimezone: %v", err)
 	}
-	panel, err := New(database, dataDir, "0.1.1-dev", "abc1234", "")
+	panel, err := New(database, dataDir, "0.2.0-dev", "abc1234", "")
 	t.Cleanup(panel.Close)
 	if err != nil {
 		t.Fatalf("web.New: %v", err)

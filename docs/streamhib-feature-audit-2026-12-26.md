@@ -1,0 +1,27 @@
+# Audit fitur StreamHib (read-only, 2026-12-26)
+
+Playlist di dalam Asset: segmented File Media / Koleksi-Playlist.
+
+## Playlist (Koleksi)
+Pill tab 4 jenis: Video Playlist, Muxing Playlist, Judul Playlist, Thumbnail Playlist (tidak ada audio-only). Toolbar: search "Cari nama playlist..." (Judul: "Cari grup judul..."), sort Nama A-Z (default)/Z-A/Terbaru/Terlama, toggle grid/list, tombol buat per jenis. Tanpa folder playlist.
+- Video: empty + BUAT PLAYLIST BARU. Modal Buat: Nama Playlist*, picker filter folder (Semua Folder+folder video), search, filter status (Semua/Belum Dipakai/Sedang Dipakai), Pilih Semua, checkbox list thumbnail+nama+badge SEDANG DIPAKAI, panel Urutan Video Terpilih (N) urutan mengikuti centang. Batal/SIMPAN PLAYLIST. Mode putar dipilih saat live/jadwal. Jadwal membaca isi playlist terkini tiap start (edit berlaku run berikut).
+- Muxing: kartu grid 3 / list baris penuh: ikon acak, nama, "N Video • M Audio", tanggal, Edit + sampah (nonaktif terkunci bila dipakai). Modal Buat/Edit: Nama*, dua picker berdampingan Pilih Video + Pilih Audio (filter folder, search, Pilih Semua, checkbox; video thumbnail+nama+resolusi/ukuran/bitrate+badge, audio ikon musik+nama+ukuran+badge), panel Urutan Video/Audio Terpilih (N) nomor+nama+Naik/Turun/Hapus, tanpa drag. Teks: video diputar berulang (loop), audio berurutan. Tanpa toggle loop/acak per sisi. Batal/SIMPAN MUXING; edit SIMPAN PERUBAHAN.
+- Judul: kartu nama, "N Judul", tanggal, badge hijau DIGUNAKAN, hover Ganti Nama + sampah (nonaktif bila dipakai). Buat Grup Judul nama saja. Detail: kembali, nama, "N Judul • Dibuat", search judul/deskripsi/tag, Tambah Manual, Unduh Template, Impor CSV/TXT, Ekspor CSV. Item baris bernomor judul+deskripsi+badge tag+Edit/sampah. Modal Tambah: Judul Live Stream* + penghitung karakter, Deskripsi opsional, Tag/Hashtag koma. Batal/SIMPAN JUDUL.
+- Thumbnail: kartu nama, "N Thumbnail", tanggal, DIGUNAKAN, Ganti Nama+sampah. Buat Grup nama saja. Detail: Tarik dari Folder (dropdown folder gambar), Tarik dari File (dropdown gambar), Upload Baru. Item kartu gambar badge nomor + checkbox bulk.
+
+## Aset (File Media)
+Tab Video/Audio/Images + count. Toolbar search, sort Terbaru (default)/Terlama/Nama A-Z/Z-A, view grid/list/detail (audio grid/list saja), GDrive, Folder Baru, UPLOAD pink.
+- GDrive modal: Link File/Folder Google Drive, jenis terdeteksi otomatis masuk folder sesuai, Tujuan Folder opsional, peringatan kuota harian Drive, Batal/Mulai Import.
+- Upload modal per tab bulk: drag-drop/klik, format Video MP4/MKV/WEBM, Audio MP3/WAV/M4A/FLAC/OGG/AAC, Gambar JPG/JPEG/PNG/WEBP/GIF, Tujuan Folder opsional, Batal/MULAI UPLOAD.
+- Folder Baru nama saja. Kartu folder ikon+nama+"N File"+ukuran+tanggal, hover rename/hapus. Seksi File di Luar Folder. Dalam folder breadcrumb Kembali + nama + petunjuk tarik file ke sini untuk mengeluarkan (drag pindah), tombol Tampilkan Lebih Banyak.
+- Kartu file checkbox bulk, sampah hover. Video thumbnail+nama+badge resolusi/ukuran/bitrate+merah TERKUNCI (SEDANG DIPAKAI), aksi mata preview/download/pensil rename (nonaktif terkunci)/sampah, tanpa durasi. Audio ikon musik+nama+badge ukuran, Dengar/Download/Ubah Nama/sampah. List baris penuh. Detail kartu besar thumbnail+metadata+ tombol Lihat/Download/Ubah Nama. Preview modal player HTML5 native. Rename modal nama baru + ekstensi tetap.
+
+## Streaming (Live)
+Statistik Total/Sedang Live/Terjadwal/Riwayat. Tab Sesi Aktif/Terjadwal/Riwayat + count. Toolbar search, filter Semua Mode, sort Terbaru, grid/list, Folder Baru, tombol buat per tab (MULAI LIVE MANUAL/JADWALKAN LIVE). Folder live kartu Semua Sesi + folder "N Sesi" tanggal hover rename/hapus, modal nama saja.
+- Mulai Live Manual: Nama Sesi opsional; sumber Manual Video (filter folder, search, checkbox video, panel urutan) vs Gunakan Playlist (dropdown playlist "(Muxing)"/"(Video)"). Mode Pemutaran radio kartu Loop/Urut, Loop/Acak, Tanpa Loop. Stream Key*. Platform YouTube/Facebook/lain (ketiga belum terkonfirmasi, tanpa field URL RTMP saat YouTube). Checkbox Buat siaran YouTube otomatis (API): channel, judul + penghitung, deskripsi, kategori (Hiburan/Musik/Edukasi/dll), privasi Publik/Unlisted/Pribadi, tag, thumbnail dari aset/upload, Pengungkapan AI radio, Iklan Live expandable (aktifkan, sisipkan tiap N menit). Tanpa durasi auto-stop. Batal/MULAI LIVE SEKARANG.
+- Jadwalkan Live: Nama opsional; sumber playlist saja dropdown "(Video)"/"(Muxing)"; Mode Loop vs Tanpa Loop (tanpa acak); Stream Key, Platform, blok YouTube otomatis sama + Judul dari Playlist (grup judul) + Thumbnail dari Playlist (grup thumbnail) rotasi. Tipe Jadwal Setiap Hari/Sekali Jalan/Hari Tertentu (checkbox Senin-Minggu). Waktu Mulai (WIB). Durasi Live chip 1/2/3/6/12/24 Jam/Custom + menit custom + Estimasi Berhenti. Otomatisasi Multi-Slot: Jumlah Sesi, Jeda Antar Sesi menit, Buat Sesi Otomatis, judul/thumbnail berputar. Batal/SIMPAN JADWAL.
+- Sesi aktif kartu: thumbnail badge LIVE + timer, nama, badge platform, channel, kategori, key teks polos (JANGAN ditiru, key kita terenkripsi tampil ••••), ringkasan sumber, badge mode, mulai, Stop manual/jadwal, status iklan. Aksi Ubah Stop (modal datetime), Masukkan ke Folder, STOP merah.
+- Terjadwal: info sama + Jadwal tanggal/durasi + label rekurensi + badge DIJEDA. Aksi Jeda/Lanjutkan, Edit, Duplikat, Folder, sampah.
+- Riwayat: badge STOP, durasi H:MM:SS. Aksi Reaktivasi (langsung jalan tanpa modal), Jadwal Ulang, Folder, sampah.
+
+Catatan kecelakaan audit: Reaktivasi terklik dan sesi jalan 23:09; user memerintahkan stop.

@@ -254,9 +254,18 @@ func (s *Server) buildLivePage() (*livePageData, error) {
 		page.Videos = append(page.Videos, streamOption{ID: a.ID, Label: label})
 	}
 	for _, p := range playlists {
+		if p.Kind != "video" && p.Kind != "muxing" {
+			continue
+		}
+		kindLabel := "Video"
+		isi := fmt.Sprintf("%d video", len(p.Items))
+		if p.Kind == "muxing" {
+			kindLabel = "Muxing"
+			isi = fmt.Sprintf("%d Video • %d Audio", len(p.Items), len(p.AudioItems))
+		}
 		page.Playlists = append(page.Playlists, streamOption{
 			ID:    p.ID,
-			Label: fmt.Sprintf("%s (%d video)", p.Name, len(p.Items)),
+			Label: fmt.Sprintf("%s (%s) — %s", p.Name, kindLabel, isi),
 		})
 	}
 	for _, st := range list {
@@ -333,7 +342,7 @@ func streamErrorMessage(err error) string {
 
 // ---------- CRUD stream ----------
 
-func streamFormValues(r *http.Request) (name string, assetID, playlistID, destID int64, loop bool) {
+func streamFormValues(r *http.Request) (name string, assetID, playlistID, destID int64, playMode string) {
 	parse := func(field string) int64 {
 		n, err := strconv.ParseInt(r.PostFormValue(field), 10, 64)
 		if err != nil || n < 0 {
@@ -341,16 +350,27 @@ func streamFormValues(r *http.Request) (name string, assetID, playlistID, destID
 		}
 		return n
 	}
+	playMode = r.PostFormValue("mode_putar")
+	if playMode == "" {
+		// Form lama: checkbox loop.
+		if r.PostFormValue("loop") == "1" {
+			playMode = streams.PlayLoopUrut
+		} else if _, ada := r.PostForm["loop"]; ada {
+			playMode = streams.PlayTanpaLoop
+		} else {
+			playMode = streams.PlayLoopUrut
+		}
+	}
 	return r.PostFormValue("nama"), parse("aset_id"), parse("playlist_id"),
-		parse("tujuan_id"), r.PostFormValue("loop") == "1"
+		parse("tujuan_id"), playMode
 }
 
 func (s *Server) streamCreate(w http.ResponseWriter, r *http.Request) {
 	if !s.formPanel(w, r) {
 		return
 	}
-	name, assetID, playlistID, destID, loop := streamFormValues(r)
-	st, err := s.streams.Create(name, assetID, playlistID, destID, loop)
+	name, assetID, playlistID, destID, playMode := streamFormValues(r)
+	st, err := s.streams.CreateMode(name, assetID, playlistID, destID, playMode)
 	if err != nil {
 		redirectLive(w, r, "", streamErrorMessage(err))
 		return
@@ -374,8 +394,8 @@ func (s *Server) streamUpdate(w http.ResponseWriter, r *http.Request) {
 	// konfigurasi yang peringatannya sudah dikonfirmasi.
 	unlock := s.streamLock(id)
 	defer unlock()
-	name, assetID, playlistID, destID, loop := streamFormValues(r)
-	if err := s.streams.Update(id, name, assetID, playlistID, destID, loop); err != nil {
+	name, assetID, playlistID, destID, playMode := streamFormValues(r)
+	if err := s.streams.UpdateMode(id, name, assetID, playlistID, destID, playMode); err != nil {
 		redirectLive(w, r, "", streamErrorMessage(err))
 		return
 	}

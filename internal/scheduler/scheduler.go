@@ -137,19 +137,30 @@ type Schedule struct {
 	WindowStreamID  int64 // 0 = tidak ada jendela
 	WindowRunID     int64 // 0 = belum ada run jendela ini
 	WindowState     string
+	// PlayMode '' = ikut mode stream; selain itu menimpa mode
+	// stream untuk run jadwal ini (loop-urut/loop-acak/tanpa-loop).
+	PlayMode string
+	// Grup judul/thumbnail yang dipakai jadwal (0 = tidak pakai).
+	// Rotasi judul/thumbnail YouTube API fase berikutnya; pilihan
+	// ini yang mengunci hapus grupnya (DIGUNAKAN).
+	TitlePlaylistID     int64
+	ThumbnailPlaylistID int64
 }
 
 // Input buat/edit jadwal dari halaman Jadwal. OnceAt hanya untuk
 // sekali (instant; halaman mem-parse tanggal+jam di zona aplikasi),
 // Clock "HH:MM" + Days hanya untuk harian.
 type Input struct {
-	StreamID        int64
-	Kind            string
-	OnceAt          time.Time
-	Clock           string
-	DurationMinutes int
-	Days            int
-	Enabled         bool
+	StreamID            int64
+	Kind                string
+	OnceAt              time.Time
+	Clock               string
+	DurationMinutes     int
+	Days                int
+	Enabled             bool
+	PlayMode            string // '' ikut stream
+	TitlePlaylistID     int64
+	ThumbnailPlaylistID int64
 }
 
 var ErrNotFound = errors.New("jadwal tidak ditemukan")
@@ -611,7 +622,8 @@ func overlapsRunnable(a pattern, aFirst *time.Time,
 const scheduleCols = `s.id, s.stream_id, COALESCE(st.name, ''),
 	s.kind, s.start_time, s.duration_minutes, s.days, s.enabled,
 	s.next_run_at, s.window_start_at, s.window_end_at,
-	s.window_stream_id, s.window_run_id, s.window_state`
+	s.window_stream_id, s.window_run_id, s.window_state,
+	s.play_mode, s.title_playlist_id, s.thumbnail_playlist_id`
 
 const scheduleJoins = `FROM schedules s
 	LEFT JOIN streams st ON st.id = s.stream_id`
@@ -620,11 +632,12 @@ func scanSchedule(row interface{ Scan(...any) error }) (Schedule, error) {
 	var sch Schedule
 	var enabled int
 	var nextRun, winStart, winEnd sql.NullString
-	var winStream, winRun sql.NullInt64
+	var winStream, winRun, titleID, thumbID sql.NullInt64
 	err := row.Scan(&sch.ID, &sch.StreamID, &sch.StreamName,
 		&sch.Kind, &sch.StartTime, &sch.DurationMinutes, &sch.Days,
 		&enabled, &nextRun, &winStart, &winEnd,
-		&winStream, &winRun, &sch.WindowState)
+		&winStream, &winRun, &sch.WindowState,
+		&sch.PlayMode, &titleID, &thumbID)
 	if err != nil {
 		return Schedule{}, err
 	}
@@ -647,6 +660,12 @@ func scanSchedule(row interface{ Scan(...any) error }) (Schedule, error) {
 	}
 	if winRun.Valid {
 		sch.WindowRunID = winRun.Int64
+	}
+	if titleID.Valid {
+		sch.TitlePlaylistID = titleID.Int64
+	}
+	if thumbID.Valid {
+		sch.ThumbnailPlaylistID = thumbID.Int64
 	}
 	return sch, nil
 }
@@ -706,13 +725,16 @@ func (s *Service) persist(sch *Schedule) error {
 		stream_id = ?, kind = ?, start_time = ?, duration_minutes = ?,
 		days = ?, enabled = ?, next_run_at = ?,
 		window_start_at = ?, window_end_at = ?, window_stream_id = ?,
-		window_run_id = ?, window_state = ?, updated_at = ?
+		window_run_id = ?, window_state = ?, play_mode = ?,
+		title_playlist_id = ?, thumbnail_playlist_id = ?, updated_at = ?
 		WHERE id = ?`,
 		sch.StreamID, sch.Kind, sch.StartTime, sch.DurationMinutes,
 		sch.Days, enabled, formatPtr(sch.NextRunAt),
 		formatPtr(sch.WindowStartAt), formatPtr(sch.WindowEndAt),
 		nullID(sch.WindowStreamID), nullID(sch.WindowRunID),
-		sch.WindowState, s.nowFn().UTC().Format(time.RFC3339), sch.ID)
+		sch.WindowState, sch.PlayMode,
+		nullID(sch.TitlePlaylistID), nullID(sch.ThumbnailPlaylistID),
+		s.nowFn().UTC().Format(time.RFC3339), sch.ID)
 	if err != nil {
 		log.Printf("scheduler: simpan jadwal %d: %v", sch.ID, err)
 	}
@@ -739,6 +761,53 @@ func (s *Service) validateInput(in Input, existing *Schedule,
 	}
 	if err != nil {
 		return pattern{}, "", err
+	}
+	switch in.PlayMode {
+	case "", "loop-urut", "loop-acak", "tanpa-loop":
+	default:
+		return pattern{}, "", &ErrValidation{
+			"Mode putar jadwal harus ikut stream, Loop/Urut, Loop/Acak, atau Tanpa Loop."}
+	}
+	for _, grup := range []struct {
+		id   int64
+		kind string
+		apa  string
+	}{
+		{in.TitlePlaylistID, "judul", "Grup judul"},
+		{in.ThumbnailPlaylistID, "thumbnail", "Grup thumbnail"},
+	} {
+		if grup.id <= 0 {
+			continue
+		}
+		var kind string
+		err := s.db.QueryRow(`SELECT kind FROM playlists WHERE id = ?`,
+			grup.id).Scan(&kind)
+		if errors.Is(err, sql.ErrNoRows) {
+			return pattern{}, "", &ErrValidation{
+				grup.apa + " yang dipilih tidak ditemukan. Muat ulang halaman lalu pilih lagi."}
+		}
+		if err != nil {
+			return pattern{}, "", err
+		}
+		if kind != grup.kind {
+			return pattern{}, "", &ErrValidation{
+				grup.apa + " yang dipilih bukan grup " + grup.kind + "."}
+		}
+		// Grup kosong tidak bisa dipilih: tidak ada yang bisa
+		// dirotasi, memilihnya hanya menyembunyikan kesalahan.
+		var isi int
+		isiQuery := `SELECT COUNT(*) FROM title_items WHERE playlist_id = ?`
+		if grup.kind == "thumbnail" {
+			isiQuery = `SELECT COUNT(*) FROM playlist_items
+				WHERE playlist_id = ? AND side = 'gambar'`
+		}
+		if err := s.db.QueryRow(isiQuery, grup.id).Scan(&isi); err != nil {
+			return pattern{}, "", err
+		}
+		if isi == 0 {
+			return pattern{}, "", &ErrValidation{
+				grup.apa + " yang dipilih masih kosong. Isi dulu grupnya di Koleksi, atau pilih grup lain."}
+		}
 	}
 	if in.DurationMinutes <= 0 {
 		return pattern{}, "", &ErrValidation{
@@ -1080,7 +1149,9 @@ func (s *Service) Create(in Input) (Schedule, error) {
 	sch := Schedule{
 		StreamID: in.StreamID, StreamName: streamName, Kind: p.kind,
 		StartTime: p.start, DurationMinutes: p.duration, Days: p.days,
-		Enabled: in.Enabled,
+		Enabled: in.Enabled, PlayMode: in.PlayMode,
+		TitlePlaylistID:     in.TitlePlaylistID,
+		ThumbnailPlaylistID: in.ThumbnailPlaylistID,
 	}
 	if in.Enabled {
 		sch.NextRunAt = computeNextRun(p, nil, loc, now)
@@ -1091,10 +1162,11 @@ func (s *Service) Create(in Input) (Schedule, error) {
 	}
 	res, err := s.db.Exec(`INSERT INTO schedules
 		(stream_id, kind, start_time, duration_minutes, days, enabled,
-		 next_run_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		 next_run_at, play_mode, title_playlist_id, thumbnail_playlist_id)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		sch.StreamID, sch.Kind, sch.StartTime, sch.DurationMinutes,
-		sch.Days, enabled, formatPtr(sch.NextRunAt))
+		sch.Days, enabled, formatPtr(sch.NextRunAt), sch.PlayMode,
+		nullID(sch.TitlePlaylistID), nullID(sch.ThumbnailPlaylistID))
 	if err != nil {
 		return Schedule{}, err
 	}
@@ -1131,6 +1203,9 @@ func (s *Service) Update(id int64, in Input) (Schedule, error) {
 		}
 	}
 	sch := existing
+	sch.PlayMode = in.PlayMode
+	sch.TitlePlaylistID = in.TitlePlaylistID
+	sch.ThumbnailPlaylistID = in.ThumbnailPlaylistID
 	sch.StreamID = in.StreamID
 	sch.StreamName = streamName
 	sch.Kind = p.kind
@@ -1645,6 +1720,7 @@ func (s *Service) startWindow(sch *Schedule, now time.Time, loc *time.Location) 
 		Owner:      engine.OwnerJadwal,
 		ScheduleID: &sch.ID,
 		Warning:    strings.Join(warnings, " "),
+		PlayMode:   sch.PlayMode,
 	})
 	if err != nil {
 		s.recordDilewati(sch, sch.StreamID, start, startErrorReason(err), warnings)
@@ -1904,6 +1980,7 @@ func (s *Service) resumeWindow(sch *Schedule, now time.Time, loc *time.Location)
 		Owner:      engine.OwnerJadwal,
 		ScheduleID: &sch.ID,
 		Warning:    strings.Join(warnings, " "),
+		PlayMode:   sch.PlayMode,
 	})
 	if err != nil {
 		start := now

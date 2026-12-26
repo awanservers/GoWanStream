@@ -45,7 +45,11 @@ func TestPlaylistLiveAuthCSRF(t *testing.T) {
 		"/playlist", "/playlist/1/ubah", "/playlist/1/hapus",
 		"/playlist/1/item", "/playlist/1/item/1/hapus",
 		"/playlist/1/item/1/naik", "/playlist/1/item/1/turun",
-		"/playlist/1/urutan",
+		"/playlist/1/urutan", "/playlist/buat",
+		"/playlist/1/judul", "/playlist/1/judul/1/ubah",
+		"/playlist/1/judul/1/hapus",
+		"/playlist/1/thumbnail/folder", "/playlist/1/thumbnail/file",
+		"/playlist/1/thumbnail/hapus",
 		"/live/tujuan", "/live/tujuan/1/ubah", "/live/tujuan/1/hapus",
 	} {
 		resp, _ := do(t, c, "POST", e.srv.URL+path, url.Values{"nama": {"X"}})
@@ -66,8 +70,12 @@ func TestPlaylistAlurWebPeringatanDanInjeksi(t *testing.T) {
 
 	_, body := do(t, c, "GET", e.srv.URL+"/playlist", nil)
 	csrf := csrfFrom(t, body)
-	if !strings.Contains(body, "Satu video boleh masuk berkali-kali") {
-		t.Error("keputusan item dobel tidak dinyatakan di UI")
+	for _, mau := range []string{"Video Playlist", "Muxing Playlist",
+		"Judul Playlist", "Thumbnail Playlist", "Urutan Video Terpilih",
+		"BUAT PLAYLIST", "Cari nama playlist..."} {
+		if !strings.Contains(body, mau) {
+			t.Errorf("halaman Koleksi tidak memuat %q", mau)
+		}
 	}
 	// Nama berisi HTML harus ter-escape (injeksi template aman).
 	resp, _ := do(t, c, "POST", e.srv.URL+"/playlist", url.Values{
@@ -112,10 +120,15 @@ func TestPlaylistAlurWebPeringatanDanInjeksi(t *testing.T) {
 			t.Errorf("halaman playlist tidak memuat %q", mau)
 		}
 	}
-	// Pencarian pemilih video.
-	_, body = do(t, c, "GET", e.srv.URL+"/playlist?cari=ambient-b", nil)
-	if !strings.Contains(body, "1 video bisa dipilih") {
-		t.Error("pencarian video tidak menyaring pilihan")
+	// Pencarian toolbar menyaring koleksi; pemilih modal memuat
+	// video + badge SEDANG DIPAKAI untuk yang sudah masuk playlist.
+	_, body = do(t, c, "GET", e.srv.URL+"/playlist?cari=tidak-ada-koleksi-ini", nil)
+	if !strings.Contains(body, "Tidak ada koleksi yang cocok") {
+		t.Error("pencarian toolbar tidak menyaring koleksi")
+	}
+	_, body = do(t, c, "GET", e.srv.URL+"/playlist", nil)
+	if !strings.Contains(body, "ambient-b.mp4") || !strings.Contains(body, "SEDANG DIPAKAI") {
+		t.Error("pemilih modal tidak memuat video/badge SEDANG DIPAKAI")
 	}
 	// Reorder JSON (drag) + naik/turun form.
 	var itemIDs []int64

@@ -3,6 +3,22 @@
 Semua perubahan penting GoWanStream dicatat di sini. Bagian per versi
 (`## vX.Y.Z`) dipakai workflow rilis sebagai GitHub Release notes.
 
+## v0.2.0
+
+- Koleksi di dalam Aset mengikuti StreamHib: empat jenis playlist
+  (Video, Muxing, Judul, Thumbnail) dengan pill tab, pencarian,
+  pengurutan, dan tampilan grid/list.
+- Muxing Playlist: modal dua kolom Pilih Video/Pilih Audio dan engine
+  live satu koneksi RTMP, video diputar berulang dan audio berurutan
+  (campuran codec audio terbukti bersih).
+- Judul Playlist: grup judul/deskripsi/tag, tambah manual, impor
+  CSV/TXT, ekspor CSV, unduh template. Thumbnail Playlist: grup
+  gambar dari folder/file/upload baru dengan hapus massal.
+- Live/Jadwal memilih playlist berlabel (Video)/(Muxing); mode putar
+  Loop/Urut, Loop/Acak, Tanpa Loop pindah ke stream, jadwal bisa
+  menimpa mode dan memilih grup judul/thumbnail. Playlist/grup yang
+  dipakai terkunci dari hapus, dan isi dibaca segar tiap start.
+
 ## v0.1.1
 
 - UI dirombak mengikuti StreamHib: topbar + sidebar bisa dikecilkan,

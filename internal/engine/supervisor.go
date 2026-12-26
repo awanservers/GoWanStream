@@ -47,11 +47,11 @@ type cmdResult struct {
 // Wait. Membawa generasi + attempt supaya event basi (proses lama)
 // bisa diabaikan.
 type exitEvent struct {
-	generation int64
-	attempt    int64
-	err        error // hasil cmd.Wait
-	concatPath string
-	endedAt    time.Time
+	generation  int64
+	attempt     int64
+	err         error // hasil cmd.Wait
+	concatPaths []string
+	endedAt     time.Time
 }
 
 // timerEvent timer supervisor (retry/stabil/timeout-start/cek
@@ -74,13 +74,13 @@ type liveEvent struct {
 // yang menulis/mengirim sinyal; goroutine pembaca stderr/progress
 // dan koordinator Wait hanya membaca pipe dan melaporkan event.
 type procHandle struct {
-	cmd        *exec.Cmd
-	stdin      io.WriteCloser
-	pid        int
-	generation int64
-	attempt    int64
-	concatPath string
-	startedAt  time.Time
+	cmd         *exec.Cmd
+	stdin       io.WriteCloser
+	pid         int
+	generation  int64
+	attempt     int64
+	concatPaths []string
+	startedAt   time.Time
 }
 
 // progressState angka -progress terakhir, ditulis goroutine pembaca
@@ -562,53 +562,110 @@ func (p *launchPipes) closeAll() {
 // buildCmd membangun perintah ffmpeg lengkap dengan pipe-nya,
 // belum dijalankan. Terpisah dari launch supaya bentuk perintah
 // (argumen + wiring pipe) bisa dites unit tanpa meluncurkan proses.
-func (s *supervisor) buildCmd(cfg *runConfig) (*exec.Cmd, *launchPipes, string, error) {
+func (s *supervisor) buildCmd(cfg *runConfig) (*exec.Cmd, *launchPipes, []string, error) {
 	args := []string{"-hide_banner"}
 	args = append(args, s.mgr.opts.extraArgs...)
-	args = append(args, "-nostats", "-progress", "pipe:1", "-re")
-	concatPath := ""
-	if cfg.isPlaylist {
+	args = append(args, "-nostats", "-progress", "pipe:1")
+	var concatPaths []string
+	cleanup := func() {
+		for _, path := range concatPaths {
+			removeFile(path)
+		}
+	}
+	if cfg.isMuxing {
+		// Muxing: video berputar terus (concat demuxer +
+		// stream_loop -1), audio berurutan lewat concat FILTER,
+		// digabung satu koneksi RTMP. Audio asli video dibuang.
+		// Tiap file audio didecode SENDIRI lewat amovie lalu
+		// dinormalisasi (48kHz, stereo, timestamp mulai 0) sebelum
+		// concat filter: campuran codec mp3/wav/flac/m4a dan
+		// sample rate/channel beda bunyi bersih. Concat DEMUXER
+		// untuk audio tidak boleh dipakai: satu decoder untuk
+		// semua entri merusak sambungan beda codec (noise/hilang).
+		// amovie juga ditarik filtergraph seperlunya (tidak
+		// men-decode semua lagu di depan seperti banyak -i).
+		// Video tetap stream-copy tanpa encode ulang; audio
+		// di-encode ulang AAC 48kHz.
+		// Panjang satu attempt dibatasi -t: tanpa loop = total
+		// durasi audio (audio habis = live selesai); loop = total
+		// durasi x pengulangan daftar (target siklus ~24 jam,
+		// instance amovie dibatasi), sesudah itu ffmpeg keluar
+		// bersih dan supervisor memulai siklus berikutnya dalam
+		// run yang sama (handleExit). Jadi audio tidak pernah
+		// habis meninggalkan video bisu status live, berapa pun
+		// lama live berjalan. BUKAN -shortest, yang dengan video
+		// loop tak berujung bisa memotong di titik yang salah.
+		videoList, err := writeConcatList(cfg.files)
+		if err != nil {
+			return nil, nil, nil, err
+		}
+		concatPaths = append(concatPaths, videoList)
+		repeats := 1
+		if cfg.loop {
+			repeats = muxingRepeats(len(cfg.audioFiles), cfg.audioDuration,
+				s.mgr.opts.muxingCycleTargetSeconds,
+				s.mgr.opts.muxingMaxAudioInstances)
+		}
+		args = append(args, "-re", "-stream_loop", "-1",
+			"-f", "concat", "-safe", "0", "-i", videoList)
+		args = append(args,
+			"-filter_complex", muxingAudioFilter(cfg.audioFiles, repeats),
+			"-map", "0:v:0", "-map", "[aout]",
+			"-c:v", "copy",
+			"-c:a", "aac", "-b:a", "160k", "-ar", "48000", "-ac", "2")
+		if cfg.audioDuration > 0 {
+			args = append(args, "-t",
+				fmt.Sprintf("%.3f", cfg.audioDuration*float64(repeats)))
+		}
+		args = append(args, "-f", "flv", cfg.fullURL)
+	} else if cfg.isPlaylist {
 		path, err := writeConcatList(cfg.files)
 		if err != nil {
-			return nil, nil, "", err
+			return nil, nil, nil, err
 		}
-		concatPath = path
+		concatPaths = append(concatPaths, path)
+		args = append(args, "-re")
 		if cfg.loop {
 			args = append(args, "-stream_loop", "-1")
 		}
-		args = append(args, "-f", "concat", "-safe", "0", "-i", concatPath)
+		args = append(args, "-f", "concat", "-safe", "0", "-i", path)
+		args = append(args,
+			"-map", "0:v:0", "-map", "0:a:0?",
+			"-c", "copy",
+			"-f", "flv", cfg.fullURL)
 	} else {
+		args = append(args, "-re")
 		if cfg.loop {
 			args = append(args, "-stream_loop", "-1")
 		}
 		args = append(args, "-i", cfg.files[0])
+		args = append(args,
+			"-map", "0:v:0", "-map", "0:a:0?",
+			"-c", "copy",
+			"-f", "flv", cfg.fullURL)
 	}
-	args = append(args,
-		"-map", "0:v:0", "-map", "0:a:0?",
-		"-c", "copy",
-		"-f", "flv", cfg.fullURL)
 
 	cmd := exec.Command(s.mgr.opts.FFmpegPath, args...)
 	setProcessGroup(cmd)
 
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
-		removeFile(concatPath)
-		return nil, nil, "", err
+		cleanup()
+		return nil, nil, nil, err
 	}
 	stderrR, stderrW, err := os.Pipe()
 	if err != nil {
 		stdin.Close()
-		removeFile(concatPath)
-		return nil, nil, "", err
+		cleanup()
+		return nil, nil, nil, err
 	}
 	progressR, progressW, err := os.Pipe()
 	if err != nil {
 		stdin.Close()
 		stderrR.Close()
 		stderrW.Close()
-		removeFile(concatPath)
-		return nil, nil, "", err
+		cleanup()
+		return nil, nil, nil, err
 	}
 	cmd.Stderr = stderrW
 	// Progress ke stdout (pipe:1): stdout ffmpeg memang kosong
@@ -617,14 +674,14 @@ func (s *supervisor) buildCmd(cfg *runConfig) (*exec.Cmd, *launchPipes, string, 
 	// tiap start di Windows akan gagal meluncurkan.
 	cmd.Stdout = progressW
 	return cmd, &launchPipes{stdin: stdin, stderrR: stderrR, progressR: progressR},
-		concatPath, nil
+		concatPaths, nil
 }
 
 // launch menjalankan perintah dari buildCmd di process group
 // sendiri dan menyalakan goroutine penguras stderr/progress +
 // koordinator Wait.
 func (s *supervisor) launch(cfg *runConfig, attempt int64) (*procHandle, error) {
-	cmd, pipes, concatPath, err := s.buildCmd(cfg)
+	cmd, pipes, concatPaths, err := s.buildCmd(cfg)
 	if err != nil {
 		return nil, err
 	}
@@ -636,7 +693,7 @@ func (s *supervisor) launch(cfg *runConfig, attempt int64) (*procHandle, error) 
 		pipes.closeAll()
 		stderrW.Close()
 		progressW.Close()
-		removeFile(concatPath)
+		removeFiles(concatPaths)
 		return nil, err
 	}
 	// Ujung tulis pipe milik anak; tutup salinan induk supaya
@@ -645,13 +702,13 @@ func (s *supervisor) launch(cfg *runConfig, attempt int64) (*procHandle, error) 
 	progressW.Close()
 
 	proc := &procHandle{
-		cmd:        cmd,
-		stdin:      stdin,
-		pid:        cmd.Process.Pid,
-		generation: s.generation,
-		attempt:    attempt,
-		concatPath: concatPath,
-		startedAt:  time.Now(),
+		cmd:         cmd,
+		stdin:       stdin,
+		pid:         cmd.Process.Pid,
+		generation:  s.generation,
+		attempt:     attempt,
+		concatPaths: concatPaths,
+		startedAt:   time.Now(),
 	}
 	stderrDone := make(chan struct{})
 	progressDone := make(chan struct{})
@@ -665,11 +722,11 @@ func (s *supervisor) launch(cfg *runConfig, attempt int64) (*procHandle, error) 
 		<-stderrDone
 		<-progressDone
 		s.exitCh <- exitEvent{
-			generation: proc.generation,
-			attempt:    proc.attempt,
-			err:        waitErr,
-			concatPath: concatPath,
-			endedAt:    time.Now(),
+			generation:  proc.generation,
+			attempt:     proc.attempt,
+			err:         waitErr,
+			concatPaths: concatPaths,
+			endedAt:     time.Now(),
 		}
 	}()
 	return proc, nil
@@ -787,14 +844,35 @@ func (s *supervisor) handleLive(ev liveEvent) {
 func (s *supervisor) handleExit(ev exitEvent) {
 	if s.proc == nil || ev.generation != s.generation ||
 		ev.attempt != s.proc.attempt {
-		removeFile(ev.concatPath)
+		removeFiles(ev.concatPaths)
 		return // basi: proses generasi/attempt lama
 	}
 	proc := s.proc
 	s.proc = nil
-	removeFile(ev.concatPath)
+	removeFiles(ev.concatPaths)
 	lived := ev.endedAt.Sub(proc.startedAt)
 
+	if ev.err == nil && s.cfg.loop && s.cfg.isMuxing {
+		// Siklus audio muxing loop habis (attempt dibatasi -t
+		// sepanjang siklus): mulai siklus berikutnya sekarang
+		// juga, run yang sama, tanpa backoff/retry. Ini yang
+		// mencegah live bisu tanpa batas sesudah daftar audio
+		// habis. Siklus yang berakhir nyaris seketika berulang
+		// (durasi audio rusak) diperlakukan gagal supaya tidak
+		// berputar panas meluncurkan ffmpeg.
+		if lived < time.Second {
+			s.handleFailure(
+				"siklus audio muxing berakhir terlalu cepat; periksa file audio muxing ini",
+				lived)
+			return
+		}
+		s.cancelTimers()
+		s.retryCount = 0
+		s.logs.add("engine",
+			"Siklus audio muxing selesai, memulai siklus berikutnya.")
+		s.spawnAttempt()
+		return
+	}
 	if ev.err == nil && !s.cfg.loop {
 		// Selesai alami loop-off (keputusan §12.2): run selesai,
 		// tanpa retry.
@@ -961,7 +1039,7 @@ func (s *supervisor) waitExit(proc *procHandle, timeout time.Duration) bool {
 	for {
 		select {
 		case ev := <-s.exitCh:
-			removeFile(ev.concatPath)
+			removeFiles(ev.concatPaths)
 			if ev.attempt == proc.attempt && ev.generation == proc.generation {
 				return true
 			}
@@ -1079,10 +1157,88 @@ func (s *supervisor) closeRun(result, reason string) {
 	s.runID = 0
 }
 
+// muxingRepeats pengulangan daftar audio dalam satu siklus muxing
+// mode loop: cukup sampai target durasi siklus (bawaan 24 jam),
+// tapi instance amovie dalam filtergraph dibatasi (bawaan 256)
+// supaya graph tidak membengkak untuk daftar pendek. Siklus
+// berikutnya dimulai supervisor, jadi batas ini tidak membuat
+// audio habis permanen.
+func muxingRepeats(fileCount int, totalDuration, targetSeconds float64,
+	maxInstances int) int {
+	if fileCount <= 0 {
+		return 1
+	}
+	if targetSeconds <= 0 {
+		targetSeconds = 24 * 3600
+	}
+	if maxInstances <= 0 {
+		maxInstances = 256
+	}
+	repeats := 1
+	if totalDuration > 0 {
+		repeats = int(targetSeconds/totalDuration) + 1
+	}
+	if maxRepeats := maxInstances / fileCount; repeats > maxRepeats {
+		repeats = maxRepeats
+	}
+	if repeats < 1 {
+		repeats = 1
+	}
+	return repeats
+}
+
+// muxingAudioFilter filtergraph audio muxing: tiap file (diulang
+// repeats kali mode loop) didecode sendiri lewat amovie,
+// dinormalisasi 48kHz/stereo/timestamp-0, lalu concat filter.
+// Inilah normalisasi per file yang membuat campuran codec bunyi
+// bersih; concat demuxer satu decoder tidak bisa.
+func muxingAudioFilter(files []string, repeats int) string {
+	if repeats < 1 {
+		repeats = 1
+	}
+	var b strings.Builder
+	n := 0
+	for r := 0; r < repeats; r++ {
+		for _, file := range files {
+			fmt.Fprintf(&b,
+				"amovie=%s,aresample=48000,"+
+					"aformat=sample_fmts=fltp:channel_layouts=stereo,"+
+					"asetpts=N/SR/TB[a%d];",
+				escapeFilterPath(file), n)
+			n++
+		}
+	}
+	for i := 0; i < n; i++ {
+		fmt.Fprintf(&b, "[a%d]", i)
+	}
+	fmt.Fprintf(&b, "concat=n=%d:v=0:a=1[aout]", n)
+	return b.String()
+}
+
+// escapeFilterPath meng-escape path untuk nilai opsi filter ffmpeg
+// (amovie=<path>): dua lapis, lapis opsi filter lalu lapis
+// filtergraph. Terbukti untuk path mengandung kutip tunggal, spasi,
+// kurung siku, titik koma, titik dua (termasuk drive Windows),
+// backslash, koma, dan sama-dengan.
+func escapeFilterPath(path string) string {
+	escape := func(s, chars string) string {
+		var b strings.Builder
+		for _, r := range s {
+			if strings.ContainsRune(chars, r) {
+				b.WriteByte('\\')
+			}
+			b.WriteRune(r)
+		}
+		return b.String()
+	}
+	return escape(escape(path, "\\':"), "\\':;,[]= ")
+}
+
 // writeConcatList menulis file daftar concat demuxer sementara.
 // Path absolut di dalam tanda kutip tunggal; kutip tunggal di nama
 // file di-escape cara concat demuxer ('\”). File dihapus supervisor
 // sesudah proses mati.
+
 func writeConcatList(files []string) (string, error) {
 	f, err := os.CreateTemp("", "gowanstream-concat-*.txt")
 	if err != nil {
@@ -1106,5 +1262,11 @@ func writeConcatList(files []string) (string, error) {
 func removeFile(path string) {
 	if path != "" {
 		_ = os.Remove(path)
+	}
+}
+
+func removeFiles(paths []string) {
+	for _, path := range paths {
+		removeFile(path)
 	}
 }

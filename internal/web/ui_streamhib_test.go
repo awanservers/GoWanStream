@@ -31,7 +31,7 @@ func TestUIStreamHibShellDanHalaman(t *testing.T) {
 		"/aset?jenis=audio":  {"tab-audio active", "kind-audio", "Upload Audio"},
 		"/aset?jenis=gambar": {"tab-gambar active", "kind-gambar", "Upload Gambar"},
 		"/playlist": {
-			"segmented", "seg-indigo active", "pill-tab active",
+			"segmented", "seg-indigo active", "pill-tab pill-video active",
 			"Video Playlist", "menu-playlist active",
 		},
 		"/live":       {"menu-live active"},

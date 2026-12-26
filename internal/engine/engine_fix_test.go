@@ -352,7 +352,7 @@ func TestPerintahFFmpegProgressStdoutTanpaExtraFiles(t *testing.T) {
 			f.Close()
 		}
 		pipes.closeAll()
-		removeFile(concatPath)
+		removeFiles(concatPath)
 	}
 }
 

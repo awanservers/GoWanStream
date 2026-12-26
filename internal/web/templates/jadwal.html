@@ -36,6 +36,31 @@
   <input type="number" id="{{$f.IDPrefix}}-durasi" name="durasi_menit" value="{{$f.Duration}}" min="1" max="10080" required>
   <p class="hint">Sesudah durasi habis stream dihentikan otomatis. Jadwal harian maksimal 1440 menit (24 jam), jadwal sekali maksimal 10080 menit (7 hari). Isi yang habis lebih dulu berhenti alami dan jadwal dianggap selesai.</p>
 </div>
+<div class="field">
+  <label for="{{$f.IDPrefix}}-mode">Mode Pemutaran</label>
+  <select id="{{$f.IDPrefix}}-mode" name="mode_putar">
+    <option value=""{{if eq $f.PlayMode ""}} selected{{end}}>Ikut stream</option>
+    <option value="loop-urut"{{if eq $f.PlayMode "loop-urut"}} selected{{end}}>Loop/Urut</option>
+    <option value="loop-acak"{{if eq $f.PlayMode "loop-acak"}} selected{{end}}>Loop/Acak</option>
+    <option value="tanpa-loop"{{if eq $f.PlayMode "tanpa-loop"}} selected{{end}}>Tanpa Loop</option>
+  </select>
+  <p class="hint">Isi playlist (Video/Muxing) dibaca terbaru tiap jadwal start.</p>
+</div>
+<div class="field">
+  <label for="{{$f.IDPrefix}}-judul">Judul dari Playlist</label>
+  <select id="{{$f.IDPrefix}}-judul" name="judul_playlist_id">
+    <option value="">— tidak pakai grup judul —</option>
+    {{range $f.TitleOpts}}<option value="{{.ID}}"{{if eq $f.TitleID .ID}} selected{{end}}>{{.Label}}</option>{{end}}
+  </select>
+</div>
+<div class="field">
+  <label for="{{$f.IDPrefix}}-thumb">Thumbnail dari Playlist</label>
+  <select id="{{$f.IDPrefix}}-thumb" name="thumbnail_playlist_id">
+    <option value="">— tidak pakai grup thumbnail —</option>
+    {{range $f.ThumbOpts}}<option value="{{.ID}}"{{if eq $f.ThumbID .ID}} selected{{end}}>{{.Label}}</option>{{end}}
+  </select>
+  <p class="hint">Grup yang dipilih terkunci dari hapus selama dipakai jadwal ini.</p>
+</div>
 <label class="check"><input type="checkbox" name="aktif" value="1"{{if $f.Enabled}} checked{{end}}> Jadwal aktif</label>
 {{end}}
 
@@ -50,7 +75,7 @@
     <li class="asset-row stream-row jadwal-row{{if not .Enabled}} is-off{{end}}">
       <div class="asset-main">
         <div class="asset-name" title="{{.StreamName}}">{{.StreamName}} <span class="badge badge-status {{.StatusClass}}">{{.StatusLabel}}</span> <span class="badge badge-rekurensi">{{.Pattern}}</span></div>
-        <div class="asset-meta">Durasi {{.Duration}}</div>
+        <div class="asset-meta">Durasi {{.Duration}} · {{.ModeLabel}}</div>
         <div class="asset-meta">Run berikutnya: {{.NextRun}}</div>
         {{if .LastLabel}}<div class="asset-meta">{{.LastLabel}}</div>{{end}}
       </div>

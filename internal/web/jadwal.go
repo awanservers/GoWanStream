@@ -60,6 +60,7 @@ func dayOptions(days int) []dayOption {
 
 type jadwalView struct {
 	scheduler.Schedule
+	ModeLabel   string
 	Pattern     string
 	Duration    string
 	NextRun     string
@@ -84,6 +85,11 @@ type jadwalFormView struct {
 	Duration   int
 	Enabled    bool
 	IDPrefix   string
+	PlayMode   string
+	TitleID    int64
+	ThumbID    int64
+	TitleOpts  []streamOption
+	ThumbOpts  []streamOption
 }
 
 type jadwalPageData struct {
@@ -111,6 +117,29 @@ func windowStateLabel(state string) string {
 	}
 }
 
+// grupOptions pilihan grup judul/thumbnail untuk form jadwal.
+func (s *Server) grupOptions(kind string) ([]streamOption, error) {
+	list, err := s.playlists.ListKind(kind)
+	if err != nil {
+		return nil, err
+	}
+	var out []streamOption
+	for _, p := range list {
+		n := len(p.Titles)
+		satuan := "judul"
+		if kind == "thumbnail" {
+			n = len(p.ImageItems)
+			satuan = "thumbnail"
+		}
+		label := fmt.Sprintf("“%s” (%d %s)", p.Name, n, satuan)
+		if n == 0 {
+			label += " — kosong, isi dulu sebelum dipilih"
+		}
+		out = append(out, streamOption{ID: p.ID, Label: label})
+	}
+	return out, nil
+}
+
 func (s *Server) buildJadwalPage(csrf string) (*jadwalPageData, error) {
 	loc, tz, err := s.scheduler.Location()
 	if err != nil {
@@ -135,7 +164,7 @@ func (s *Server) buildJadwalPage(csrf string) (*jadwalPageData, error) {
 			return nil, err
 		}
 		warningsByStream[st.ID] = warnings
-		label := st.Name
+		label := st.Name + " — " + st.SourceLabel
 		if len(warnings) > 0 {
 			label += " (ada peringatan kesiapan)"
 		}
@@ -143,6 +172,16 @@ func (s *Server) buildJadwalPage(csrf string) (*jadwalPageData, error) {
 			streamOption{ID: st.ID, Label: label})
 	}
 	page.CreateForm.Streams = page.Streams
+	judulOpts, err := s.grupOptions("judul")
+	if err != nil {
+		return nil, err
+	}
+	thumbOpts, err := s.grupOptions("thumbnail")
+	if err != nil {
+		return nil, err
+	}
+	page.CreateForm.TitleOpts = judulOpts
+	page.CreateForm.ThumbOpts = thumbOpts
 	for _, sch := range list {
 		view := jadwalView{
 			Schedule: sch,
@@ -153,9 +192,32 @@ func (s *Server) buildJadwalPage(csrf string) (*jadwalPageData, error) {
 				CSRF: csrf, StreamID: sch.StreamID, Kind: sch.Kind,
 				Days: dayOptions(sch.Days), Duration: sch.DurationMinutes,
 				Enabled: sch.Enabled, IDPrefix: fmt.Sprintf("edit-%d", sch.ID),
+				PlayMode: sch.PlayMode, TitleID: sch.TitlePlaylistID,
+				ThumbID:   sch.ThumbnailPlaylistID,
+				TitleOpts: judulOpts, ThumbOpts: thumbOpts,
 			},
 		}
 		view.ShowToggle = !jadwalSekaliTerminal(sch, s.scheduler.Now())
+		switch sch.PlayMode {
+		case "loop-acak":
+			view.ModeLabel = "Mode Loop/Acak"
+		case "tanpa-loop":
+			view.ModeLabel = "Mode Tanpa Loop"
+		case "loop-urut":
+			view.ModeLabel = "Mode Loop/Urut"
+		default:
+			view.ModeLabel = "Mode ikut stream"
+		}
+		for _, o := range judulOpts {
+			if o.ID == sch.TitlePlaylistID {
+				view.ModeLabel += " · Judul dari " + o.Label
+			}
+		}
+		for _, o := range thumbOpts {
+			if o.ID == sch.ThumbnailPlaylistID {
+				view.ModeLabel += " · Thumbnail dari " + o.Label
+			}
+		}
 		if sch.Kind == scheduler.KindSekali {
 			if t, err := time.Parse(time.RFC3339, sch.StartTime); err == nil {
 				// Detik dipertahankan bila ada (step=1 di form);
@@ -333,10 +395,13 @@ func (s *Server) jadwalFormValues(r *http.Request) (scheduler.Input, error) {
 		return n
 	}
 	in := scheduler.Input{
-		StreamID: parseID("stream_id"),
-		Kind:     r.PostFormValue("jenis"),
-		Clock:    strings.TrimSpace(r.PostFormValue("jam")),
-		Enabled:  r.PostFormValue("aktif") == "1",
+		StreamID:            parseID("stream_id"),
+		Kind:                r.PostFormValue("jenis"),
+		Clock:               strings.TrimSpace(r.PostFormValue("jam")),
+		Enabled:             r.PostFormValue("aktif") == "1",
+		PlayMode:            r.PostFormValue("mode_putar"),
+		TitlePlaylistID:     parseID("judul_playlist_id"),
+		ThumbnailPlaylistID: parseID("thumbnail_playlist_id"),
 	}
 	if n, err := strconv.Atoi(strings.TrimSpace(
 		r.PostFormValue("durasi_menit"))); err == nil {

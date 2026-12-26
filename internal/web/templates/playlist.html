@@ -7,142 +7,341 @@
   </nav>
 </div>
 <nav class="pill-tabs" aria-label="Jenis playlist">
-  <span class="pill-tab active">Video Playlist <span class="pill-count">{{len $p.Playlists}}</span></span>
-</nav>
-<section class="card">
-  <h2>Buat playlist</h2>
-  <p>Playlist adalah daftar video yang diputar saat live. Mode urut memutar sesuai urutan daftar; mode acak mengacak urutannya tiap live mulai. Loop mengulang playlist terus-menerus; tanpa loop, live berhenti sesudah video terakhir. Satu video boleh masuk berkali-kali.</p>
-  <form method="post" action="/playlist" class="inline-form">
-    <input type="hidden" name="csrf_token" value="{{.CSRF}}">
-    <input type="text" name="nama" placeholder="Nama playlist, mis. Ambient Malam" maxlength="80" required aria-label="Nama playlist">
-    <select name="mode" aria-label="Mode urutan">
-      <option value="urut">Urut</option>
-      <option value="acak">Acak</option>
-    </select>
-    <label class="check"><input type="checkbox" name="loop" value="1" checked> Loop</label>
-    <button class="btn btn-indigo" type="submit">Buat playlist</button>
-  </form>
-</section>
-
-<section class="card">
-  <h2>Pilih video</h2>
-  <p>Daftar pilihan video di tiap playlist mengikuti pencarian dan folder di sini. Playlist hanya bisa diisi video; audio dan gambar belum bisa masuk.</p>
-  <form method="get" action="/playlist" class="inline-form">
-    <input type="text" name="cari" value="{{$p.Search}}" placeholder="Cari nama video" aria-label="Cari nama video">
-    <select name="folder" aria-label="Folder video">
-      <option value=""{{if eq $p.FolderFilter ""}} selected{{end}}>Semua folder</option>
-      <option value="0"{{if eq $p.FolderFilter "0"}} selected{{end}}>Tanpa folder</option>
-      {{range $p.Folders}}<option value="{{.ID}}"{{if .Active}} selected{{end}}>{{.Name}} ({{.Count}})</option>{{end}}
-    </select>
-    <button class="btn btn-ghost" type="submit">Saring</button>
-    {{if or $p.Search $p.FolderFilter}}<a href="/playlist">Reset</a>{{end}}
-  </form>
-  <p class="hint">{{len $p.Videos}} video bisa dipilih. Belum ada video? Upload dulu di halaman <a href="/aset?jenis=video">Aset</a>.</p>
-</section>
-
-{{range $p.Playlists}}
-<section class="card asset-card playlist-card">
-  <div class="playlist-head">
-    <span class="tile-icon tint-indigo" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13"/><path d="M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></svg></span>
-    <div class="asset-main">
-      <h2 class="asset-name" title="{{.Name}}">{{.Name}}</h2>
-      <div class="info-box"><span class="stat-label">Isi Playlist</span><span class="info-value">{{.Meta}}</span></div>
-    </div>
-    <span class="pill-mono mono">{{len .Items}} VIDEO</span>
-    <div class="asset-actions">
-      <details>
-        <summary class="summary-tint">Kelola</summary>
-        <form method="post" action="/playlist/{{.ID}}/ubah" class="inline-form">
-          <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
-          <input type="hidden" name="cari" value="{{$p.Search}}">
-          <input type="hidden" name="folder" value="{{$p.FolderFilter}}">
-          <input type="text" name="nama" value="{{.Name}}" maxlength="80" required aria-label="Nama playlist">
-          <select name="mode" aria-label="Mode urutan">
-            <option value="urut"{{if eq .OrderMode "urut"}} selected{{end}}>Urut</option>
-            <option value="acak"{{if eq .OrderMode "acak"}} selected{{end}}>Acak</option>
-          </select>
-          <label class="check"><input type="checkbox" name="loop" value="1"{{if .Loop}} checked{{end}}> Loop</label>
-          <button class="btn btn-ghost" type="submit">Simpan</button>
-        </form>
-        <form method="post" action="/playlist/{{.ID}}/hapus" data-confirm="Hapus playlist ini? Video di dalamnya tetap ada di Aset, tidak ikut terhapus.">
-          <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
-          <button class="btn btn-danger" type="submit">Hapus playlist</button>
-        </form>
-      </details>
-    </div>
-  </div>
-
-  {{if .Warnings}}
-  <div class="warn-box" role="alert">
-    <p class="warn-title">Peringatan isi playlist</p>
-    <ul>
-      {{range .Warnings}}<li>{{.}}</li>{{end}}
-    </ul>
-    <p>Playlist tetap bisa disimpan dan dipakai live, tapi sambungan antar video bisa putus atau ditolak platform.</p>
-  </div>
+  {{range $p.Tabs}}<a href="/playlist?jenis={{.Kind}}" class="pill-tab pill-{{.Kind}}{{if .Active}} active{{end}}"{{if .Active}} aria-current="page"{{end}}>{{.Label}} <span class="pill-count">{{.Count}}</span></a>
   {{end}}
+</nav>
 
-  {{if .Items}}
-  <ul class="asset-list playlist-items" data-playlist="{{.ID}}">
-    {{$pl := .}}
-    {{range .Items}}
-    <li class="asset-row" draggable="true" data-item="{{.ID}}">
+{{if $p.Detail}}
+{{$d := $p.Detail}}
+<section class="card koleksi-detail">
+  <p class="detail-back"><a href="/playlist?jenis={{$d.Kind}}">← Kembali ke {{if eq $d.Kind "judul"}}Judul Playlist{{else}}Thumbnail Playlist{{end}}</a></p>
+  <div class="detail-head">
+    <div>
+      <h2>{{$d.Name}}{{if $d.Used}} <span class="badge badge-ready">DIGUNAKAN</span>{{end}}</h2>
+      <p class="hint">{{$d.Meta}}</p>
+    </div>
+  </div>
+  {{if eq $d.Kind "judul"}}
+  <div class="toolbar toolbar-list detail-tools">
+    <form method="get" action="/playlist" class="inline-form grow">
+      <input type="hidden" name="jenis" value="judul">
+      <input type="hidden" name="detail" value="{{$d.ID}}">
+      <label class="search-box"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="text" name="cari" value="{{$d.Search}}" placeholder="Cari judul, deskripsi, atau tag..." aria-label="Cari judul"></label>
+      <button class="btn btn-ghost btn-sm" type="submit">Cari</button>
+    </form>
+    <button type="button" class="btn btn-indigo btn-sm" data-open-judul-baru>Tambah Manual</button>
+    <a class="btn btn-ghost btn-sm" href="/playlist/{{$d.ID}}/judul/template">Unduh Template</a>
+    <a class="btn btn-ghost btn-sm" href="/playlist/{{$d.ID}}/judul/ekspor">Ekspor CSV</a>
+  </div>
+  <form method="post" action="/playlist/{{$d.ID}}/judul/impor" enctype="multipart/form-data" class="inline-form import-form">
+    <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+    <label class="file-label">Impor CSV/TXT <input type="file" name="file" accept=".csv,.txt" required></label>
+    <button class="btn btn-ghost btn-sm" type="submit">Impor</button>
+    <span class="hint">CSV kolom judul,deskripsi,tag (tag berkoma diapit tanda kutip) atau TXT satu judul per baris. Maksimal 2 MiB, 1000 judul.</span>
+  </form>
+  {{if $d.Titles}}
+  <ul class="asset-list title-list">
+    {{range $d.Titles}}
+    <li class="asset-row title-row">
       <span class="item-pos" aria-hidden="true">{{.Position}}</span>
-      {{if .ThumbURL}}<img class="asset-thumb" src="{{.ThumbURL}}" alt="" loading="lazy">
-      {{else}}<div class="asset-thumb asset-thumb-empty" aria-hidden="true">▶</div>{{end}}
       <div class="asset-main">
-        <div class="asset-name" title="{{.Name}}">{{.Name}}</div>
-        <div class="asset-meta">{{.Meta}}</div>
+        <div class="asset-name title-name">{{.Title}}</div>
+        {{if .Description}}<div class="asset-meta">{{.Description}}</div>{{end}}
+        {{if .TagList}}<div class="tag-row">{{range .TagList}}<span class="badge tag-badge">{{.}}</span>{{end}}</div>{{end}}
       </div>
-      <span class="badge {{.BadgeClass}}">{{.Badge}}</span>
       <div class="row-actions">
-        <form method="post" action="/playlist/{{$pl.ID}}/item/{{.ID}}/naik">
+        <button type="button" class="btn btn-ghost btn-sm" data-edit-judul data-id="{{.ID}}" data-judul="{{.Title}}" data-deskripsi="{{.Description}}" data-tag="{{.Tags}}">Edit</button>
+        <form method="post" action="/playlist/{{$d.ID}}/judul/{{.ID}}/hapus" data-confirm="Hapus judul ini?">
           <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
-          <input type="hidden" name="cari" value="{{$p.Search}}">
-          <input type="hidden" name="folder" value="{{$p.FolderFilter}}">
-          <button class="btn btn-ghost btn-sm" type="submit" title="Naikkan urutan" aria-label="Naikkan {{.Name}}">↑</button>
-        </form>
-        <form method="post" action="/playlist/{{$pl.ID}}/item/{{.ID}}/turun">
-          <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
-          <input type="hidden" name="cari" value="{{$p.Search}}">
-          <input type="hidden" name="folder" value="{{$p.FolderFilter}}">
-          <button class="btn btn-ghost btn-sm" type="submit" title="Turunkan urutan" aria-label="Turunkan {{.Name}}">↓</button>
-        </form>
-        <form method="post" action="/playlist/{{$pl.ID}}/item/{{.ID}}/hapus" data-confirm="Keluarkan video ini dari playlist? File aslinya tetap ada di Aset.">
-          <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
-          <input type="hidden" name="cari" value="{{$p.Search}}">
-          <input type="hidden" name="folder" value="{{$p.FolderFilter}}">
-          <button class="btn btn-danger btn-sm" type="submit">Keluarkan</button>
+          <button class="btn btn-danger btn-sm" type="submit" aria-label="Hapus judul {{.Title}}">Hapus</button>
         </form>
       </div>
     </li>
     {{end}}
   </ul>
-  <p class="hint">Urutan bisa diatur dengan tombol naik/turun, atau seret baris videonya.</p>
   {{else}}
   <div class="empty empty-dashed">
-    <p class="t">Playlist ini masih kosong</p>
-    <p>Pilih video di bawah lalu klik Tambah.</p>
+    <p class="t">{{if $d.Search}}Tidak ada judul yang cocok{{else}}Belum ada judul{{end}}</p>
+    <p>Tambah manual lewat tombol Tambah Manual, atau impor CSV/TXT.</p>
   </div>
   {{end}}
-
-  <form method="post" action="/playlist/{{.ID}}/item" class="inline-form add-item">
+  {{else}}
+  <div class="thumb-tools">
+    <form method="post" action="/playlist/{{$d.ID}}/thumbnail/folder" class="inline-form">
+      <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+      <select name="folder_id" aria-label="Folder gambar">
+        <option value="0">Tanpa folder</option>
+        {{range $d.ImgFolders}}<option value="{{.ID}}">{{.Name}} ({{.Count}})</option>{{end}}
+      </select>
+      <button class="btn btn-ghost btn-sm" type="submit">Tarik dari Folder</button>
+    </form>
+    <form method="post" action="/playlist/{{$d.ID}}/thumbnail/file" class="inline-form">
+      <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+      <select name="aset_id" required aria-label="File gambar">
+        <option value="">— pilih gambar —</option>
+        {{range $d.ImgFiles}}<option value="{{.ID}}">{{.Name}} ({{.Meta}})</option>{{end}}
+      </select>
+      <button class="btn btn-ghost btn-sm" type="submit">Tarik dari File</button>
+    </form>
+    <form method="post" action="/playlist/{{$d.ID}}/thumbnail/upload" enctype="multipart/form-data" class="inline-form">
+      <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+      <label class="file-label">Upload Baru <input type="file" name="file" accept=".jpg,.jpeg,.png,.webp,.gif,.bmp" required></label>
+      <button class="btn btn-indigo btn-sm" type="submit">Upload</button>
+      <span class="hint">JPG/PNG/WEBP/GIF/BMP, maksimal 20 MiB, isi diperiksa.</span>
+    </form>
+  </div>
+  {{if $d.Thumbs}}
+  <form method="post" action="/playlist/{{$d.ID}}/thumbnail/hapus" data-confirm="Keluarkan thumbnail tercentang dari grup? File gambarnya tetap ada di Aset.">
     <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
-    <input type="hidden" name="cari" value="{{$p.Search}}">
-    <input type="hidden" name="folder" value="{{$p.FolderFilter}}">
-    <select name="aset_id" required aria-label="Video yang ditambahkan" class="grow">
-      <option value="">— pilih video —</option>
-      {{range $p.Videos}}<option value="{{.ID}}">{{.Name}}{{if .Meta}} ({{.Meta}}){{end}}</option>{{end}}
-    </select>
-    <button class="btn btn-indigo" type="submit">Tambah</button>
+    <div class="thumb-grid">
+      {{range $d.Thumbs}}
+      <label class="thumb-card">
+        <span class="thumb-num">{{.Position}}</span>
+        <img src="{{.ImgURL}}" alt="{{.Name}}" loading="lazy">
+        <span class="thumb-name" title="{{.Name}}">{{.Name}}</span>
+        <span class="thumb-meta">{{.Meta}}</span>
+        <span class="check thumb-check"><input type="checkbox" name="item_id" value="{{.ItemID}}"> Pilih</span>
+      </label>
+      {{end}}
+    </div>
+    <div class="toolbar">
+      <button class="btn btn-danger btn-sm" type="submit">Hapus Terpilih</button>
+    </div>
   </form>
+  {{else}}
+  <div class="empty empty-dashed">
+    <p class="t">Belum ada thumbnail</p>
+    <p>Tarik dari folder/file gambar, atau upload baru lewat form di atas.</p>
+  </div>
+  {{end}}
+  {{end}}
 </section>
 {{else}}
+<div class="toolbar koleksi-toolbar">
+  <form method="get" action="/playlist" class="inline-form koleksi-search">
+    <input type="hidden" name="jenis" value="{{$p.Kind}}">
+    <input type="hidden" name="tampilan" value="{{$p.View}}">
+    <label class="search-box"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="text" name="cari" value="{{$p.Search}}" placeholder="{{$p.SearchLabel}}" aria-label="{{$p.SearchLabel}}"></label>
+    <select name="urut" aria-label="Urutkan koleksi" data-auto-submit>
+      <option value="az"{{if eq $p.Sort "az"}} selected{{end}}>Nama A-Z</option>
+      <option value="za"{{if eq $p.Sort "za"}} selected{{end}}>Nama Z-A</option>
+      <option value="terbaru"{{if eq $p.Sort "terbaru"}} selected{{end}}>Terbaru</option>
+      <option value="terlama"{{if eq $p.Sort "terlama"}} selected{{end}}>Terlama</option>
+    </select>
+    <button class="btn btn-ghost btn-sm" type="submit">Terapkan</button>
+  </form>
+  <div class="toolbar-right">
+    <button type="button" class="btn btn-indigo" data-open-buat>{{$p.CreateLabel}}</button>
+    <nav class="view-toggle" aria-label="Tampilan daftar">
+      <a href="/playlist?jenis={{$p.Kind}}&cari={{$p.Search}}&urut={{$p.Sort}}&tampilan=grid" class="view-btn{{if eq $p.View "grid"}} active{{end}}" aria-label="Tampilan grid" title="Grid"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg></a>
+      <a href="/playlist?jenis={{$p.Kind}}&cari={{$p.Search}}&urut={{$p.Sort}}&tampilan=list" class="view-btn{{if eq $p.View "list"}} active{{end}}" aria-label="Tampilan daftar" title="Daftar"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></svg></a>
+    </nav>
+  </div>
+</div>
+
+{{if $p.Collections}}
+<div class="koleksi-{{$p.View}}">
+  {{range $p.Collections}}
+  <article class="koleksi-card kind-{{.Kind}}" data-collection data-id="{{.ID}}" data-name="{{.Name}}" data-kind="{{.Kind}}" data-video-ids="{{.VideoIDs}}" data-audio-ids="{{.AudioIDs}}">
+    <div class="koleksi-card-head">
+      <span class="tile-icon {{if eq .Kind "muxing"}}tint-pink{{else if eq .Kind "judul"}}tint-orange{{else if eq .Kind "thumbnail"}}tint-purple{{else}}tint-green{{end}}" aria-hidden="true">
+        {{if eq .Kind "muxing"}}<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg>
+        {{else if eq .Kind "judul"}}<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7V5h16v2M12 5v14M9 19h6"/></svg>
+        {{else if eq .Kind "thumbnail"}}<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m4 18 5-5 3 3 3-3 5 5"/></svg>
+        {{else}}<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13"/><path d="M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></svg>{{end}}
+      </span>
+      <span class="pill-mono mono">{{.DateLabel}}</span>
+    </div>
+    <h2 class="koleksi-name" title="{{.Name}}">{{.Name}}{{if .Used}} <span class="badge badge-ready">DIGUNAKAN</span>{{end}}</h2>
+    <div class="info-box info-{{.Kind}}"><span class="stat-label">Isi</span><span class="info-value">{{.Meta}}</span></div>
+    {{if .Warnings}}
+    <div class="warn-box" role="alert">
+      <p class="warn-title">Peringatan isi playlist</p>
+      <ul>{{range .Warnings}}<li>{{.}}</li>{{end}}</ul>
+    </div>
+    {{end}}
+    {{if .ActiveUsed}}<p class="hint lock-hint">Terkunci: sedang dipakai stream yang live. Stop dulu untuk edit.</p>
+    {{else if .Used}}<p class="hint lock-hint" title="{{.UsedLabel}}">{{if or (eq .Kind "judul") (eq .Kind "thumbnail")}}Dipakai jadwal: hapus dan ganti nama terkunci, isi tetap bisa diedit.{{else}}Dipakai stream/jadwal: hapus terkunci, edit berlaku run berikutnya.{{end}}</p>{{end}}
+    <div class="koleksi-actions">
+      {{if or (eq .Kind "judul") (eq .Kind "thumbnail")}}
+      <a class="btn btn-ghost btn-sm grow" href="/playlist?jenis={{.Kind}}&detail={{.ID}}">Buka</a>
+      <button type="button" class="btn btn-ghost btn-sm grow" data-rename{{if .Used}} disabled title="Terkunci: grup sedang dipakai jadwal (DIGUNAKAN). Lepaskan dulu dari jadwalnya."{{end}}>Ganti Nama</button>
+      {{else}}
+      <button type="button" class="btn btn-ghost btn-sm grow" data-edit{{if .ActiveUsed}} disabled title="Terkunci saat live"{{end}}>Edit</button>
+      {{end}}
+      <form method="post" action="/playlist/{{.ID}}/hapus" data-confirm="Hapus koleksi ini? Aset di dalamnya tetap ada di Aset.">
+        <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+        <input type="hidden" name="jenis" value="{{.Kind}}">
+        <button class="btn btn-danger btn-sm" type="submit"{{if .Used}} disabled title="{{.UsedLabel}}"{{end}} aria-label="Hapus {{.Name}}">Hapus</button>
+      </form>
+    </div>
+  </article>
+  {{end}}
+</div>
+{{else}}
 <section class="card empty empty-dashed">
-  <p class="t">Belum ada playlist</p>
-  <p>Buat playlist pertama lewat form di atas, lalu tambahkan video ke dalamnya.</p>
+  <p class="t">{{if $p.Search}}Tidak ada koleksi yang cocok{{else}}Belum ada {{if eq $p.Kind "video"}}Video Playlist{{else if eq $p.Kind "muxing"}}Muxing Playlist{{else if eq $p.Kind "judul"}}grup judul{{else}}grup thumbnail{{end}}{{end}}</p>
+  <p>{{if eq $p.Kind "muxing"}}Video diputar berulang (loop), audio berurutan. Buat muxing pertama lewat tombol {{$p.CreateLabel}}.
+     {{else if eq $p.Kind "video"}}Buat playlist pertama lewat tombol {{$p.CreateLabel}}, lalu pilih videonya.
+     {{else}}Buat grup pertama lewat tombol {{$p.CreateLabel}}.{{end}}</p>
+  <p><button type="button" class="btn btn-indigo" data-open-buat>{{$p.CreateLabel}}</button></p>
 </section>
 {{end}}
+{{end}}
+
+<dialog id="modal-koleksi" class="modal modal-wide" data-kind="{{$p.Kind}}" data-open="{{$p.OpenModal}}">
+  <form method="post" action="/playlist/buat" id="form-koleksi">
+    <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+    <input type="hidden" name="jenis" value="{{$p.Kind}}" id="koleksi-jenis">
+    <div class="modal-head">
+      <h2 id="modal-koleksi-title">Buat Playlist</h2>
+      <button type="button" class="modal-x" data-close aria-label="Tutup">×</button>
+    </div>
+    <div class="modal-body">
+      <div class="field">
+        <label for="koleksi-nama">Nama Playlist *</label>
+        <input type="text" id="koleksi-nama" name="nama" maxlength="80" required placeholder="mis. Ambient Malam">
+      </div>
+      {{if eq $p.Kind "muxing"}}<p class="hint muxing-note">Video diputar berulang (loop), audio berurutan. Mode putar (Loop/Urut, Loop/Acak, Tanpa Loop) dipilih di stream/jadwal; tanpa loop live selesai saat audio habis.</p>{{end}}
+      <div class="picker-grid{{if eq $p.Kind "muxing"}} picker-two{{end}}">
+        <section class="picker picker-video" data-picker="video">
+          <h3 class="picker-title title-video">Pilih Video</h3>
+          <div class="picker-tools">
+            <select data-filter-folder aria-label="Filter folder video">
+              <option value="">Semua Folder</option>
+              <option value="0">Tanpa folder</option>
+              {{range $p.VideoFolders}}<option value="{{.ID}}">{{.Name}} ({{.Count}})</option>{{end}}
+            </select>
+            <input type="text" data-filter-search placeholder="Cari video..." aria-label="Cari video">
+            {{if eq $p.Kind "video"}}
+            <select data-filter-status aria-label="Filter status video">
+              <option value="">Semua Status</option>
+              <option value="belum">Belum Dipakai</option>
+              <option value="sedang">Sedang Dipakai</option>
+            </select>
+            {{end}}
+            <label class="check"><input type="checkbox" data-pilih-semua> Pilih Semua</label>
+          </div>
+          <ul class="picker-list">
+            {{range $p.Videos}}
+            <li class="picker-row" data-id="{{.ID}}" data-name="{{.Name}}" data-folder="{{.FolderID}}" data-used="{{if .Used}}1{{else}}0{{end}}">
+              <label class="picker-label">
+                <input type="checkbox" data-pick value="{{.ID}}">
+                {{if .ThumbURL}}<img class="picker-thumb" src="{{.ThumbURL}}" alt="" loading="lazy">{{else}}<span class="picker-thumb picker-thumb-empty" aria-hidden="true">▶</span>{{end}}
+                <span class="picker-main">
+                  <span class="picker-name" title="{{.Name}}">{{.Name}}</span>
+                  <span class="picker-meta">{{.Meta}}</span>
+                </span>
+                {{if .Used}}<span class="badge badge-belum">SEDANG DIPAKAI</span>{{end}}
+              </label>
+            </li>
+            {{else}}
+            <li class="picker-empty">Belum ada video. Upload dulu di <a href="/aset?jenis=video">File Media</a>.</li>
+            {{end}}
+          </ul>
+          <div class="order-panel">
+            <h4>Urutan Video Terpilih (<span data-order-count>0</span>)</h4>
+            <ol class="order-list" data-order-list></ol>
+            <p class="hint" data-order-empty>Belum ada video terpilih. Centang video di atas; urutannya mengikuti urutan centang.</p>
+          </div>
+          <div data-hidden-inputs></div>
+        </section>
+        {{if eq $p.Kind "muxing"}}
+        <section class="picker picker-audio" data-picker="audio">
+          <h3 class="picker-title title-audio">Pilih Audio</h3>
+          <div class="picker-tools">
+            <select data-filter-folder aria-label="Filter folder audio">
+              <option value="">Semua Folder</option>
+              <option value="0">Tanpa folder</option>
+              {{range $p.AudioFolders}}<option value="{{.ID}}">{{.Name}} ({{.Count}})</option>{{end}}
+            </select>
+            <input type="text" data-filter-search placeholder="Cari audio..." aria-label="Cari audio">
+            <label class="check"><input type="checkbox" data-pilih-semua> Pilih Semua</label>
+          </div>
+          <ul class="picker-list">
+            {{range $p.Audios}}
+            <li class="picker-row" data-id="{{.ID}}" data-name="{{.Name}}" data-folder="{{.FolderID}}" data-used="{{if .Used}}1{{else}}0{{end}}">
+              <label class="picker-label">
+                <input type="checkbox" data-pick value="{{.ID}}">
+                <span class="picker-thumb picker-thumb-empty audio-icon" aria-hidden="true">♪</span>
+                <span class="picker-main">
+                  <span class="picker-name" title="{{.Name}}">{{.Name}}</span>
+                  <span class="picker-meta">{{.Meta}}</span>
+                </span>
+                {{if .Used}}<span class="badge badge-belum">SEDANG DIPAKAI</span>{{end}}
+              </label>
+            </li>
+            {{else}}
+            <li class="picker-empty">Belum ada audio. Upload dulu di <a href="/aset?jenis=audio">File Media</a>.</li>
+            {{end}}
+          </ul>
+          <div class="order-panel">
+            <h4>Urutan Audio Terpilih (<span data-order-count>0</span>)</h4>
+            <ol class="order-list" data-order-list></ol>
+            <p class="hint" data-order-empty>Belum ada audio terpilih. Centang audio di atas; urutannya mengikuti urutan centang.</p>
+          </div>
+          <div data-hidden-inputs></div>
+        </section>
+        {{end}}
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button type="button" class="btn btn-ghost" data-close>Batal</button>
+      <button type="submit" class="btn btn-pink" id="modal-koleksi-submit">SIMPAN PLAYLIST</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="modal-nama" class="modal" data-open="{{$p.OpenModal}}">
+  <form method="post" action="/playlist/buat" id="form-nama">
+    <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+    <input type="hidden" name="jenis" value="{{$p.Kind}}">
+    <div class="modal-head">
+      <h2 id="modal-nama-title">Buat Grup</h2>
+      <button type="button" class="modal-x" data-close aria-label="Tutup">×</button>
+    </div>
+    <div class="modal-body">
+      <div class="field">
+        <label for="grup-nama">Nama Grup *</label>
+        <input type="text" id="grup-nama" name="nama" maxlength="80" required placeholder="mis. Judul Ambient">
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button type="button" class="btn btn-ghost" data-close>Batal</button>
+      <button type="submit" class="btn btn-indigo" id="modal-nama-submit">SIMPAN</button>
+    </div>
+  </form>
+</dialog>
+
+{{if $p.Detail}}{{if eq $p.Detail.Kind "judul"}}
+<dialog id="modal-judul" class="modal" data-open="{{$p.OpenModal}}">
+  <form method="post" action="/playlist/{{$p.Detail.ID}}/judul" id="form-judul">
+    <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+    <div class="modal-head">
+      <h2 id="modal-judul-title">Tambah Judul</h2>
+      <button type="button" class="modal-x" data-close aria-label="Tutup">×</button>
+    </div>
+    <div class="modal-body">
+      <div class="field">
+        <label for="judul-teks">Judul Live Stream * <span class="char-count" data-char-count>0/200</span></label>
+        <input type="text" id="judul-teks" name="judul" maxlength="200" required>
+      </div>
+      <div class="field">
+        <label for="judul-deskripsi">Deskripsi</label>
+        <textarea id="judul-deskripsi" name="deskripsi" rows="4" maxlength="5000"></textarea>
+      </div>
+      <div class="field">
+        <label for="judul-tag">Tag/Hashtag (pisahkan koma)</label>
+        <input type="text" id="judul-tag" name="tag" maxlength="500" placeholder="ambient, hujan, tidur">
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button type="button" class="btn btn-ghost" data-close>Batal</button>
+      <button type="submit" class="btn btn-indigo">SIMPAN JUDUL</button>
+    </div>
+  </form>
+</dialog>
+{{end}}{{end}}
 
 <script src="/static/playlist.js" data-csrf="{{.CSRF}}" defer></script>
 {{end}}

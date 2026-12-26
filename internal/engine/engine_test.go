@@ -139,11 +139,21 @@ func boolToInt(b bool) int {
 	return 0
 }
 
+func playModeFor(mode string, loop bool) string {
+	if !loop {
+		return "tanpa-loop"
+	}
+	if mode == "acak" {
+		return "loop-acak"
+	}
+	return "loop-urut"
+}
+
 func (h *harness) makeStreamAsset(name string, assetID, destID int64, loop bool) int64 {
 	h.t.Helper()
 	res, err := h.db.Exec(`INSERT INTO streams
-		(name, asset_id, destination_id, loop) VALUES (?, ?, ?, ?)`,
-		name, assetID, destID, boolToInt(loop))
+		(name, asset_id, destination_id, loop, play_mode) VALUES (?, ?, ?, ?, ?)`,
+		name, assetID, destID, boolToInt(loop), playModeFor("urut", loop))
 	if err != nil {
 		h.t.Fatal(err)
 	}
@@ -153,9 +163,17 @@ func (h *harness) makeStreamAsset(name string, assetID, destID int64, loop bool)
 
 func (h *harness) makeStreamPlaylist(name string, playlistID, destID int64) int64 {
 	h.t.Helper()
+	// Mode putar kini milik stream: turunkan dari order_mode/loop
+	// playlist yang dibuat makePlaylist (semantik tes lama).
+	var mode string
+	var loop int
+	if err := h.db.QueryRow(`SELECT order_mode, loop FROM playlists WHERE id = ?`,
+		playlistID).Scan(&mode, &loop); err != nil {
+		h.t.Fatal(err)
+	}
 	res, err := h.db.Exec(`INSERT INTO streams
-		(name, playlist_id, destination_id) VALUES (?, ?, ?)`,
-		name, playlistID, destID)
+		(name, playlist_id, destination_id, loop, play_mode) VALUES (?, ?, ?, ?, ?)`,
+		name, playlistID, destID, loop, playModeFor(mode, loop == 1))
 	if err != nil {
 		h.t.Fatal(err)
 	}
