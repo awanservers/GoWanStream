@@ -326,6 +326,11 @@ type Snapshot struct {
 	// Log baris terakhir ring buffer (teredaksi).
 	Log []LogLine
 
+	// YouTubeVideoID/YouTubeChannelName badge + tautan video run
+	// YouTube API yang sedang/terakhir jalan; kosong run manual.
+	YouTubeVideoID     string
+	YouTubeChannelName string
+
 	// destIdentity identitas tujuan efektif run terakhir (hash,
 	// lihat destinationIdentity) untuk klaim satu-tujuan-satu-live.
 	// Internal: tidak ditampilkan ke panel.
@@ -400,6 +405,14 @@ type runConfig struct {
 	scheduleID   *int64
 	warning      string
 	sourceLabel  string
+	// yt konfigurasi YouTube API run ini; nil = tujuan manual
+	// tahap 1. ytSession terisi sesudah preparer membuat broadcast
+	// (sebelum ffmpeg); rtmpURL/streamKey/fullURL lalu menunjuk
+	// ingestion API, bukan tujuan placeholder.
+	yt              *YouTubeRunRequest
+	ytSession       YouTubeSession
+	ytGoLiveStarted bool
+	ytGoLiveCancel  context.CancelFunc
 }
 
 // destinationIdentity identitas tujuan efektif untuk aturan satu
@@ -471,6 +484,7 @@ type Manager struct {
 	dests    *destinations.Store
 	opts     Options
 	ffmpegOK bool
+	youtube  YouTubePreparer
 
 	mu     sync.Mutex
 	sups   map[int64]*supervisor
@@ -994,9 +1008,31 @@ func (m *Manager) loadConfig(streamID int64, so StartOptions) (*runConfig, error
 	var name, streamMode string
 	var assetID, playlistID, streamFolder sql.NullInt64
 	var destID int64
-	err := m.db.QueryRow(`SELECT name, asset_id, playlist_id, destination_id, play_mode, folder_id
+	var ytEnabled, ytAds int
+	var ytChannel, ytThumbAsset, ytTitlePL, ytThumbPL, ytKids sql.NullInt64
+	var ytReq YouTubeRunRequest
+	err := m.db.QueryRow(`SELECT name, asset_id, playlist_id, destination_id, play_mode, folder_id,
+		yt_enabled, yt_channel_id, yt_title, yt_description, yt_category_id,
+		yt_privacy, yt_tags, yt_thumbnail_asset_id, yt_title_playlist_id,
+		yt_thumbnail_playlist_id, yt_ai_disclosure, yt_made_for_kids,
+		yt_ads_enabled, yt_ads_interval_minutes
 		FROM streams WHERE id = ?`, streamID).
-		Scan(&name, &assetID, &playlistID, &destID, &streamMode, &streamFolder)
+		Scan(&name, &assetID, &playlistID, &destID, &streamMode, &streamFolder,
+			&ytEnabled, &ytChannel, &ytReq.Title, &ytReq.Description,
+			&ytReq.CategoryID, &ytReq.Privacy, &ytReq.Tags, &ytThumbAsset,
+			&ytTitlePL, &ytThumbPL, &ytReq.AIDisclosure, &ytKids,
+			&ytAds, &ytReq.AdsIntervalMinutes)
+	ytReq.StreamID = streamID
+	ytReq.StreamName = name
+	ytReq.ChannelDBID = ytChannel.Int64
+	ytReq.ThumbnailAssetID = ytThumbAsset.Int64
+	ytReq.TitlePlaylistID = ytTitlePL.Int64
+	ytReq.ThumbnailPlaylistID = ytThumbPL.Int64
+	ytReq.AdsEnabled = ytAds == 1
+	if ytKids.Valid {
+		kids := ytKids.Int64 == 1
+		ytReq.MadeForKids = &kids
+	}
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -1027,11 +1063,31 @@ func (m *Manager) loadConfig(streamID int64, so StartOptions) (*runConfig, error
 	}
 	if so.ScheduleID != nil {
 		// Riwayat run jadwal masuk folder jadwalnya bila diatur;
-		// kalau tidak, folder sesinya.
-		var schedFolder sql.NullInt64
-		if err := m.db.QueryRow(`SELECT folder_id FROM schedules WHERE id = ?`,
-			*so.ScheduleID).Scan(&schedFolder); err == nil && schedFolder.Valid {
-			cfg.folderID = schedFolder.Int64
+		// kalau tidak, folder sesinya. Grup Judul/Thumbnail jadwal
+		// menimpa grup sesi untuk run ini (rotasi per slot).
+		var schedFolder, schedTitlePL, schedThumbPL sql.NullInt64
+		var titleDisabled, thumbDisabled int
+		if err := m.db.QueryRow(`SELECT folder_id, title_playlist_id,
+			thumbnail_playlist_id, title_group_disabled,
+			thumbnail_group_disabled FROM schedules WHERE id = ?`,
+			*so.ScheduleID).Scan(&schedFolder, &schedTitlePL, &schedThumbPL,
+			&titleDisabled, &thumbDisabled); err == nil {
+			if schedFolder.Valid {
+				cfg.folderID = schedFolder.Int64
+			}
+			// Pilihan eksplisit tidak pakai grup di jadwal
+			// mematikan grup sesi untuk run ini; tanpa penanda
+			// dan tanpa grup jadwal = ikut grup sesi.
+			if titleDisabled == 1 {
+				ytReq.TitlePlaylistID = 0
+			} else if schedTitlePL.Valid && schedTitlePL.Int64 > 0 {
+				ytReq.TitlePlaylistID = schedTitlePL.Int64
+			}
+			if thumbDisabled == 1 {
+				ytReq.ThumbnailPlaylistID = 0
+			} else if schedThumbPL.Valid && schedThumbPL.Int64 > 0 {
+				ytReq.ThumbnailPlaylistID = schedThumbPL.Int64
+			}
 		}
 	}
 
@@ -1189,6 +1245,31 @@ func (m *Manager) loadConfig(streamID int64, so StartOptions) (*runConfig, error
 		}
 	default:
 		return nil, &ErrValidation{"Stream belum punya sumber video atau playlist."}
+	}
+
+	if ytEnabled == 1 {
+		// Sesi YouTube API: URL+key efektif dibuat preparer per run.
+		// Tujuan placeholder hanya penopang FK/klaim; identitas klaim
+		// adalah channel-nya (satu channel satu live), bukan key
+		// placeholder yang tidak pernah dipakai.
+		if ytReq.ChannelDBID <= 0 {
+			return nil, &ErrValidation{"Sesi ini memakai YouTube API tapi channel-nya belum dipilih. Edit jadwal/sesi lalu pilih channel."}
+		}
+		err := m.db.QueryRow(`SELECT channel_id, title FROM youtube_channels
+			WHERE id = ?`, ytReq.ChannelDBID).
+			Scan(&ytReq.ChannelID, &ytReq.ChannelName)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, &ErrValidation{"Channel YouTube sesi ini tidak ditemukan. Tautkan channel di menu YouTube API lalu edit sesi ini."}
+		}
+		if err != nil {
+			return nil, err
+		}
+		cfg.yt = &ytReq
+		cfg.destName = "YouTube API · " + ytReq.ChannelName
+		cfg.platform = destinations.PlatformYouTube
+		sum := sha256.Sum256([]byte("youtube-api\x00" + ytReq.ChannelID))
+		cfg.destIdentity = hex.EncodeToString(sum[:])
+		return cfg, nil
 	}
 
 	dest, err := m.dests.Get(destID)

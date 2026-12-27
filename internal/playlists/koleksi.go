@@ -22,7 +22,7 @@ import (
 const (
 	MaxImportBytes = 2 << 20 // 2 MiB
 	MaxImportRows  = 1000
-	MaxTitleRunes  = 200
+	MaxTitleRunes  = 100 // batas judul YouTube API
 	MaxDescRunes   = 5000
 	MaxTagsRunes   = 500
 )
@@ -59,9 +59,12 @@ func (s *Store) Rename(id int64, name string) error {
 		return err
 	}
 	var schedUsed int
-	if err := s.db.QueryRow(`SELECT COUNT(*) FROM schedules
-		WHERE title_playlist_id = ? OR thumbnail_playlist_id = ?`,
-		id, id).Scan(&schedUsed); err != nil {
+	if err := s.db.QueryRow(`SELECT
+		(SELECT COUNT(*) FROM schedules
+		 WHERE title_playlist_id = ? OR thumbnail_playlist_id = ?) +
+		(SELECT COUNT(*) FROM streams
+		 WHERE yt_title_playlist_id = ? OR yt_thumbnail_playlist_id = ?)`,
+		id, id, id, id).Scan(&schedUsed); err != nil {
 		return err
 	}
 	if schedUsed > 0 {
@@ -271,7 +274,11 @@ func cleanTitleFields(title, description, tags string) (string, string, string, 
 	}
 	if utf8.RuneCountInString(title) > MaxTitleRunes {
 		return "", "", "", &ErrValidation{fmt.Sprintf(
-			"Judul maksimal %d karakter.", MaxTitleRunes)}
+			"Judul maksimal %d karakter (batas YouTube API).", MaxTitleRunes)}
+	}
+	if strings.ContainsAny(title, "<>") {
+		return "", "", "", &ErrValidation{
+			"Judul tidak boleh mengandung < atau > (ditolak YouTube API)."}
 	}
 	if utf8.RuneCountInString(description) > MaxDescRunes {
 		return "", "", "", &ErrValidation{fmt.Sprintf(
@@ -582,6 +589,17 @@ func (s *Store) AddImages(playlistID int64, assetIDs []int64) (int, error) {
 	if err := validateSideIDs(tx, SideGambar, assetIDs); err != nil {
 		return 0, err
 	}
+	for _, id := range assetIDs {
+		var name, path string
+		var size int64
+		if err := tx.QueryRow(`SELECT name, path, size_bytes FROM assets
+			WHERE id = ?`, id).Scan(&name, &path, &size); err != nil {
+			return 0, err
+		}
+		if err := CheckThumbnailAsset(name, path, size); err != nil {
+			return 0, err
+		}
+	}
 	var pos int
 	if err := tx.QueryRow(`SELECT COALESCE(MAX(position), 0)
 		FROM playlist_items WHERE playlist_id = ? AND side = 'gambar'`,
@@ -701,4 +719,129 @@ func (s *Store) RemoveImages(playlistID int64, itemIDs []int64) (int, error) {
 			return out, nil
 		})
 	return removed, err
+}
+
+// MaxThumbnailBytes batas ukuran thumbnail YouTube API (50 MiB).
+const MaxThumbnailBytes = 50 << 20
+
+// CheckThumbnailAsset gambar layak jadi thumbnail YouTube: format
+// JPEG/PNG/WebP/GIF (WebP/GIF dikonversi panel) dan ukuran dalam
+// batas API. Pesan menyebut file-nya.
+func CheckThumbnailAsset(name, path string, sizeBytes int64) error {
+	switch strings.ToLower(pathExt(path)) {
+	case ".jpg", ".jpeg", ".png", ".webp", ".gif":
+	default:
+		return &ErrValidation{fmt.Sprintf(
+			"Thumbnail “%s” formatnya tidak diterima YouTube (JPEG/PNG/WebP/GIF). Pilih gambar lain.", name)}
+	}
+	if sizeBytes > MaxThumbnailBytes {
+		return &ErrValidation{fmt.Sprintf(
+			"Thumbnail “%s” lebih besar dari batas YouTube 50 MiB. Pilih gambar yang lebih kecil.", name)}
+	}
+	return nil
+}
+
+func pathExt(p string) string {
+	if i := strings.LastIndex(p, "."); i >= 0 {
+		return p[i:]
+	}
+	return ""
+}
+
+// ValidateGroupItems memeriksa SEMUA item grup Judul/Thumbnail
+// terhadap batas YouTube API saat grup dipilih di konfigurasi
+// sesi/jadwal: satu item tidak layak menolak simpan dengan pesan
+// menyebut itemnya, bukan membuat slot macet gagal berulang saat
+// rotasi tiba di item itu. Grup kosong juga ditolak di sini.
+func ValidateGroupItems(database *sql.DB, playlistID int64, kind string) error {
+	if kind == KindJudul {
+		rows, err := database.Query(`SELECT position, title, description, tags
+			FROM title_items WHERE playlist_id = ? ORDER BY position`,
+			playlistID)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		n := 0
+		for rows.Next() {
+			n++
+			var pos int
+			var title, desc, tags string
+			if err := rows.Scan(&pos, &title, &desc, &tags); err != nil {
+				return err
+			}
+			trimmed := strings.TrimSpace(title)
+			switch {
+			case trimmed == "":
+				return &ErrValidation{fmt.Sprintf(
+					"Item judul ke-%d di grup ini kosong. Perbaiki atau hapus item itu di Koleksi, lalu simpan lagi.", pos)}
+			case utf8.RuneCountInString(trimmed) > MaxTitleRunes:
+				return &ErrValidation{fmt.Sprintf(
+					"Item judul ke-%d “%s” lebih dari %d karakter (batas YouTube API). Pendekkan item itu di Koleksi, lalu simpan lagi.",
+					pos, truncateRunes(trimmed, 60), MaxTitleRunes)}
+			case strings.ContainsAny(trimmed, "<>"):
+				return &ErrValidation{fmt.Sprintf(
+					"Item judul ke-%d “%s” mengandung < atau > yang ditolak YouTube API. Perbaiki item itu di Koleksi, lalu simpan lagi.",
+					pos, truncateRunes(trimmed, 60))}
+			case utf8.RuneCountInString(desc) > MaxDescRunes:
+				return &ErrValidation{fmt.Sprintf(
+					"Deskripsi item judul ke-%d “%s” lebih dari %d karakter. Pendekkan di Koleksi, lalu simpan lagi.",
+					pos, truncateRunes(trimmed, 60), MaxDescRunes)}
+			case utf8.RuneCountInString(tags) > MaxTagsRunes:
+				return &ErrValidation{fmt.Sprintf(
+					"Tag item judul ke-%d “%s” lebih dari %d karakter. Pendekkan di Koleksi, lalu simpan lagi.",
+					pos, truncateRunes(trimmed, 60), MaxTagsRunes)}
+			}
+		}
+		if err := rows.Err(); err != nil {
+			return err
+		}
+		if n == 0 {
+			return &ErrValidation{"Grup Judul masih kosong. Isi dulu itemnya di menu Playlist, atau pilih grup lain."}
+		}
+		return nil
+	}
+	rows, err := database.Query(`SELECT pi.position, a.kind, a.name, a.path,
+		a.size_bytes FROM playlist_items pi
+		JOIN assets a ON a.id = pi.asset_id
+		WHERE pi.playlist_id = ? AND pi.side = 'gambar'
+		ORDER BY pi.position`, playlistID)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	n := 0
+	for rows.Next() {
+		n++
+		var pos int
+		var assetKind, name, path string
+		var size int64
+		if err := rows.Scan(&pos, &assetKind, &name, &path, &size); err != nil {
+			return err
+		}
+		if assetKind != SideGambar {
+			return &ErrValidation{fmt.Sprintf(
+				"Item thumbnail ke-%d “%s” bukan file gambar. Keluarkan item itu dari grup di Koleksi, lalu simpan lagi.",
+				pos, name)}
+		}
+		if err := CheckThumbnailAsset(name, path, size); err != nil {
+			return &ErrValidation{fmt.Sprintf(
+				"Item thumbnail ke-%d tidak layak: %s", pos, err.Error())}
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	if n == 0 {
+		return &ErrValidation{"Grup Thumbnail masih kosong. Isi dulu itemnya di menu Playlist, atau pilih grup lain."}
+	}
+	return nil
+}
+
+func truncateRunes(v string, max int) string {
+	r := []rune(v)
+	if len(r) <= max {
+		return v
+	}
+	return string(r[:max]) + "…"
 }

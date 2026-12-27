@@ -29,7 +29,7 @@ import (
 //
 //	go build -ldflags "-X main.Version=0.1.0 -X main.Commit=abc1234" ./cmd/gowanstream
 var (
-	Version = "0.4.0-dev"
+	Version = "0.5.0-dev"
 	Commit  = ""
 )
 

@@ -521,6 +521,8 @@ func (s *Store) UsedAssetIDs() (map[int64]bool, error) {
 		`SELECT DISTINCT asset_id FROM playlist_items
 		 UNION SELECT asset_id FROM stream_videos
 		 UNION SELECT asset_id FROM streams WHERE asset_id IS NOT NULL
+	 UNION SELECT yt_thumbnail_asset_id FROM streams
+	   WHERE yt_thumbnail_asset_id IS NOT NULL
 		 UNION SELECT st.asset_id FROM schedules sc
 		   JOIN streams st ON st.id = sc.stream_id
 		   WHERE sc.enabled = 1 AND st.asset_id IS NOT NULL
@@ -799,9 +801,9 @@ func (s *Store) assetInUse(id int64) (string, error) {
 	}
 	streams, err := names(
 		`SELECT DISTINCT s.name FROM streams s
-		 WHERE s.asset_id = ?
+		 WHERE s.asset_id = ? OR s.yt_thumbnail_asset_id = ?
 		    OR s.id IN (SELECT stream_id FROM stream_videos WHERE asset_id = ?)
-		 ORDER BY s.name`, id, id)
+		 ORDER BY s.name`, id, id, id)
 	if err != nil {
 		return "", err
 	}

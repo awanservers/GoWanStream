@@ -49,6 +49,7 @@ func (s *Server) registerPlaylistRoutes(mux *http.ServeMux) {
 	mux.Handle("POST /playlist/{id}/thumbnail/file", auth(s.thumbnailFromFile))
 	mux.Handle("POST /playlist/{id}/thumbnail/upload", auth(s.thumbnailUpload))
 	mux.Handle("POST /playlist/{id}/thumbnail/hapus", auth(s.thumbnailBulkDelete))
+	mux.Handle("POST /playlist/{id}/rotasi-berikutnya", auth(s.rotasiBerikutnya))
 }
 
 // userErrorMessage pesan error yang aman tampil ke user.
@@ -134,6 +135,9 @@ type detailView struct {
 	Search     string
 	ImgFolders []asetFolderView
 	ImgFiles   []pickerAsset
+	// Rotasi YouTube API grup ini: item berikutnya + tombol ambil
+	// berikutnya manual. Kosong bila grup belum ada isinya.
+	RotationLabel string
 }
 
 type playlistPageData struct {
@@ -405,6 +409,10 @@ func (s *Server) buildDetail(id int64, kind, search string, loc *time.Location) 
 	d := &detailView{
 		ID: p.ID, Name: p.Name, Kind: p.Kind, Used: p.Used,
 		DateLabel: formatKoleksiDate(p.CreatedAt, loc), Search: search,
+	}
+	if info, err := s.youtube.RotationInfo(id, kind); err == nil && info.Count > 0 {
+		d.RotationLabel = fmt.Sprintf("Rotasi YouTube API: berikutnya item %d dari %d — “%s”. Indeks lanjut sesudah restart dan berputar urut per slot/run.",
+			info.NextIndex+1, info.Count, info.NextLabel)
 	}
 	lower := strings.ToLower(search)
 	if kind == playlists.KindJudul {
@@ -752,6 +760,13 @@ func (u *multipartUpload) cleanup() {
 // semua jalur gagal di sini. Batas body ditegakkan MaxBytesReader.
 func (s *Server) multipartPanel(w http.ResponseWriter, r *http.Request,
 	maxBytes int64) (*multipartUpload, bool) {
+	return s.multipartPanelField(w, r, maxBytes, "file")
+}
+
+// multipartPanelField seperti multipartPanel dengan nama field file
+// tertentu (mis. client_secret_json upload kredensial).
+func (s *Server) multipartPanelField(w http.ResponseWriter, r *http.Request,
+	maxBytes int64, fileField string) (*multipartUpload, bool) {
 	r.Body = http.MaxBytesReader(w, r.Body, maxBytes)
 	mr, err := r.MultipartReader()
 	if err != nil {
@@ -785,7 +800,7 @@ func (s *Server) multipartPanel(w http.ResponseWriter, r *http.Request,
 			http.Error(w, "Form tidak valid atau file terlalu besar.", http.StatusBadRequest)
 			return nil, false
 		}
-		if part.FormName() == "file" && part.FileName() != "" && up.file == nil {
+		if part.FormName() == fileField && part.FileName() != "" && up.file == nil {
 			tmp, err := os.CreateTemp("", "gowanstream-upload-*")
 			if err != nil {
 				part.Close()
@@ -981,4 +996,35 @@ func (s *Server) thumbnailBulkDelete(w http.ResponseWriter, r *http.Request) {
 	}
 	redirectKoleksi(w, r, playlists.KindThumbnail, id,
 		fmt.Sprintf("%d thumbnail dikeluarkan dari grup. File gambarnya tetap ada di Aset.", n), "")
+}
+
+// rotasiBerikutnya memajukan rotasi grup judul/thumbnail manual satu
+// item (melewati item berikutnya) untuk run YouTube API selanjutnya.
+func (s *Server) rotasiBerikutnya(w http.ResponseWriter, r *http.Request) {
+	if !s.formPanel(w, r) {
+		return
+	}
+	id, ok := pathID(r)
+	if !ok {
+		redirectKoleksi(w, r, "", 0, "", "Grup tidak ditemukan.")
+		return
+	}
+	p, err := s.playlists.Get(id)
+	if err != nil {
+		redirectKoleksi(w, r, "", 0, "", userErrorMessage(err))
+		return
+	}
+	if p.Kind != playlists.KindJudul && p.Kind != playlists.KindThumbnail {
+		redirectKoleksi(w, r, p.Kind, 0, "",
+			"Rotasi hanya untuk grup Judul dan grup Thumbnail.")
+		return
+	}
+	info, err := s.youtube.AdvanceRotation(id, p.Kind)
+	if err != nil {
+		redirectKoleksi(w, r, p.Kind, id, "", err.Error())
+		return
+	}
+	redirectKoleksi(w, r, p.Kind, id, fmt.Sprintf(
+		"Rotasi dimajukan. Berikutnya item %d dari %d — “%s” untuk run YouTube API selanjutnya.",
+		info.NextIndex+1, info.Count, info.NextLabel), "")
 }

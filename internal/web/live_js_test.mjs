@@ -28,7 +28,7 @@ function el(extra = {}) {
 }
 
 function makeWorld({ withRow = true, search = "?tab=aktif",
-  savedView = null, platformForm = null } = {}) {
+  savedView = null, platformForm = null, ytForm = null } = {}) {
   const badge = el({ className: "badge", textContent: "Berhenti" });
   const meta = el();
   const err = el({ hidden: true });
@@ -83,6 +83,9 @@ function makeWorld({ withRow = true, search = "?tab=aktif",
         if (sel === "form[data-stream-form]") return [form];
         if (sel === "form[data-platform-form]") {
           return platformForm ? [platformForm] : [];
+        }
+        if (sel === "form[data-yt-form]") {
+          return ytForm ? [ytForm] : [];
         }
         if (sel === "[data-stream]") return withRow ? [row] : [];
         // Selector fitur fase streaming (modal/picker/platform/
@@ -257,4 +260,51 @@ test("URL non-preset tidak ditimpa preset saat halaman dibuka", () => {
   assert.equal(platform.value, "custom");
   assert.equal(url.value, "rtmp://b.rtmp.youtube.com/live2");
   assert.equal(url.readOnly, false);
+});
+
+test("blok YouTube API hanya platform YouTube, key manual nonaktif saat API", () => {
+  const section = el();
+  const toggle = el({ checked: false });
+  const channel = el();
+  const block = el({
+    hidden: true,
+    querySelectorAll(sel) {
+      return sel === "[data-yt-required]" ? [channel] : [];
+    },
+    querySelector() { return null; },
+  });
+  const platform = el({ value: "youtube" });
+  const url = el({ value: "rtmp://a.rtmp.youtube.com/live2" });
+  const key = el();
+  const saved = el({ value: "", options: [], selectedIndex: 0 });
+  const ytForm = el({
+    querySelector(sel) {
+      return {
+        "[data-yt-section]": section,
+        "[data-yt-toggle]": toggle,
+        "[data-yt-block]": block,
+        "[data-platform]": platform,
+        "[data-platform-url]": url,
+        'input[name="stream_key"]': key,
+        "[data-saved-dest]": saved,
+      }[sel] || null;
+    },
+  });
+  makeWorld({ ytForm });
+  assert.equal(section.hidden, false);
+  assert.equal(block.hidden, true);
+  assert.equal(key.disabled, false);
+
+  toggle.checked = true;
+  toggle.fire("change");
+  assert.equal(block.hidden, false);
+  assert.equal(channel.required, true);
+  assert.equal(key.disabled, true);
+  assert.equal(platform.disabled, true);
+
+  platform.value = "facebook";
+  platform.fire("change");
+  assert.equal(section.hidden, true);
+  assert.equal(toggle.checked, false);
+  assert.equal(block.hidden, true);
 });

@@ -90,6 +90,7 @@ import (
 
 	"github.com/awanservers/GoWanStream/internal/db"
 	"github.com/awanservers/GoWanStream/internal/engine"
+	"github.com/awanservers/GoWanStream/internal/playlists"
 )
 
 // Jenis jadwal (sama dengan CHECK schedules.kind).
@@ -145,7 +146,12 @@ type Schedule struct {
 	// ini yang mengunci hapus grupnya (DIGUNAKAN).
 	TitlePlaylistID     int64
 	ThumbnailPlaylistID int64
-	FolderID            int64 // folder live, 0 = di luar folder
+	// Title/ThumbnailGroupDisabled pilihan eksplisit "tidak pakai
+	// grup" jadwal ini: grup sesi tidak dipakai untuk run jadwal.
+	// Tanpa penanda dan tanpa grup = ikut grup sesi (jadwal lama).
+	TitleGroupDisabled     bool
+	ThumbnailGroupDisabled bool
+	FolderID               int64 // folder live, 0 = di luar folder
 }
 
 // Input buat/edit jadwal dari halaman Jadwal. OnceAt hanya untuk
@@ -162,7 +168,11 @@ type Input struct {
 	PlayMode            string // '' ikut stream
 	TitlePlaylistID     int64
 	ThumbnailPlaylistID int64
-	FolderID            int64 // folder live; -1 = pertahankan (form lama)
+	// GroupDisabled pilihan eksplisit tidak pakai grup (lihat
+	// Schedule). Bila true, playlist id diabaikan jadi 0.
+	TitleGroupDisabled     bool
+	ThumbnailGroupDisabled bool
+	FolderID               int64 // folder live; -1 = pertahankan (form lama)
 	// CheckDestination dipertahankan untuk kompatibilitas pemanggil
 	// lama; pemeriksaan tumpang tindih satu tujuan sekarang selalu
 	// ditegakkan untuk jadwal aktif di semua jalur buat/edit/
@@ -635,7 +645,8 @@ const scheduleCols = `s.id, s.stream_id, COALESCE(st.name, ''),
 	s.kind, s.start_time, s.duration_minutes, s.days, s.enabled,
 	s.next_run_at, s.window_start_at, s.window_end_at,
 	s.window_stream_id, s.window_run_id, s.window_state,
-	s.play_mode, s.title_playlist_id, s.thumbnail_playlist_id, s.folder_id`
+	s.play_mode, s.title_playlist_id, s.thumbnail_playlist_id, s.folder_id,
+	s.title_group_disabled, s.thumbnail_group_disabled`
 
 const scheduleJoins = `FROM schedules s
 	LEFT JOIN streams st ON st.id = s.stream_id`
@@ -645,11 +656,13 @@ func scanSchedule(row interface{ Scan(...any) error }) (Schedule, error) {
 	var enabled int
 	var nextRun, winStart, winEnd sql.NullString
 	var winStream, winRun, titleID, thumbID, folderID sql.NullInt64
+	var titleDisabled, thumbDisabled int
 	err := row.Scan(&sch.ID, &sch.StreamID, &sch.StreamName,
 		&sch.Kind, &sch.StartTime, &sch.DurationMinutes, &sch.Days,
 		&enabled, &nextRun, &winStart, &winEnd,
 		&winStream, &winRun, &sch.WindowState,
-		&sch.PlayMode, &titleID, &thumbID, &folderID)
+		&sch.PlayMode, &titleID, &thumbID, &folderID,
+		&titleDisabled, &thumbDisabled)
 	if err != nil {
 		return Schedule{}, err
 	}
@@ -682,6 +695,8 @@ func scanSchedule(row interface{ Scan(...any) error }) (Schedule, error) {
 	if folderID.Valid {
 		sch.FolderID = folderID.Int64
 	}
+	sch.TitleGroupDisabled = titleDisabled == 1
+	sch.ThumbnailGroupDisabled = thumbDisabled == 1
 	return sch, nil
 }
 
@@ -722,6 +737,13 @@ func formatPtr(t *time.Time) any {
 	return t.UTC().Format(time.RFC3339)
 }
 
+func boolInt(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
+}
+
 func nullID(id int64) any {
 	if id <= 0 {
 		return nil
@@ -742,6 +764,7 @@ func (s *Service) persist(sch *Schedule) error {
 		window_start_at = ?, window_end_at = ?, window_stream_id = ?,
 		window_run_id = ?, window_state = ?, play_mode = ?,
 		title_playlist_id = ?, thumbnail_playlist_id = ?, folder_id = ?,
+		title_group_disabled = ?, thumbnail_group_disabled = ?,
 		updated_at = ?
 		WHERE id = ?`,
 		sch.StreamID, sch.Kind, sch.StartTime, sch.DurationMinutes,
@@ -751,6 +774,7 @@ func (s *Service) persist(sch *Schedule) error {
 		sch.WindowState, sch.PlayMode,
 		nullID(sch.TitlePlaylistID), nullID(sch.ThumbnailPlaylistID),
 		nullID(sch.FolderID),
+		boolInt(sch.TitleGroupDisabled), boolInt(sch.ThumbnailGroupDisabled),
 		s.nowFn().UTC().Format(time.RFC3339), sch.ID)
 	if err != nil {
 		log.Printf("scheduler: simpan jadwal %d: %v", sch.ID, err)
@@ -786,14 +810,15 @@ func (s *Service) validateInput(in Input, existing *Schedule,
 			"Mode putar jadwal harus ikut stream, Loop/Urut, Loop/Acak, atau Tanpa Loop."}
 	}
 	for _, grup := range []struct {
-		id   int64
-		kind string
-		apa  string
+		id       int64
+		kind     string
+		apa      string
+		disabled bool
 	}{
-		{in.TitlePlaylistID, "judul", "Grup judul"},
-		{in.ThumbnailPlaylistID, "thumbnail", "Grup thumbnail"},
+		{in.TitlePlaylistID, "judul", "Grup judul", in.TitleGroupDisabled},
+		{in.ThumbnailPlaylistID, "thumbnail", "Grup thumbnail", in.ThumbnailGroupDisabled},
 	} {
-		if grup.id <= 0 {
+		if grup.disabled || grup.id <= 0 {
 			continue
 		}
 		var kind string
@@ -810,20 +835,15 @@ func (s *Service) validateInput(in Input, existing *Schedule,
 			return pattern{}, "", &ErrValidation{
 				grup.apa + " yang dipilih bukan grup " + grup.kind + "."}
 		}
-		// Grup kosong tidak bisa dipilih: tidak ada yang bisa
-		// dirotasi, memilihnya hanya menyembunyikan kesalahan.
-		var isi int
-		isiQuery := `SELECT COUNT(*) FROM title_items WHERE playlist_id = ?`
-		if grup.kind == "thumbnail" {
-			isiQuery = `SELECT COUNT(*) FROM playlist_items
-				WHERE playlist_id = ? AND side = 'gambar'`
-		}
-		if err := s.db.QueryRow(isiQuery, grup.id).Scan(&isi); err != nil {
+		// Grup kosong / item tidak layak batas YouTube API tidak
+		// bisa dipilih: ditolak saat simpan menyebut itemnya,
+		// bukan macet gagal berulang saat rotasi tiba di item itu.
+		if err := playlists.ValidateGroupItems(s.db, grup.id, grup.kind); err != nil {
+			var ev *playlists.ErrValidation
+			if errors.As(err, &ev) {
+				return pattern{}, "", &ErrValidation{ev.Message}
+			}
 			return pattern{}, "", err
-		}
-		if isi == 0 {
-			return pattern{}, "", &ErrValidation{
-				grup.apa + " yang dipilih masih kosong. Isi dulu grupnya di Koleksi, atau pilih grup lain."}
 		}
 	}
 	if in.DurationMinutes <= 0 {
@@ -1232,9 +1252,17 @@ func (s *Service) Create(in Input) (Schedule, error) {
 		StreamID: in.StreamID, StreamName: streamName, Kind: p.kind,
 		StartTime: p.start, DurationMinutes: p.duration, Days: p.days,
 		Enabled: in.Enabled, PlayMode: in.PlayMode,
-		TitlePlaylistID:     in.TitlePlaylistID,
-		ThumbnailPlaylistID: in.ThumbnailPlaylistID,
-		FolderID:            in.FolderID,
+		TitlePlaylistID:        in.TitlePlaylistID,
+		ThumbnailPlaylistID:    in.ThumbnailPlaylistID,
+		TitleGroupDisabled:     in.TitleGroupDisabled,
+		ThumbnailGroupDisabled: in.ThumbnailGroupDisabled,
+		FolderID:               in.FolderID,
+	}
+	if sch.TitleGroupDisabled {
+		sch.TitlePlaylistID = 0
+	}
+	if sch.ThumbnailGroupDisabled {
+		sch.ThumbnailPlaylistID = 0
 	}
 	if in.Enabled {
 		sch.NextRunAt = computeNextRun(p, nil, loc, now)
@@ -1246,12 +1274,13 @@ func (s *Service) Create(in Input) (Schedule, error) {
 	res, err := s.db.Exec(`INSERT INTO schedules
 		(stream_id, kind, start_time, duration_minutes, days, enabled,
 		 next_run_at, play_mode, title_playlist_id, thumbnail_playlist_id,
-		 folder_id)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		 folder_id, title_group_disabled, thumbnail_group_disabled)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		sch.StreamID, sch.Kind, sch.StartTime, sch.DurationMinutes,
 		sch.Days, enabled, formatPtr(sch.NextRunAt), sch.PlayMode,
 		nullID(sch.TitlePlaylistID), nullID(sch.ThumbnailPlaylistID),
-		nullID(sch.FolderID))
+		nullID(sch.FolderID), boolInt(sch.TitleGroupDisabled),
+		boolInt(sch.ThumbnailGroupDisabled))
 	if err != nil {
 		return Schedule{}, err
 	}
@@ -1291,6 +1320,14 @@ func (s *Service) Update(id int64, in Input) (Schedule, error) {
 	sch.PlayMode = in.PlayMode
 	sch.TitlePlaylistID = in.TitlePlaylistID
 	sch.ThumbnailPlaylistID = in.ThumbnailPlaylistID
+	sch.TitleGroupDisabled = in.TitleGroupDisabled
+	sch.ThumbnailGroupDisabled = in.ThumbnailGroupDisabled
+	if sch.TitleGroupDisabled {
+		sch.TitlePlaylistID = 0
+	}
+	if sch.ThumbnailGroupDisabled {
+		sch.ThumbnailPlaylistID = 0
+	}
 	if in.FolderID >= 0 {
 		sch.FolderID = in.FolderID
 	}
@@ -1912,6 +1949,14 @@ func (s *Service) startWindow(sch *Schedule, now time.Time, loc *time.Location) 
 		PlayMode:   sch.PlayMode,
 	})
 	if err != nil {
+		if errors.Is(err, engine.ErrRunFailedRecorded) {
+			// Persiapan YouTube API gagal dan run gagalnya sudah
+			// tercatat engine: jendela gagal, tanpa run dilewati
+			// kedua untuk kegagalan yang sama.
+			sch.WindowState = WindowGagal
+			s.persist(sch)
+			return
+		}
 		s.recordDilewati(sch, sch.StreamID, start, startErrorReason(err), warnings)
 		sch.WindowState = WindowDilewati
 		s.persist(sch)
@@ -2174,6 +2219,11 @@ func (s *Service) resumeWindow(sch *Schedule, now time.Time, loc *time.Location)
 		PlayMode:   sch.PlayMode,
 	})
 	if err != nil {
+		if errors.Is(err, engine.ErrRunFailedRecorded) {
+			sch.WindowState = WindowGagal
+			s.persist(sch)
+			return
+		}
 		start := now
 		if sch.WindowStartAt != nil {
 			start = *sch.WindowStartAt

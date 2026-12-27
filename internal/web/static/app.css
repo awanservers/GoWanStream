@@ -34,6 +34,7 @@ body.accent-live { --accent: var(--coral); }
 body.accent-jadwal { --accent: var(--orange); }
 body.accent-riwayat { --accent: var(--purple); }
 body.accent-pengaturan { --accent: var(--yellow); }
+body.accent-youtube-api { --accent: var(--red); }
 
 * { box-sizing: border-box; }
 html, body { margin: 0; padding: 0; }
@@ -127,6 +128,7 @@ a:hover { text-decoration: underline; }
 .nav a.menu-jadwal.active { color: var(--orange); border-left-color: var(--orange); }
 .nav a.menu-riwayat.active { color: var(--purple); border-left-color: var(--purple); }
 .nav a.menu-pengaturan.active { color: var(--yellow); border-left-color: var(--yellow); }
+.nav a.menu-youtube-api.active { color: var(--red); border-left-color: var(--red); }
 .sidebar .spacer { flex: 1; }
 .version { color: var(--muted); font-size: 12px; padding: 10px 24px 0; white-space: nowrap; }
 body.sidebar-collapsed .sidebar { width: 88px; flex-basis: 88px; }
@@ -712,6 +714,7 @@ section.card.empty-dashed { margin: 0; }
   .bottom-nav a.menu-jadwal.active { color: var(--orange); }
   .bottom-nav a.menu-riwayat.active { color: var(--purple); }
   .bottom-nav a.menu-pengaturan.active { color: var(--yellow); }
+  .bottom-nav a.menu-youtube-api.active { color: var(--red); }
 }
 
 /* ---------- koleksi (fase playlist panel acuan) ---------- */
@@ -1269,4 +1272,64 @@ a.live-folder { flex-direction: column; align-items: flex-start; gap: 2px; color
 @media (hover: none) {
   .live-folder { gap: 6px; }
   .live-folder .folder-hover .btn-sm { min-height: 32px; padding: 4px 10px; }
+}
+
+/* ---------- menu YouTube API ---------- */
+.yt-copy-row { display: flex; gap: 10px; flex-wrap: wrap; }
+.yt-copy-row input { flex: 1 1 320px; min-width: 0; }
+.yt-warning {
+  border: 1px solid rgba(245, 158, 11, .5); background: rgba(245, 158, 11, .1);
+  color: #FCD34D; border-radius: 10px; padding: 12px 14px;
+}
+.yt-steps { color: var(--muted); margin: 4px 0 18px; padding-left: 22px; }
+.yt-steps li { margin: 4px 0; }
+.yt-forms { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; }
+.yt-forms h3 { margin: 0 0 12px; font-size: 16px; color: #fff; }
+.yt-card-head {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 14px; flex-wrap: wrap; margin-bottom: 8px;
+}
+.yt-card-head h2 { margin: 0; }
+.yt-channel-list { display: flex; flex-direction: column; }
+.yt-channel {
+  display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+  padding: 14px 0; border-top: 1px solid var(--border);
+}
+.yt-channel:first-child { border-top: 0; }
+.yt-avatar {
+  width: 48px; height: 48px; border-radius: 50%; object-fit: cover;
+  flex: 0 0 auto; background: var(--inner);
+}
+.yt-avatar-fallback {
+  display: inline-flex; align-items: center; justify-content: center;
+  color: var(--red); font-size: 18px;
+}
+.yt-channel-main { flex: 1 1 220px; min-width: 0; }
+.yt-channel-name {
+  font-weight: 700; color: #fff; display: flex; align-items: center;
+  gap: 10px; flex-wrap: wrap;
+}
+.yt-channel-id { color: var(--muted); overflow-wrap: anywhere; }
+.yt-channel-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+.yt-channel-actions form { margin: 0; }
+@media (max-width: 760px) {
+  .yt-forms { grid-template-columns: 1fr; }
+  .yt-channel-actions { flex-basis: 100%; }
+}
+
+/* ---------- blok YouTube API modal live/jadwal ---------- */
+.yt-auto {
+  border: 1px solid var(--border); background: var(--inner);
+  border-radius: 12px; padding: 16px; margin-bottom: 16px;
+}
+.yt-auto .field:last-child { margin-bottom: 0; }
+.yt-block { margin-top: 16px; }
+.yt-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.yt-count { color: var(--muted); font-weight: 500; font-size: 13px; }
+.badge-yt {
+  color: #FCA5A5; border-color: rgba(244, 63, 63, .5);
+  background: rgba(244, 63, 63, .12);
+}
+@media (max-width: 640px) {
+  .yt-grid { grid-template-columns: 1fr; }
 }

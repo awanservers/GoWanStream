@@ -62,9 +62,10 @@ import (
 	"github.com/awanservers/GoWanStream/internal/playlists"
 	"github.com/awanservers/GoWanStream/internal/scheduler"
 	"github.com/awanservers/GoWanStream/internal/streams"
+	"github.com/awanservers/GoWanStream/internal/youtube"
 )
 
-//go:embed templates/*.html static/app.css static/aset.js static/playlist.js static/live.js static/jadwal.js static/shell.js static/favicon.svg
+//go:embed templates/*.html static/app.css static/aset.js static/playlist.js static/live.js static/jadwal.js static/youtube.js static/shell.js static/favicon.svg
 var assetsFS embed.FS
 
 const (
@@ -93,6 +94,7 @@ const (
 
 // Server panel web. Buat dengan New, pasang Handler() ke http.Server.
 type Server struct {
+	db           *sql.DB
 	auth         *auth.Store
 	settings     *db.Settings
 	assets       *assets.Store
@@ -101,6 +103,7 @@ type Server struct {
 	streams      *streams.Store
 	engine       *engine.Manager
 	scheduler    *scheduler.Service
+	youtube      *youtube.Service
 	// streamMu/streamLocks kunci operasi panel per stream
 	// (edit/start/stop/restart/hapus tidak balapan, lihat live.go).
 	streamMu    sync.Mutex
@@ -184,7 +187,19 @@ func New(database *sql.DB, dataDir, version, commit, secret string) (*Server, er
 	}
 	playlistStore := playlists.NewStore(database)
 	streamStore := streams.NewStore(database, playlistStore)
+	// YouTube API (fase streaming tahap 2): preparer broadcast untuk
+	// engine + menu kredensial/channel. Broadcast run basi yang
+	// terputus server berhenti ditutup best-effort di latar; panel
+	// tidak menunggu Google untuk mulai melayani.
+	ytService := youtube.New(database, cipher, destStore, dataDir, "")
+	eng.SetYouTubePreparer(ytService)
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+		defer cancel()
+		ytService.CompleteStaleBroadcasts(ctx)
+	}()
 	s := &Server{
+		db:           database,
 		auth:         auth.NewStore(database),
 		settings:     settings,
 		assets:       assetStore,
@@ -198,6 +213,7 @@ func New(database *sql.DB, dataDir, version, commit, secret string) (*Server, er
 		// scheduler ke riwayat run, bukan menghalangi jadwal.
 		scheduler: scheduler.New(database, settings, eng,
 			streamStore.Warnings, scheduler.Options{}),
+		youtube:         ytService,
 		streamLocks:     map[int64]*sync.Mutex{},
 		sseDone:         make(chan struct{}),
 		sseTick:         time.Second,
@@ -219,16 +235,17 @@ func New(database *sql.DB, dataDir, version, commit, secret string) (*Server, er
 	// Tiap halaman panel = layout + file content-nya; halaman auth
 	// berdiri sendiri (define "auth") + logo dari layout.
 	defs := map[string][]string{
-		"beranda":    {"templates/layout.html", "templates/beranda.html"},
-		"aset":       {"templates/layout.html", "templates/aset.html"},
-		"playlist":   {"templates/layout.html", "templates/playlist.html"},
-		"live":       {"templates/layout.html", "templates/live.html"},
-		"jadwal":     {"templates/layout.html", "templates/live.html"},
-		"riwayat":    {"templates/layout.html", "templates/live.html"},
-		"pengaturan": {"templates/layout.html", "templates/pengaturan.html"},
-		"setup":      {"templates/layout.html", "templates/setup.html"},
-		"login":      {"templates/layout.html", "templates/login.html"},
-		"tidak-ada":  {"templates/layout.html", "templates/tidak-ada.html"},
+		"beranda":     {"templates/layout.html", "templates/beranda.html"},
+		"aset":        {"templates/layout.html", "templates/aset.html"},
+		"playlist":    {"templates/layout.html", "templates/playlist.html"},
+		"live":        {"templates/layout.html", "templates/live.html"},
+		"jadwal":      {"templates/layout.html", "templates/live.html"},
+		"riwayat":     {"templates/layout.html", "templates/live.html"},
+		"pengaturan":  {"templates/layout.html", "templates/pengaturan.html"},
+		"youtube-api": {"templates/layout.html", "templates/youtube.html"},
+		"setup":       {"templates/layout.html", "templates/setup.html"},
+		"login":       {"templates/layout.html", "templates/login.html"},
+		"tidak-ada":   {"templates/layout.html", "templates/tidak-ada.html"},
 	}
 	for name, files := range defs {
 		t, err := template.ParseFS(assetsFS, files...)
@@ -279,6 +296,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /static/playlist.js", s.staticFile("static/playlist.js", "text/javascript; charset=utf-8"))
 	mux.HandleFunc("GET /static/live.js", s.staticFile("static/live.js", "text/javascript; charset=utf-8"))
 	mux.HandleFunc("GET /static/jadwal.js", s.staticFile("static/jadwal.js", "text/javascript; charset=utf-8"))
+	mux.HandleFunc("GET /static/youtube.js", s.staticFile("static/youtube.js", "text/javascript; charset=utf-8"))
 	mux.HandleFunc("GET /static/shell.js", s.staticFile("static/shell.js", "text/javascript; charset=utf-8"))
 	mux.HandleFunc("GET /setup", s.setupForm)
 	mux.HandleFunc("POST /setup", s.setupSubmit)
@@ -293,6 +311,7 @@ func (s *Server) Handler() http.Handler {
 	s.registerPlaylistRoutes(mux)
 	s.registerLiveRoutes(mux)
 	s.registerJadwalRoutes(mux)
+	s.registerYouTubeRoutes(mux)
 	// Semua yang tidak cocok route di atas (alamat tak dikenal maupun
 	// metode salah, mis. GET /logout): 404 bahasa Indonesia yang sama,
 	// bukan 405 Inggris bawaan mux. Sesi tidak disentuh.
@@ -355,11 +374,22 @@ func (s *Server) staticFile(name, contentType string) http.HandlerFunc {
 // ---------- data halaman & menu ----------
 
 type menuItem struct {
-	Key    string
-	Path   string
-	Label  string
-	Icon   template.HTML
-	Active bool
+	Key   string
+	Path  string
+	Label string
+	// ShortLabel label bottom nav HP bila Label kepanjangan untuk
+	// 8 menu sebaris; kosong = pakai Label.
+	ShortLabel string
+	Icon       template.HTML
+	Active     bool
+}
+
+// BottomLabel label bottom nav HP.
+func (m menuItem) BottomLabel() string {
+	if m.ShortLabel != "" {
+		return m.ShortLabel
+	}
+	return m.Label
 }
 
 func icon(paths string) template.HTML {
@@ -380,7 +410,9 @@ var menus = []menuItem{
 		Icon: icon(`<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>`)},
 	{Key: "riwayat", Path: "/live?tab=riwayat", Label: "Riwayat",
 		Icon: icon(`<path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/><path d="M12 8v4l3 2"/>`)},
-	{Key: "pengaturan", Path: "/pengaturan", Label: "Pengaturan",
+	{Key: "youtube-api", Path: "/youtube-api", Label: "YouTube API", ShortLabel: "YT API",
+		Icon: icon(`<rect x="2.5" y="5" width="19" height="14" rx="4"/><path d="m10 9.5 5 2.5-5 2.5z"/>`)},
+	{Key: "pengaturan", Path: "/pengaturan", Label: "Pengaturan", ShortLabel: "Atur",
 		Icon: icon(`<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.2"/><circle cx="9" cy="17" r="2.2"/>`)},
 }
 
@@ -412,6 +444,7 @@ type pageData struct {
 	Playlist   *playlistPageData
 	Live       *livePageData
 	Jadwal     *jadwalPageData
+	YouTube    *youtubePageData
 }
 
 func (s *Server) baseData(active string, sess auth.Session) pageData {

@@ -51,6 +51,7 @@ jobs:
           node --check internal/web/static/playlist.js
           node --check internal/web/static/live.js
           node --check internal/web/static/jadwal.js
+          node --check internal/web/static/youtube.js
           node --test internal/web/aset_js_test.mjs internal/web/playlist_js_test.mjs internal/web/live_js_test.mjs internal/web/jadwal_js_test.mjs
 
       - name: Build linux/amd64

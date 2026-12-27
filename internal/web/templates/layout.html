@@ -65,7 +65,7 @@
 </div>
 
 <nav class="bottom-nav" aria-label="Menu utama">
-  {{range .Menus}}<a href="{{.Path}}" class="menu-{{.Key}}{{if .Active}} active{{end}}"{{if .Active}} aria-current="page"{{end}}>{{.Icon}}<span>{{.Label}}</span></a>
+  {{range .Menus}}<a href="{{.Path}}" class="menu-{{.Key}}{{if .Active}} active{{end}}"{{if .Active}} aria-current="page"{{end}}>{{.Icon}}<span>{{.BottomLabel}}</span></a>
   {{end}}
 </nav>
 <script src="/static/shell.js" defer></script>

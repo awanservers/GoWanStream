@@ -15,6 +15,7 @@ import (
 	"github.com/awanservers/GoWanStream/internal/engine"
 	"github.com/awanservers/GoWanStream/internal/scheduler"
 	"github.com/awanservers/GoWanStream/internal/streams"
+	"github.com/awanservers/GoWanStream/internal/youtube"
 )
 
 // Halaman Live fase Streaming tahap 1 (paritas panel acuan, tanpa
@@ -121,7 +122,14 @@ type jadwalCard struct {
 	EditURL            string
 	EditTitleID        int64
 	EditThumbID        int64
+	EditTitleDisabled  bool
+	EditThumbDisabled  bool
 	EditDestLabel      string
+	// Badge + konfigurasi YouTube API sesi jadwal ini (modal Edit).
+	YouTube        bool
+	YouTubeChannel string
+	EditYT         streams.YouTubeConfig
+	EditYTKids     string // "" | ya | tidak (radio modal Edit)
 }
 
 type dayOptionFull struct {
@@ -177,6 +185,11 @@ type livePageData struct {
 	Destinations []destinations.Destination
 	TitleOpts    []streamOption
 	ThumbOpts    []streamOption
+	// Blok YouTube API modal manual/jadwal/edit.
+	YTChannels     []youtube.Channel
+	YTCategories   []youtube.Category
+	YTAdsIntervals []int
+	ImageOpts      []streamOption
 
 	Timezone    string
 	TZLabel     string
@@ -366,6 +379,19 @@ func (s *Server) buildStreamingPage(csrf, tab string, q url.Values) (*livePageDa
 	if page.ThumbOpts, err = s.grupOptions("thumbnail"); err != nil {
 		return nil, err
 	}
+	if page.YTChannels, err = s.youtube.ListChannels(); err != nil {
+		return nil, err
+	}
+	page.YTCategories = youtube.Categories
+	page.YTAdsIntervals = youtube.AdsIntervals
+	images, err := s.assets.ListAssets(assets.KindGambar, nil, false)
+	if err != nil {
+		return nil, err
+	}
+	for _, a := range images {
+		page.ImageOpts = append(page.ImageOpts,
+			streamOption{ID: a.ID, Label: a.Name})
+	}
 
 	hasSchedule := map[int64]bool{}
 	for _, sch := range scheduleList {
@@ -424,6 +450,12 @@ func (s *Server) buildStreamingPage(csrf, tab string, q url.Values) (*livePageDa
 		}
 		if d, ok := destByID[st.DestinationID]; ok {
 			view.KeyMasked = d.KeyMasked
+		}
+		view.YouTube = st.YouTube.Enabled
+		view.YouTubeChannel = st.YouTubeChannelName
+		view.YouTubeVideoID = snap.YouTubeVideoID
+		if view.YouTube && view.KeyMasked == "" {
+			view.KeyMasked = "API"
 		}
 		if snap.Owner == engine.OwnerJadwal {
 			view.OwnerLabel = "Jadwal"
@@ -534,6 +566,23 @@ func (s *Server) buildStreamingPage(csrf, tab string, q url.Values) (*livePageDa
 		}
 		card.EditTitleID = sch.TitlePlaylistID
 		card.EditThumbID = sch.ThumbnailPlaylistID
+		card.EditTitleDisabled = sch.TitleGroupDisabled
+		card.EditThumbDisabled = sch.ThumbnailGroupDisabled
+		card.YouTube = st.YouTube.Enabled
+		card.YouTubeChannel = st.YouTubeChannelName
+		card.EditYT = st.YouTube
+		if st.YouTube.MadeForKids != nil {
+			if *st.YouTube.MadeForKids {
+				card.EditYTKids = "ya"
+			} else {
+				card.EditYTKids = "tidak"
+			}
+		}
+		if card.YouTube {
+			card.KeyMasked = "API"
+			card.EditPlatform = destinations.PlatformYouTube
+			card.EditDestLabel = "YouTube API · " + st.YouTubeChannelName
+		}
 		// Mode efektif apa adanya, termasuk Loop/Acak: edit
 		// jadwal tidak menurunkannya jadi Loop/Urut.
 		card.EditMode = effectiveMode
@@ -724,6 +773,8 @@ func (s *Server) runCard(run streams.Run, loc *time.Location, now time.Time,
 	if run.Platform != "" {
 		view.PlatformLabel = destinations.PlatformLabel(run.Platform)
 	}
+	view.YouTubeVideoID = run.YouTubeVideoID
+	view.YouTubeChannel = run.YouTubeChannelName
 	if run.PlayMode != "" {
 		view.ModeLabel = streams.PlayModeLabel(run.PlayMode)
 	}

@@ -2,6 +2,7 @@ package engine
 
 import (
 	"bufio"
+	"context"
 	"fmt"
 	"io"
 	"log"
@@ -68,6 +69,23 @@ type timerEvent struct {
 type liveEvent struct {
 	generation int64
 	attempt    int64
+}
+
+// ytEvent hasil GoLive asinkron (transition live broadcast YouTube).
+type ytEvent struct {
+	generation int64
+	err        error
+}
+
+// prepEvent hasil persiapan YouTube API asinkron. Persiapan berjalan
+// di goroutine sendiri dengan konteks yang dibatalkan stop/restart/
+// shutdown, jadi loop supervisor (dan pemanggil start: request
+// manual, tick scheduler) tidak pernah terblokir sampai 90 detik
+// panggilan Google.
+type prepEvent struct {
+	generation int64
+	session    YouTubeSession
+	err        error
 }
 
 // procHandle proses ffmpeg yang sedang berjalan. Hanya supervisor
@@ -145,6 +163,8 @@ type supervisor struct {
 	exitCh  chan exitEvent
 	timerCh chan timerEvent
 	liveCh  chan liveEvent
+	ytCh    chan ytEvent
+	prepCh  chan prepEvent // tanpa buffer: pengirim tahu loop masih hidup
 
 	// --- hanya goroutine run() ---
 	state       Status
@@ -160,7 +180,18 @@ type supervisor struct {
 	lastError   string
 	proc        *procHandle
 	attempt     int64
-	timers      []*time.Timer
+	// Persiapan YouTube API yang sedang jalan (goroutine sendiri).
+	prepCancel context.CancelFunc
+	// prepWG melacak SEMUA goroutine persiapan + penutupan
+	// broadcast basi (completeSession jalur event basi), bukan
+	// hanya persiapan terakhir: restart meninggalkan persiapan
+	// lama yang masih membersihkan broadcast-nya, dan shutdown
+	// (drainPrep) wajib menunggu semuanya. Add hanya dari
+	// goroutine run() (launchPrepare/handlePrepEvent), Done dari
+	// goroutine yang dilacak, Wait di drainPrep goroutine run()
+	// juga — tidak ada Add balapan dengan Wait.
+	prepWG sync.WaitGroup
+	timers []*time.Timer
 	// stallTimer timer watchdog tersendiri, diganti tiap cek:
 	// rantai cek stall berjalan selama stream live (bisa berhari-
 	// hari) dan tidak boleh menumpuk timer mati di s.timers.
@@ -183,6 +214,8 @@ func newSupervisor(m *Manager, streamID int64, name string, dbStatus Status,
 		exitCh:     make(chan exitEvent, 4),
 		timerCh:    make(chan timerEvent, 16),
 		liveCh:     make(chan liveEvent, 4),
+		ytCh:       make(chan ytEvent, 2),
+		prepCh:     make(chan prepEvent),
 		state:      StatusStopped,
 		generation: generation,
 		owner:      owner,
@@ -305,7 +338,21 @@ func (s *supervisor) publishSnapshot(message string) {
 		id := *s.cfg.scheduleID
 		snap.ScheduleID = &id
 	}
+	if !s.state.Active() {
+		// Tautan video run yang sudah berakhir tidak basi tampil
+		// di kartu sesi; riwayat menyimpan snapshot-nya sendiri.
+		snap.YouTubeVideoID = ""
+		snap.YouTubeChannelName = ""
+	}
 	if s.cfg != nil {
+		snap.YouTubeVideoID = ""
+		snap.YouTubeChannelName = ""
+		if s.cfg.ytSession != nil {
+			snap.YouTubeVideoID = s.cfg.ytSession.VideoID()
+			snap.YouTubeChannelName = s.cfg.ytSession.ChannelName()
+		} else if s.cfg.yt != nil {
+			snap.YouTubeChannelName = s.cfg.yt.ChannelName
+		}
 		// Nama + identitas tujuan run ini (beku sejak start).
 		// Sesudah run berakhir cfg nil dan identitas terakhir
 		// dipertahankan supaya manager bisa melepas klaimnya.
@@ -363,6 +410,10 @@ func (s *supervisor) run() {
 			s.handleTimer(ev)
 		case ev := <-s.liveCh:
 			s.handleLive(ev)
+		case ev := <-s.ytCh:
+			s.handleYTEvent(ev)
+		case ev := <-s.prepCh:
+			s.handlePrepEvent(ev)
 		}
 	}
 }
@@ -391,6 +442,13 @@ func (s *supervisor) handleCommand(c command) bool {
 		} else if s.staleDB {
 			s.clearStale(c.reason)
 		}
+		// Tunggu semua goroutine persiapan (termasuk persiapan
+		// lama sisa restart) + penutupan broadcast basi selesai
+		// membersihkan broadcast-nya (terbatas): shutdown tidak
+		// meninggalkan broadcast yatim hanya karena proses keluar
+		// lebih dulu. Video id sudah tercatat di run, jadi cleanup
+		// boot tetap jadi jaring pengaman bila batas ini lewat.
+		s.drainPrep(12 * time.Second)
 		s.cancelTimers()
 		c.reply <- cmdResult{snap: s.snapshot()}
 		return true
@@ -451,8 +509,199 @@ func (s *supervisor) startRun(cfg *runConfig) error {
 	}
 	s.logs.add("engine", fmt.Sprintf("Mulai live dari %s ke tujuan “%s” (pemilik %s).",
 		cfg.sourceLabel, cfg.destName, cfg.owner))
+	if cfg.yt != nil {
+		if s.mgr.youTubePreparer() == nil {
+			reason := "YouTube API belum terpasang di server ini. Periksa menu YouTube API, atau matikan pilihan siaran otomatis sesi ini"
+			s.state = StatusFailed
+			s.lastError = reason
+			s.closeRun("gagal", reason)
+			s.cfg = nil
+			s.persist(reason, nil, ptrTime(time.Now()))
+			s.logs.add("engine", "Siaran YouTube gagal disiapkan: "+reason)
+			s.publishSnapshot("Live gagal")
+			return fmt.Errorf("%w: %s", ErrRunFailedRecorded, reason)
+		}
+		// Persiapan ASINKRON: start kembali segera (request manual
+		// tidak kena deadline tulis 30 detik, tick scheduler tidak
+		// menahan mutex-nya), status starting jujur, stop/restart/
+		// shutdown membatalkan konteks persiapan. Kegagalan
+		// persiapan tercatat run gagal oleh handlePrepEvent.
+		s.state = StatusStarting
+		s.persist("", ptrTime(s.startedAt), nil)
+		s.publishSnapshot("Menyiapkan siaran YouTube…")
+		s.launchPrepare(cfg)
+		return nil
+	}
 	s.spawnAttempt()
 	return nil
+}
+
+// launchPrepare menjalankan persiapan broadcast di goroutine
+// sendiri, terikat konteks yang dibatalkan stop/restart/shutdown
+// (cancelPrep) dan batas 90 detik. Video id dicatat ke run segera
+// sesudah broadcast terbuat (callback preparer), bukan sesudah
+// seluruh persiapan selesai.
+func (s *supervisor) launchPrepare(cfg *runConfig) {
+	preparer := s.mgr.youTubePreparer()
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	s.prepCancel = cancel
+	generation, runID := s.generation, s.runID
+	req := *cfg.yt
+	req.OnBroadcastCreated = func(videoID, channelName string) {
+		if _, err := s.mgr.db.Exec(`UPDATE runs SET yt_video_id = ?,
+			yt_channel_name = ? WHERE id = ?`,
+			videoID, channelName, runID); err != nil {
+			log.Printf("engine: catat video YouTube run %d: %v", runID, err)
+		}
+	}
+	req.OnBroadcastRemoved = func() {
+		if _, err := s.mgr.db.Exec(`UPDATE runs SET yt_video_id = ''
+			WHERE id = ?`, runID); err != nil {
+			log.Printf("engine: bersihkan video YouTube run %d: %v", runID, err)
+		}
+	}
+	s.prepWG.Add(1)
+	go func() {
+		defer s.prepWG.Done()
+		defer cancel()
+		session, err := preparer.PrepareYouTube(ctx, req)
+		if err == nil && ctx.Err() != nil {
+			// Stop/shutdown menang balapan tepat sesudah persiapan
+			// selesai: tutup broadcast-nya di sini, jangan spawn
+			// ffmpeg untuk run yang sudah ditutup.
+			completeSession(session)
+			err = ctx.Err()
+			session = nil
+		}
+		select {
+		case s.prepCh <- prepEvent{generation: generation,
+			session: session, err: err}:
+		case <-s.done:
+			// Supervisor sudah shutdown: tidak ada yang memasang
+			// sesi ini, tutup broadcast-nya supaya tidak yatim.
+			if session != nil {
+				completeSession(session)
+			}
+		}
+	}()
+}
+
+// completeSession menutup broadcast sesi dengan batas waktu sendiri
+// (cleanup jalur basi/stop/shutdown).
+func completeSession(session YouTubeSession) {
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	_ = session.Complete(ctx)
+}
+
+// cancelPrep membatalkan persiapan yang sedang jalan, bila ada.
+func (s *supervisor) cancelPrep() {
+	if s.prepCancel != nil {
+		s.prepCancel()
+		s.prepCancel = nil
+	}
+}
+
+// drainPrep menunggu SEMUA goroutine persiapan + penutupan
+// broadcast basi selesai (shutdown, terbatas timeout), sambil
+// mengonsumsi event persiapan dan menutup sesi yang terlanjur
+// jadi. Persiapan lama sisa restart dan completeSession basi
+// ikut ditunggu lewat prepWG, bukan hanya persiapan terakhir.
+func (s *supervisor) drainPrep(timeout time.Duration) {
+	wgDone := make(chan struct{})
+	go func() {
+		s.prepWG.Wait()
+		close(wgDone)
+	}()
+	deadline := time.NewTimer(timeout)
+	defer deadline.Stop()
+	for {
+		select {
+		case ev := <-s.prepCh:
+			if ev.session != nil {
+				completeSession(ev.session)
+			}
+		case <-wgDone:
+			return
+		case <-deadline.C:
+			return
+		}
+	}
+}
+
+// handlePrepEvent hasil persiapan YouTube API: sukses memasang
+// URL+key ingestion lalu spawn ffmpeg; gagal mencatat run gagal
+// (tanpa retry membabi buta: kuota/token tidak sembuh dengan
+// mencoba lagi detik ini juga). Event basi (stop/restart menang)
+// menutup broadcast-nya dan tidak menyentuh run sekarang.
+func (s *supervisor) handlePrepEvent(ev prepEvent) {
+	if ev.generation != s.generation || s.cfg == nil || s.cfg.yt == nil {
+		if ev.session != nil {
+			// Di latar: penutupan broadcast basi tidak memblokir
+			// perintah berikutnya (stop-nya sudah dibalas), tapi
+			// tetap terlacak prepWG supaya drain shutdown
+			// menunggunya dan proses tidak keluar di tengah
+			// penutupan.
+			s.prepWG.Add(1)
+			go func(session YouTubeSession) {
+				defer s.prepWG.Done()
+				completeSession(session)
+			}(ev.session)
+		}
+		return
+	}
+	s.prepCancel = nil
+	cfg := s.cfg
+	if ev.err != nil {
+		reason := redactString(ev.err.Error(), cfg.fullURL, cfg.streamKey)
+		s.state = StatusFailed
+		s.lastError = reason
+		s.closeRun("gagal", reason)
+		s.cfg = nil
+		s.persist(reason, nil, ptrTime(time.Now()))
+		s.logs.add("engine", "Siaran YouTube gagal disiapkan: "+reason)
+		s.publishSnapshot("Live gagal")
+		return
+	}
+	session := ev.session
+	cfg.ytSession = session
+	cfg.rtmpURL = session.RTMPURL()
+	cfg.streamKey = session.StreamKey()
+	cfg.fullURL = strings.TrimRight(cfg.rtmpURL, "/") + "/" + cfg.streamKey
+	if _, err := s.mgr.db.Exec(`UPDATE runs SET yt_video_id = ?,
+		yt_channel_name = ? WHERE id = ?`,
+		session.VideoID(), session.ChannelName(), s.runID); err != nil {
+		log.Printf("engine: catat video YouTube run %d: %v", s.runID, err)
+	}
+	s.logs.add("engine", fmt.Sprintf(
+		"Siaran YouTube dibuat di channel “%s” (video %s), menunggu media mengalir.",
+		session.ChannelName(), session.VideoID()))
+	s.publishSnapshot("Siaran YouTube disiapkan")
+	s.spawnAttempt()
+}
+
+// handleYTEvent hasil transition live broadcast. Gagal = run gagal:
+// media mengalir tapi broadcast tidak terlihat penonton, jadi ffmpeg
+// dihentikan dan broadcast ditutup, bukan live bisu.
+func (s *supervisor) handleYTEvent(ev ytEvent) {
+	if ev.generation != s.generation || s.cfg == nil || s.cfg.ytSession == nil {
+		return // basi
+	}
+	if ev.err == nil {
+		s.logs.add("engine", fmt.Sprintf(
+			"Siaran YouTube sudah live (video %s).", s.cfg.ytSession.VideoID()))
+		s.publishSnapshot("Siaran YouTube live")
+		return
+	}
+	reason := "Siaran YouTube gagal dibuat live: " +
+		redactString(ev.err.Error(), s.cfg.fullURL, s.cfg.streamKey)
+	s.cancelTimers()
+	if proc := s.proc; proc != nil {
+		s.killProc(proc)
+		s.proc = nil
+	}
+	s.retryCount = s.mgr.opts.MaxRetries
+	s.handleFailure(reason, 0)
 }
 
 // restartRun menutup run sekarang lalu memulai run baru konfigurasi
@@ -490,6 +739,7 @@ func (s *supervisor) stopRun(reason string) {
 
 	// starting / live / retrying.
 	s.generation++
+	s.cancelPrep()
 	s.cancelTimers()
 	proc := s.proc
 	if proc != nil {
@@ -839,6 +1089,22 @@ func (s *supervisor) handleLive(ev liveEvent) {
 	s.persist("", nil, nil)
 	s.logs.add("engine", "Stream live, media mengalir ke tujuan.")
 	s.publishSnapshot("Stream live")
+	if s.cfg != nil && s.cfg.ytSession != nil && !s.cfg.ytGoLiveStarted {
+		// Transition live asinkron: polling API tidak memblokir
+		// loop supervisor (STOP tetap responsif). Retry ffmpeg
+		// memakai broadcast yang sama; GoLive hanya sekali per run.
+		s.cfg.ytGoLiveStarted = true
+		ctx, cancel := context.WithCancel(context.Background())
+		s.cfg.ytGoLiveCancel = cancel
+		session, generation := s.cfg.ytSession, s.generation
+		go func() {
+			err := session.GoLive(ctx)
+			select {
+			case s.ytCh <- ytEvent{generation: generation, err: err}:
+			case <-s.done:
+			}
+		}()
+	}
 	// Watchdog stall mulai hanya sesudah live (starting dijaga
 	// StartTimeout): cek berkala frame/out_time masih maju.
 	s.afterStall(s.mgr.opts.ProgressStallTimeout, timerEvent{
@@ -1140,14 +1406,22 @@ func (s *supervisor) insertRun(cfg *runConfig) (int64, error) {
 	if cfg.folderID > 0 {
 		folderID = cfg.folderID
 	}
+	var ytChannelID any
+	ytChannelName := ""
+	if cfg.yt != nil {
+		ytChannelID = cfg.yt.ChannelDBID
+		ytChannelName = cfg.yt.ChannelName
+	}
 	res, err := s.mgr.db.Exec(`INSERT INTO runs
 		(stream_id, stream_name, schedule_id, owner, started_at, warning,
-		 folder_id, platform, play_mode, source_label)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		 folder_id, platform, play_mode, source_label,
+		 yt_channel_id, yt_channel_name)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		s.streamID, cfg.streamName, scheduleID, cfg.owner,
 		s.startedAt.UTC().Format(time.RFC3339),
 		redactString(cfg.warning, cfg.fullURL, cfg.streamKey),
-		folderID, cfg.platform, cfg.playMode, cfg.sourceLabel)
+		folderID, cfg.platform, cfg.playMode, cfg.sourceLabel,
+		ytChannelID, ytChannelName)
 	if err != nil {
 		return 0, err
 	}
@@ -1158,6 +1432,39 @@ func (s *supervisor) insertRun(cfg *runConfig) (int64, error) {
 func (s *supervisor) closeRun(result, reason string) {
 	if s.runID == 0 {
 		return
+	}
+	if s.cfg != nil && s.cfg.ytSession != nil {
+		// Tutup broadcast YouTube (transition complete) di semua
+		// jalan penutupan run: stop, selesai alami, gagal final,
+		// restart, shutdown. Gagal menutup dicatat jujur di alasan
+		// run, bukan ditelan.
+		if s.cfg.ytGoLiveCancel != nil {
+			s.cfg.ytGoLiveCancel()
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		err := s.cfg.ytSession.Complete(ctx)
+		cancel()
+		if err == nil {
+			if vr, ok := s.cfg.ytSession.(interface{ VideoRemoved() bool }); ok && vr.VideoRemoved() {
+				// Broadcast belum pernah live dan sudah dihapus:
+				// tautan videonya basi, bersihkan dari riwayat.
+				if _, uerr := s.mgr.db.Exec(`UPDATE runs
+					SET yt_video_id = '' WHERE id = ?`, s.runID); uerr != nil {
+					log.Printf("engine: bersihkan video YouTube run %d: %v", s.runID, uerr)
+				}
+			}
+		}
+		if err != nil {
+			note := "Broadcast YouTube gagal ditutup otomatis (" +
+				redactString(err.Error(), s.cfg.fullURL, s.cfg.streamKey) +
+				"); tutup manual di YouTube Studio."
+			if reason != "" {
+				reason += " " + note
+			} else {
+				reason = note
+			}
+			s.logs.add("engine", note)
+		}
 	}
 	if s.cfg != nil {
 		reason = redactString(reason, s.cfg.fullURL, s.cfg.streamKey)

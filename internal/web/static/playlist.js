@@ -322,7 +322,7 @@
   var charCount = judulModal ? judulModal.querySelector("[data-char-count]") : null;
   function updateCount() {
     if (charCount && judulText) {
-      charCount.textContent = String(judulText.value.length) + "/200";
+      charCount.textContent = String(judulText.value.length) + "/100";
     }
   }
   if (judulText) judulText.addEventListener("input", updateCount);

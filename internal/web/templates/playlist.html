@@ -19,6 +19,13 @@
     <div>
       <h2>{{$d.Name}}{{if $d.Used}} <span class="badge badge-ready">DIGUNAKAN</span>{{end}}</h2>
       <p class="hint">{{$d.Meta}}</p>
+      {{if $d.RotationLabel}}
+      <p class="hint">{{$d.RotationLabel}}</p>
+      <form method="post" action="/playlist/{{$d.ID}}/rotasi-berikutnya">
+        <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+        <button class="btn btn-ghost btn-sm" type="submit">Ambil Berikutnya (lewati item ini)</button>
+      </form>
+      {{end}}
     </div>
   </div>
   {{if eq $d.Kind "judul"}}
@@ -85,9 +92,9 @@
     </form>
     <form method="post" action="/playlist/{{$d.ID}}/thumbnail/upload" enctype="multipart/form-data" class="inline-form">
       <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
-      <label class="file-label">Upload Baru <input type="file" name="file" accept=".jpg,.jpeg,.png,.webp,.gif,.bmp" required></label>
+      <label class="file-label">Upload Baru <input type="file" name="file" accept=".jpg,.jpeg,.png,.webp,.gif" required></label>
       <button class="btn btn-indigo btn-sm" type="submit">Upload</button>
-      <span class="hint">JPG/PNG/WEBP/GIF/BMP, maksimal 20 MiB, isi diperiksa.</span>
+      <span class="hint">JPG/PNG/WEBP/GIF, maksimal 20 MiB, isi diperiksa.</span>
     </form>
   </div>
   {{if $d.Thumbs}}
@@ -323,8 +330,8 @@
     </div>
     <div class="modal-body">
       <div class="field">
-        <label for="judul-teks">Judul Live Stream * <span class="char-count" data-char-count>0/200</span></label>
-        <input type="text" id="judul-teks" name="judul" maxlength="200" required>
+        <label for="judul-teks">Judul Live Stream * <span class="char-count" data-char-count>0/100</span></label>
+        <input type="text" id="judul-teks" name="judul" maxlength="100" required>
       </div>
       <div class="field">
         <label for="judul-deskripsi">Deskripsi</label>

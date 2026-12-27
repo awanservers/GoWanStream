@@ -144,6 +144,11 @@ type Destination struct {
 	RTMPURL     string
 	KeyMasked   string
 	KeyReadable bool // false = ciphertext tidak terbaca kunci saat ini
+	// YouTubeChannelID > 0 = tujuan placeholder channel YouTube API
+	// (migrasi 0010): URL/key efektif datang dari API tiap run, key
+	// placeholder tidak pernah dipakai live, barisnya tidak tampil di
+	// List tujuan manual.
+	YouTubeChannelID int64
 }
 
 var ErrNotFound = errors.New("tidak ditemukan")
@@ -334,24 +339,48 @@ func parseKeyFile(path string, raw []byte) ([]byte, error) {
 	return key, nil
 }
 
+// AAD secret non-stream-key (fase YouTube API): kunci enkripsinya
+// sama (GOWAN_SECRET/file kunci), tapi konteks AAD berbeda per jenis
+// secret supaya ciphertext client secret tidak bisa ditukar dengan
+// refresh token atau stream key.
+const (
+	AADYouTubeClientSecret = "gowanstream/youtube-client-secret/v1"
+	AADYouTubeRefreshToken = "gowanstream/youtube-refresh-token/v1"
+)
+
 // Encrypt mengenkripsi stream key; nonce acak baru tiap panggilan.
 func (c *Cipher) Encrypt(plaintext string) ([]byte, error) {
+	return c.EncryptAAD(plaintext, gcmAAD)
+}
+
+// EncryptAAD mengenkripsi secret dengan konteks AAD eksplisit.
+func (c *Cipher) EncryptAAD(plaintext, aad string) ([]byte, error) {
 	nonce := make([]byte, c.gcm.NonceSize())
 	if _, err := rand.Read(nonce); err != nil {
 		return nil, err
 	}
-	return c.gcm.Seal(nonce, nonce, []byte(plaintext), []byte(gcmAAD)), nil
+	return c.gcm.Seal(nonce, nonce, []byte(plaintext), []byte(aad)), nil
 }
 
 // Decrypt membuka blob Encrypt. Error tidak memuat key/ciphertext.
 func (c *Cipher) Decrypt(blob []byte) (string, error) {
-	if len(blob) <= c.gcm.NonceSize() {
-		return "", fmt.Errorf("stream key tersimpan rusak atau kunci enkripsi berubah")
-	}
-	nonce, ct := blob[:c.gcm.NonceSize()], blob[c.gcm.NonceSize():]
-	plain, err := c.gcm.Open(nil, nonce, ct, []byte(gcmAAD))
+	plain, err := c.DecryptAAD(blob, gcmAAD)
 	if err != nil {
 		return "", fmt.Errorf("stream key tersimpan tidak bisa dibaca; kunci enkripsi (GOWAN_SECRET/file kunci) mungkin berubah")
+	}
+	return plain, nil
+}
+
+// DecryptAAD membuka blob EncryptAAD dengan AAD yang sama. Error
+// generik tanpa nilai secret/ciphertext.
+func (c *Cipher) DecryptAAD(blob []byte, aad string) (string, error) {
+	if len(blob) <= c.gcm.NonceSize() {
+		return "", fmt.Errorf("secret tersimpan rusak atau kunci enkripsi berubah")
+	}
+	nonce, ct := blob[:c.gcm.NonceSize()], blob[c.gcm.NonceSize():]
+	plain, err := c.gcm.Open(nil, nonce, ct, []byte(aad))
+	if err != nil {
+		return "", fmt.Errorf("secret tersimpan tidak bisa dibaca; kunci enkripsi (GOWAN_SECRET/file kunci) mungkin berubah")
 	}
 	return string(plain), nil
 }
@@ -468,7 +497,7 @@ func (s *Store) FindOrCreate(nameHint, platform, rtmpURL, streamKey string) (Des
 		return Destination{}, err
 	}
 	rows, err := s.db.Query(`SELECT id, stream_key_encrypted FROM destinations
-		WHERE platform = ? AND rtmp_url = ? ORDER BY id`, platform, rtmpURL)
+		WHERE platform = ? AND rtmp_url = ? AND youtube_channel_id IS NULL ORDER BY id`, platform, rtmpURL)
 	if err != nil {
 		return Destination{}, err
 	}
@@ -600,8 +629,11 @@ func (s *Store) inUse(id int64) (string, error) {
 func (s *Store) Get(id int64) (Destination, error) {
 	var d Destination
 	var blob []byte
-	err := s.db.QueryRow(`SELECT id, name, platform, rtmp_url, stream_key_encrypted
-		FROM destinations WHERE id = ?`, id).Scan(&d.ID, &d.Name, &d.Platform, &d.RTMPURL, &blob)
+	var ytChannel sql.NullInt64
+	err := s.db.QueryRow(`SELECT id, name, platform, rtmp_url, stream_key_encrypted,
+		youtube_channel_id FROM destinations WHERE id = ?`, id).
+		Scan(&d.ID, &d.Name, &d.Platform, &d.RTMPURL, &blob, &ytChannel)
+	d.YouTubeChannelID = ytChannel.Int64
 	if errors.Is(err, sql.ErrNoRows) {
 		return Destination{}, ErrNotFound
 	}
@@ -612,10 +644,13 @@ func (s *Store) Get(id int64) (Destination, error) {
 	return d, nil
 }
 
-// List semua tujuan urut nama (key hanya bentuk masked).
+// List tujuan manual urut nama (key hanya bentuk masked). Tujuan
+// placeholder YouTube API tidak ikut: bukan tujuan yang bisa dipilih
+// atau diedit user, URL/key efektifnya dari API tiap run.
 func (s *Store) List() ([]Destination, error) {
 	rows, err := s.db.Query(`SELECT id, name, platform, rtmp_url, stream_key_encrypted
-		FROM destinations ORDER BY name COLLATE NOCASE, id`)
+		FROM destinations WHERE youtube_channel_id IS NULL
+		ORDER BY name COLLATE NOCASE, id`)
 	if err != nil {
 		return nil, err
 	}
@@ -668,4 +703,53 @@ func (s *Store) DecryptKey(id int64) (string, error) {
 		return "", fmt.Errorf("tujuan %d belum punya stream key", id)
 	}
 	return s.cipher.Decrypt(blob)
+}
+
+// EnsureYouTubeDestination mengembalikan tujuan placeholder channel
+// YouTube API (dibuat sekali per channel, nama diperbarui mengikuti
+// nama channel). Key placeholder acak terenkripsi tidak pernah
+// dipakai live: engine mengganti URL+key dari API sebelum ffmpeg.
+// Placeholder membuat FK destination_id, cek tumpang tindih jadwal,
+// dan klaim satu tujuan engine bekerja apa adanya untuk sesi API.
+func (s *Store) EnsureYouTubeDestination(channelDBID int64, channelTitle string) (Destination, error) {
+	name := "YouTube API · " + strings.TrimSpace(channelTitle)
+	if utf8.RuneCountInString(name) > 80 {
+		name = string([]rune(name)[:80])
+	}
+	var id int64
+	err := s.db.QueryRow(`SELECT id FROM destinations WHERE youtube_channel_id = ?`,
+		channelDBID).Scan(&id)
+	if err == nil {
+		if _, err := s.db.Exec(`UPDATE destinations SET name = ?, updated_at = ?
+			WHERE id = ? AND name <> ?`, name, now(), id, name); err != nil {
+			return Destination{}, err
+		}
+		return s.Get(id)
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return Destination{}, err
+	}
+	raw := make([]byte, 24)
+	if _, err := rand.Read(raw); err != nil {
+		return Destination{}, err
+	}
+	blob, err := s.cipher.Encrypt(hex.EncodeToString(raw))
+	if err != nil {
+		return Destination{}, err
+	}
+	res, err := s.db.Exec(`INSERT INTO destinations
+		(name, platform, rtmp_url, stream_key_encrypted, youtube_channel_id)
+		VALUES (?, 'youtube', ?, ?, ?)`,
+		name, PresetURL(PlatformYouTube), blob, channelDBID)
+	if err != nil {
+		// Balapan dua pembuatan bersamaan: indeks unik menang satu,
+		// yang kalah membaca baris pemenang.
+		if qerr := s.db.QueryRow(`SELECT id FROM destinations
+			WHERE youtube_channel_id = ?`, channelDBID).Scan(&id); qerr == nil {
+			return s.Get(id)
+		}
+		return Destination{}, err
+	}
+	id, _ = res.LastInsertId()
+	return s.Get(id)
 }

@@ -48,8 +48,11 @@ dari hapus, dan isinya dibaca segar tiap live mulai.
 | Judul Playlist | Grup judul/deskripsi/tag: tambah manual, impor CSV/TXT, ekspor CSV, unduh template. |
 | Thumbnail Playlist | Grup gambar dari folder, file, atau upload baru; hapus massal. |
 
-Grup Judul/Thumbnail bisa dipilih saat menjadwalkan live dan tersimpan,
-tetapi belum diterapkan ke platform (lihat Batas saat ini).
+Grup Judul/Thumbnail berputar urut untuk siaran YouTube otomatis
+(lihat menu YouTube API): indeksnya persisten per grup, lanjut sesudah
+restart dan berputar per slot multi-slot. Detail grup menampilkan item
+berikutnya dan tombol **Ambil Berikutnya** untuk melewati satu item
+secara manual.
 
 ### Live
 
@@ -70,6 +73,8 @@ sidebar membuka tab yang sama.
   Tujuan tersimpan bisa dipakai ulang; tujuan sama tidak menumpuk dobel.
 - **Kartu sesi aktif**: timer jalan, badge platform/mode, sumber, jam
   mulai/stop, tombol Ubah Stop, dan STOP dengan modal konfirmasi.
+  Sesi YouTube API ber-badge **YouTube API · nama channel** plus tautan
+  video siarannya.
 
 ### Jadwal (tab Terjadwal)
 
@@ -84,6 +89,14 @@ sidebar membuka tab yang sama.
   antar-slot; slot berurutan dan tidak tumpang tindih untuk tujuan yang
   sama. Bila sebagian slot gagal dibuat, yang gagal dilaporkan apa
   adanya — slot yang berhasil tetap tersimpan.
+- **Siaran YouTube otomatis** (modal Live Manual, Jadwalkan, dan Edit
+  Jadwal, hanya platform YouTube): centang untuk membuat siaran lewat
+  YouTube API — channel tertaut, judul manual atau grup Judul,
+  deskripsi, kategori, privasi (Publik/Unlisted/Pribadi), tag,
+  thumbnail file gambar atau grup Thumbnail, pengungkapan AI/konten
+  alterasi realistis, made for kids, dan iklan live berkala. Stream
+  key dibuat YouTube tiap run dan tidak pernah tampil; tanpa centang,
+  perilaku stream key manual seperti sebelumnya persis.
 - Kartu jadwal: Jeda/Lanjutkan (badge DIJEDA; jeda juga menghentikan
   run yang sedang live dan jadwal tidak jalan sampai dilanjutkan),
   Edit, Duplikat, hapus. Jadwal yang tumpang tindih pada tujuan yang
@@ -94,11 +107,32 @@ sidebar membuka tab yang sama.
 
 - Catatan tiap run: nama stream, platform, mode, sumber, jam mulai/
   berhenti, durasi, dan hasil (selesai, gagal, atau jadwal dilewati).
-  Stream yang sudah dihapus tetap tercatat namanya.
+  Stream yang sudah dihapus tetap tercatat namanya. Run YouTube API
+  menyimpan video ID + nama channel dan menampilkan tautan videonya.
 - **Reaktivasi**: hidupkan lagi sesi dari riwayat — wajib lewat modal
   konfirmasi, server menolak tanpa konfirmasi.
 - **Jadwal Ulang**: buat jadwal baru dari entri riwayat dengan tujuan
   yang sama; entri riwayat juga bisa dihapus.
+
+### YouTube API
+
+- Simpan kredensial OAuth client Google milikmu sendiri: upload JSON
+  `client_secret` tipe **Web application** atau input manual client
+  ID/secret. Secret terenkripsi AES-256-GCM dan hanya tampil `••••`.
+- Redirect URI persis origin panel (`<origin>/youtube-api/callback`)
+  ditampilkan untuk didaftarkan ke Authorized redirect URIs client di
+  Google Cloud Console; YouTube Data API v3 harus diaktifkan di
+  proyek itu.
+- **Tautkan Channel** lewat OAuth Google (state anti-CSRF, refresh
+  token terenkripsi). Daftar channel menampilkan nama, avatar, ID, dan
+  status jujur (Terhubung / Kedaluwarsa-dicabut / Terputus) dengan
+  tombol Cek tautan dan Putuskan.
+- Saat run API mulai, panel membuat `liveBroadcast` + `liveStream`,
+  mengikatnya, mengupload thumbnail, lalu ffmpeg jalan ke ingestion
+  YouTube; broadcast dibuat live sesudah media diterima dan ditutup
+  (complete) saat stop/selesai/gagal. Gagal API sebelum ffmpeg (kuota
+  habis, token kedaluwarsa, channel belum eligible) tercatat sebagai
+  run gagal dengan pesan jelas, tanpa retry membabi buta.
 
 ### Pengaturan
 
@@ -168,16 +202,39 @@ Zona waktu dan batas upload diatur di menu Pengaturan (bukan env).
 - Password di-hash argon2id; sesi server-side, semua form POST dilindungi
   token CSRF.
 - Stream key terenkripsi AES-256-GCM di database dan hanya tampil
-  masked (`••••` + 4 karakter terakhir).
+  masked (`••••` + 4 karakter terakhir). Client secret Google dan
+  refresh token channel terenkripsi dengan mekanisme kunci yang sama;
+  stream key dari YouTube API hanya hidup di memori run, tidak tampil
+  dan tidak masuk log/riwayat.
 - Jangan expose panel polos ke internet: ikat ke localhost atau taruh di
   belakang reverse proxy HTTPS.
 
 ## Batas saat ini
 
-- **Belum ada integrasi YouTube API**: rotasi judul/thumbnail otomatis
-  belum jalan. Grup Judul/Thumbnail sudah bisa dibuat dan dipilih saat
-  menjadwalkan, tetapi baru tersimpan — belum diterapkan ke platform.
-  Itu tahap berikutnya.
+- **Iklan berkala hanya channel YouTube Partner Program (YPP)** dan
+  intervalnya dibatasi API ke kelipatan 6 menit (6–60 menit). Channel
+  non-YPP yang mengaktifkan iklan ditolak YouTube dan run-nya gagal
+  tercatat sebelum live. Monetisasi lain (preroll/postroll, Content
+  ID) tidak diatur panel — itu wilayah YouTube Studio.
+- **Pengungkapan AI** dikirim ke YouTube (`containsSyntheticMedia`)
+  tetapi statusnya tidak bisa dibaca balik dari API, jadi panel tidak
+  menampilkan status AI siaran yang sudah jalan.
+- **Kuota YouTube Data API** proyek bawaan 10.000 unit/hari (reset
+  tengah malam Pacific Time). Satu run API kira-kira 5 unit, +50 bila
+  tag/pengungkapan AI diatur, +50 bila thumbnail diupload. Kuota habis
+  = run gagal tercatat sampai reset/kuota dinaikkan di Google Cloud.
+- Channel harus sudah eligible live streaming di YouTube; API menolak
+  channel yang belum, dengan pesan apa adanya di riwayat.
+- Server crash/restart di tengah live API: panel mencoba menutup
+  broadcast run basi saat boot (best-effort, known issue); bila
+  gagal (mis. token dicabut atau Google tidak terjangkau), broadcast
+  bisa masih live di YouTube dan perlu ditutup manual di YouTube
+  Studio.
+- Stream key yang sedang live terlihat di daftar proses server
+  (`ps`) sebagai argumen ffmpeg (known issue): siapa pun yang bisa
+  menjalankan `ps` di host yang sama bisa membacanya. Panel sendiri
+  tidak pernah menampilkan/mencatat key utuh, tapi jangan beri akses
+  shell host ke orang yang tidak dipercaya memegang stream key.
 - Import Drive/link hanya untuk link publik (anyone-with-link atau link
   https langsung tanpa login); folder Drive dibatasi 100 file dan
   kedalaman subfolder 3, dan tunduk pada kuota unduh Drive.

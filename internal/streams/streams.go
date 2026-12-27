@@ -88,6 +88,35 @@ type Stream struct {
 	// (RFC3339 UTC, kosong = tidak ada); StopRunID run pemiliknya.
 	StopAt    string
 	StopRunID int64
+	// YouTube konfigurasi siaran YouTube otomatis sesi ini (fase
+	// streaming tahap 2); Enabled=false = perilaku tahap 1 persis.
+	YouTube YouTubeConfig
+	// YouTubeChannelName nama channel tertaut untuk badge kartu.
+	YouTubeChannelName string
+}
+
+// YouTubeConfig konfigurasi buat siaran YouTube otomatis per sesi.
+// Judul/deskripsi/tag manual adalah isian utama; grup Judul yang
+// dipilih menimpanya per run lewat rotasi (item kosong jatuh ke
+// isian manual). ThumbnailAssetID file gambar aset; grup Thumbnail
+// menimpanya per run lewat rotasi. AIDisclosure "" = tidak diatur
+// (field API tidak dikirim), "ya"/"tidak" = containsSyntheticMedia.
+// MadeForKids nil = tidak diatur.
+type YouTubeConfig struct {
+	Enabled             bool
+	ChannelID           int64 // id baris youtube_channels
+	Title               string
+	Description         string
+	CategoryID          string
+	Privacy             string // public | unlisted | private
+	Tags                string // pisah koma
+	ThumbnailAssetID    int64
+	TitlePlaylistID     int64
+	ThumbnailPlaylistID int64
+	AIDisclosure        string
+	MadeForKids         *bool
+	AdsEnabled          bool
+	AdsIntervalMinutes  int
 }
 
 var ErrNotFound = errors.New("tidak ditemukan")
@@ -347,12 +376,18 @@ const streamCols = `s.id, s.name, s.asset_id, s.playlist_id,
 	s.destination_id, s.loop, s.play_mode,
 	COALESCE(a.name, ''), COALESCE(p.name, ''), COALESCE(p.kind, ''),
 	COALESCE(d.name, ''), COALESCE(d.platform, 'custom'),
-	s.folder_id, s.created_at, s.stop_at, s.stop_run_id`
+	s.folder_id, s.created_at, s.stop_at, s.stop_run_id,
+	s.yt_enabled, s.yt_channel_id, s.yt_title, s.yt_description,
+	s.yt_category_id, s.yt_privacy, s.yt_tags, s.yt_thumbnail_asset_id,
+	s.yt_title_playlist_id, s.yt_thumbnail_playlist_id,
+	s.yt_ai_disclosure, s.yt_made_for_kids, s.yt_ads_enabled,
+	s.yt_ads_interval_minutes, COALESCE(yc.title, '')`
 
 const streamJoins = `FROM streams s
 	LEFT JOIN assets a ON a.id = s.asset_id
 	LEFT JOIN playlists p ON p.id = s.playlist_id
-	LEFT JOIN destinations d ON d.id = s.destination_id`
+	LEFT JOIN destinations d ON d.id = s.destination_id
+	LEFT JOIN youtube_channels yc ON yc.id = s.yt_channel_id`
 
 func scanStream(row interface{ Scan(...any) error }) (Stream, error) {
 	var st Stream
@@ -360,10 +395,27 @@ func scanStream(row interface{ Scan(...any) error }) (Stream, error) {
 	var stopAt sql.NullString
 	var loop int
 	var assetName, playlistName string
+	var ytEnabled, ytAds int
+	var ytChannel, ytThumbAsset, ytTitlePL, ytThumbPL, ytKids sql.NullInt64
 	err := row.Scan(&st.ID, &st.Name, &assetID, &playlistID,
 		&st.DestinationID, &loop, &st.PlayMode, &assetName, &playlistName,
 		&st.PlaylistKind, &st.DestinationName, &st.Platform,
-		&folderID, &st.CreatedAt, &stopAt, &stopRunID)
+		&folderID, &st.CreatedAt, &stopAt, &stopRunID,
+		&ytEnabled, &ytChannel, &st.YouTube.Title, &st.YouTube.Description,
+		&st.YouTube.CategoryID, &st.YouTube.Privacy, &st.YouTube.Tags,
+		&ytThumbAsset, &ytTitlePL, &ytThumbPL,
+		&st.YouTube.AIDisclosure, &ytKids, &ytAds,
+		&st.YouTube.AdsIntervalMinutes, &st.YouTubeChannelName)
+	st.YouTube.Enabled = ytEnabled == 1
+	st.YouTube.ChannelID = ytChannel.Int64
+	st.YouTube.ThumbnailAssetID = ytThumbAsset.Int64
+	st.YouTube.TitlePlaylistID = ytTitlePL.Int64
+	st.YouTube.ThumbnailPlaylistID = ytThumbPL.Int64
+	st.YouTube.AdsEnabled = ytAds == 1
+	if ytKids.Valid {
+		kids := ytKids.Int64 == 1
+		st.YouTube.MadeForKids = &kids
+	}
 	if err != nil {
 		return Stream{}, err
 	}
@@ -591,17 +643,32 @@ func (s *Store) CloneForSchedule(id int64, name string) (Stream, error) {
 	if err != nil {
 		return Stream{}, err
 	}
+	var clone Stream
 	if len(src.ManualVideoIDs) > 0 {
-		return s.CreateManual(name, src.ManualVideoIDs, src.DestinationID, src.PlayMode)
+		clone, err = s.CreateManual(name, src.ManualVideoIDs, src.DestinationID, src.PlayMode)
+	} else {
+		var assetID, playlistID int64
+		if src.AssetID != nil {
+			assetID = *src.AssetID
+		}
+		if src.PlaylistID != nil {
+			playlistID = *src.PlaylistID
+		}
+		clone, err = s.CreateMode(name, assetID, playlistID, src.DestinationID, src.PlayMode)
 	}
-	var assetID, playlistID int64
-	if src.AssetID != nil {
-		assetID = *src.AssetID
+	if err != nil {
+		return Stream{}, err
 	}
-	if src.PlaylistID != nil {
-		playlistID = *src.PlaylistID
+	// Konfigurasi YouTube API ikut tersalin: slot/duplikat jadwal
+	// tidak diam-diam kembali ke stream key manual.
+	if src.YouTube.Enabled || src.YouTube.ChannelID > 0 {
+		if err := s.SetYouTubeConfig(clone.ID, src.YouTube); err != nil {
+			_ = s.Delete(clone.ID)
+			return Stream{}, err
+		}
+		return s.Get(clone.ID)
 	}
-	return s.CreateMode(name, assetID, playlistID, src.DestinationID, src.PlayMode)
+	return clone, nil
 }
 
 // SetStopAt mencatat waktu stop yang diubah user untuk run persis
@@ -730,6 +797,10 @@ type Run struct {
 	Platform    string
 	PlayMode    string
 	SourceLabel string
+	// Snapshot YouTube API run (migrasi 0010): badge + tautan video
+	// riwayat. Kosong untuk run manual platform.
+	YouTubeVideoID     string
+	YouTubeChannelName string
 }
 
 const runCols = `r.id, r.stream_id,
@@ -738,7 +809,8 @@ const runCols = `r.id, r.stream_id,
 	r.schedule_id, r.owner, r.started_at,
 	COALESCE(r.finished_at, ''), COALESCE(r.result, ''),
 	r.error_message, r.warning, r.folder_id,
-	r.platform, r.play_mode, r.source_label`
+	r.platform, r.play_mode, r.source_label,
+	r.yt_video_id, r.yt_channel_name`
 
 func scanRun(row interface{ Scan(...any) error }) (Run, error) {
 	var run Run
@@ -746,7 +818,8 @@ func scanRun(row interface{ Scan(...any) error }) (Run, error) {
 	err := row.Scan(&run.ID, &streamID, &run.StreamName,
 		&scheduleID, &run.Owner, &run.StartedAt, &run.FinishedAt,
 		&run.Result, &run.Reason, &run.Warning, &folderID,
-		&run.Platform, &run.PlayMode, &run.SourceLabel)
+		&run.Platform, &run.PlayMode, &run.SourceLabel,
+		&run.YouTubeVideoID, &run.YouTubeChannelName)
 	if err != nil {
 		return Run{}, err
 	}
@@ -936,4 +1009,186 @@ func (s *Store) runsByResultSince(result, sinceStr, untilStr string,
 		out = append(out, run)
 	}
 	return out, rows.Err()
+}
+
+// ---------- konfigurasi YouTube API per sesi ----------
+
+// SetYouTubeConfig menyimpan konfigurasi siaran YouTube otomatis
+// sesi. Enabled=false mematikan API (isian lain tetap tersimpan
+// supaya menyalakan lagi tidak mengisi ulang). Validasi server-side
+// penuh: channel ada, judul/deskripsi/tag dalam batas API, grup
+// judul/thumbnail jenisnya benar dan tidak kosong, thumbnail aset
+// gambar, interval iklan kelipatan 6 menit (batas API 360-3600 detik
+// kelipatan 360). Status channel (terputus/kedaluwarsa) tidak
+// menghalangi simpan: jadwal masa depan bisa jalan sesudah channel
+// ditautkan ulang; start yang gagal tercatat jujur di riwayat.
+func (s *Store) SetYouTubeConfig(id int64, cfg YouTubeConfig) error {
+	return s.setYouTubeConfig(id, cfg, 0, false)
+}
+
+// SetYouTubeConfigForSchedule seperti SetYouTubeConfig, tapi judul
+// boleh datang dari grup judul jadwal (effectiveTitleGroupID > 0)
+// atau grup jadwal dimatikan eksplisit (titleGroupDisabled: judul
+// manual wajib ada walau sesi punya grup). Grup sesi yang tersimpan
+// tidak diubah oleh pilihan grup jadwal.
+func (s *Store) SetYouTubeConfigForSchedule(id int64, cfg YouTubeConfig,
+	effectiveTitleGroupID int64, titleGroupDisabled bool) error {
+	return s.setYouTubeConfig(id, cfg, effectiveTitleGroupID,
+		titleGroupDisabled)
+}
+
+func (s *Store) setYouTubeConfig(id int64, cfg YouTubeConfig,
+	effectiveTitleGroupID int64, titleGroupDisabled bool) error {
+	cfg.Title = strings.TrimSpace(cfg.Title)
+	cfg.Description = strings.TrimSpace(cfg.Description)
+	cfg.Tags = strings.TrimSpace(cfg.Tags)
+	if cfg.CategoryID == "" {
+		cfg.CategoryID = "24"
+	}
+	if cfg.Privacy == "" {
+		cfg.Privacy = "public"
+	}
+	if cfg.AdsIntervalMinutes == 0 {
+		// Field interval tidak terkirim (form lama/API dimatikan):
+		// pertahankan interval tersimpan, jangan reset ke 12.
+		var prev int
+		if err := s.db.QueryRow(`SELECT yt_ads_interval_minutes
+			FROM streams WHERE id = ?`, id).Scan(&prev); err == nil &&
+			prev >= 6 && prev <= 60 && prev%6 == 0 {
+			cfg.AdsIntervalMinutes = prev
+		} else {
+			cfg.AdsIntervalMinutes = 12
+		}
+	}
+	if cfg.Enabled {
+		if cfg.ChannelID <= 0 {
+			return &ErrValidation{"Pilih channel YouTube yang sudah ditautkan di menu YouTube API."}
+		}
+		var n int
+		if err := s.db.QueryRow(`SELECT COUNT(*) FROM youtube_channels
+			WHERE id = ?`, cfg.ChannelID).Scan(&n); err != nil {
+			return err
+		}
+		if n == 0 {
+			return &ErrValidation{"Channel YouTube yang dipilih tidak ditemukan. Tautkan channel dulu di menu YouTube API."}
+		}
+		titleGroup := cfg.TitlePlaylistID
+		if effectiveTitleGroupID > 0 {
+			titleGroup = effectiveTitleGroupID
+		}
+		if titleGroupDisabled {
+			titleGroup = 0
+		}
+		if cfg.Title == "" && titleGroup == 0 {
+			return &ErrValidation{"Isi judul siaran YouTube, atau pilih grup Judul untuk rotasi."}
+		}
+	}
+	if utf8.RuneCountInString(cfg.Title) > 100 {
+		return &ErrValidation{"Judul siaran YouTube maksimal 100 karakter."}
+	}
+	if strings.ContainsAny(cfg.Title, "<>") {
+		return &ErrValidation{"Judul siaran YouTube tidak boleh mengandung < atau >."}
+	}
+	if utf8.RuneCountInString(cfg.Description) > 5000 {
+		return &ErrValidation{"Deskripsi siaran YouTube maksimal 5000 karakter."}
+	}
+	if len(cfg.Tags) > 500 {
+		return &ErrValidation{"Tag YouTube total maksimal 500 karakter (pisah koma)."}
+	}
+	switch cfg.Privacy {
+	case "public", "unlisted", "private":
+	default:
+		return &ErrValidation{"Privasi siaran harus Publik, Unlisted, atau Pribadi."}
+	}
+	switch cfg.AIDisclosure {
+	case "", "ya", "tidak":
+	default:
+		return &ErrValidation{"Pilihan pengungkapan AI tidak valid."}
+	}
+	if cfg.AdsIntervalMinutes < 6 || cfg.AdsIntervalMinutes > 60 ||
+		cfg.AdsIntervalMinutes%6 != 0 {
+		return &ErrValidation{"Interval iklan harus 6, 12, 18, 24, 30, 36, 42, 48, 54, atau 60 menit (batas YouTube API)."}
+	}
+	if cfg.TitlePlaylistID > 0 {
+		if err := s.checkGroup(cfg.TitlePlaylistID, playlists.KindJudul,
+			"Grup Judul"); err != nil {
+			return err
+		}
+	}
+	if cfg.ThumbnailPlaylistID > 0 {
+		if err := s.checkGroup(cfg.ThumbnailPlaylistID, playlists.KindThumbnail,
+			"Grup Thumbnail"); err != nil {
+			return err
+		}
+	}
+	if cfg.ThumbnailAssetID > 0 {
+		var kind, name, path string
+		var size int64
+		err := s.db.QueryRow(`SELECT kind, name, path, size_bytes
+			FROM assets WHERE id = ?`,
+			cfg.ThumbnailAssetID).Scan(&kind, &name, &path, &size)
+		if errors.Is(err, sql.ErrNoRows) {
+			return &ErrValidation{"File thumbnail yang dipilih tidak ditemukan. Muat ulang halaman lalu coba lagi."}
+		}
+		if err != nil {
+			return err
+		}
+		if kind != "gambar" {
+			return &ErrValidation{"Thumbnail harus file gambar dari Aset."}
+		}
+		if err := playlists.CheckThumbnailAsset(name, path, size); err != nil {
+			return &ErrValidation{err.Error()}
+		}
+	}
+	var kids any
+	if cfg.MadeForKids != nil {
+		kids = boolInt(*cfg.MadeForKids)
+	}
+	res, err := s.db.Exec(`UPDATE streams SET
+		yt_enabled = ?, yt_channel_id = ?, yt_title = ?,
+		yt_description = ?, yt_category_id = ?, yt_privacy = ?,
+		yt_tags = ?, yt_thumbnail_asset_id = ?, yt_title_playlist_id = ?,
+		yt_thumbnail_playlist_id = ?, yt_ai_disclosure = ?,
+		yt_made_for_kids = ?, yt_ads_enabled = ?,
+		yt_ads_interval_minutes = ?, updated_at = ?
+		WHERE id = ?`,
+		boolInt(cfg.Enabled), nullID(cfg.ChannelID), cfg.Title,
+		cfg.Description, cfg.CategoryID, cfg.Privacy, cfg.Tags,
+		nullID(cfg.ThumbnailAssetID), nullID(cfg.TitlePlaylistID),
+		nullID(cfg.ThumbnailPlaylistID), cfg.AIDisclosure, kids,
+		boolInt(cfg.AdsEnabled), cfg.AdsIntervalMinutes, now(), id)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// checkGroup grup rotasi ada, jenisnya benar, dan semua itemnya
+// layak batas YouTube API (judul <=100 tanpa <>, thumbnail format/
+// ukuran layak): item tidak layak ditolak saat simpan konfigurasi
+// menyebut itemnya, bukan macet berulang saat slot rotasi tiba.
+func (s *Store) checkGroup(id int64, kind, label string) error {
+	var gotKind string
+	err := s.db.QueryRow(`SELECT kind FROM playlists WHERE id = ?`, id).
+		Scan(&gotKind)
+	if errors.Is(err, sql.ErrNoRows) {
+		return &ErrValidation{label + " yang dipilih tidak ditemukan. Muat ulang halaman lalu coba lagi."}
+	}
+	if err != nil {
+		return err
+	}
+	if gotKind != kind {
+		return &ErrValidation{label + " yang dipilih jenisnya salah. Muat ulang halaman lalu coba lagi."}
+	}
+	if err := playlists.ValidateGroupItems(s.db, id, kind); err != nil {
+		var ev *playlists.ErrValidation
+		if errors.As(err, &ev) {
+			return &ErrValidation{ev.Message}
+		}
+		return err
+	}
+	return nil
 }

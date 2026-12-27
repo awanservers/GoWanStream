@@ -30,6 +30,8 @@ func TestMigrateFromEmptyCreatesAllTables(t *testing.T) {
 		"playlist_items", "destinations", "streams", "schedules",
 		"runs", "settings", "schema_migrations",
 		"upload_sessions", "asset_notices", "title_items", "import_jobs",
+		"youtube_config", "youtube_channels", "youtube_oauth_states",
+		"rotation_released",
 	}
 	for _, table := range want {
 		var name string
@@ -44,8 +46,8 @@ func TestMigrateFromEmptyCreatesAllTables(t *testing.T) {
 	if err := d.QueryRow(`SELECT COUNT(*) FROM schema_migrations`).Scan(&n); err != nil {
 		t.Fatalf("hitung schema_migrations: %v", err)
 	}
-	if n != 9 {
-		t.Errorf("schema_migrations berisi %d baris, mau 9 (0001-0009)", n)
+	if n != 11 {
+		t.Errorf("schema_migrations berisi %d baris, mau 11 (0001-0011)", n)
 	}
 }
 
@@ -60,8 +62,8 @@ func TestMigrateIdempotent(t *testing.T) {
 	if err := d.QueryRow(`SELECT COUNT(*) FROM schema_migrations`).Scan(&n); err != nil {
 		t.Fatal(err)
 	}
-	if n != 9 {
-		t.Errorf("sesudah Migrate berulang schema_migrations %d baris, mau tetap 9", n)
+	if n != 11 {
+		t.Errorf("sesudah Migrate berulang schema_migrations %d baris, mau tetap 11", n)
 	}
 }
 

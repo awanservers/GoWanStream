@@ -92,3 +92,23 @@ func TestTimezoneLabel(t *testing.T) {
 		}
 	}
 }
+
+// Minor: upload thumbnail grup tidak menawarkan BMP (format itu
+// ditolak YouTube API dan validasi grup); accept + hint hanya
+// format yang diterima.
+func TestUploadThumbnailTanpaBMP(t *testing.T) {
+	raw, err := assetsFS.ReadFile("templates/playlist.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	html := string(raw)
+	if strings.Contains(html, ".bmp") || strings.Contains(html, "BMP") {
+		t.Error("playlist.html masih menawarkan BMP untuk thumbnail")
+	}
+	if !strings.Contains(html, `accept=".jpg,.jpeg,.png,.webp,.gif"`) {
+		t.Error("accept upload thumbnail harus JPG/PNG/WEBP/GIF saja")
+	}
+	if !strings.Contains(html, "JPG/PNG/WEBP/GIF, maksimal") {
+		t.Error("hint upload thumbnail harus menyebut JPG/PNG/WEBP/GIF saja")
+	}
+}

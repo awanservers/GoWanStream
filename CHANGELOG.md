@@ -3,6 +3,28 @@
 Semua perubahan penting GoWanStream dicatat di sini. Bagian per versi
 (`## vX.Y.Z`) dipakai workflow rilis sebagai GitHub Release notes.
 
+## v0.5.0
+
+- Menu YouTube API: upload JSON `client_secret` tipe Web atau input
+  manual client ID/secret (secret terenkripsi, hanya tampil
+  ter-mask), redirect URI persis origin panel dengan tombol Salin,
+  tautkan/putuskan channel lewat OAuth, daftar channel tertaut
+  dengan status token jujur.
+- Siaran YouTube otomatis dari modal Live Manual/Jadwal: pilih
+  channel, judul manual atau grup Judul, deskripsi, kategori,
+  privasi, tag, thumbnail file/grup, pengungkapan konten AI,
+  made for kids, dan iklan live berkala 6–60 menit (syarat channel
+  YPP; non-YPP run gagal tercatat, tidak live diam-diam tanpa
+  iklan). Tanpa checkbox, perilaku RTMP manual tidak berubah.
+- Rotasi judul/thumbnail grup Koleksi berurutan per slot jadwal
+  multi-slot, indeks persisten sesudah restart.
+- Engine: broadcast/stream dibuat dan di-bind otomatis, stream key
+  dari API tidak pernah tampil atau masuk log, cleanup broadcast
+  yatim termasuk sesudah crash, gagal API tercatat sebagai satu run
+  gagal dengan pesan jujur (kuota/token).
+- Kartu sesi badge YouTube API + tautan video; riwayat menyimpan
+  video ID. README diperbarui.
+
 ## v0.4.0
 
 - Live tiga tab Sesi Aktif/Terjadwal/Riwayat mengikuti panel acuan:

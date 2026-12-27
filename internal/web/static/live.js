@@ -131,6 +131,57 @@
     apply(true);
   });
 
+  // Blok YouTube API modal manual/jadwal/edit: hanya platform
+  // YouTube. Checkbox aktif menampilkan isian API dan menonaktifkan
+  // tujuan tersimpan/platform/URL/stream key manual (key dibuat
+  // YouTube tiap run). Platform bukan YouTube menyembunyikan blok
+  // dan melepas centangnya. Tanpa checkbox perilaku tahap 1 persis.
+  document.querySelectorAll("form[data-yt-form]").forEach(function (form) {
+    var section = form.querySelector("[data-yt-section]");
+    var toggle = form.querySelector("[data-yt-toggle]");
+    var block = form.querySelector("[data-yt-block]");
+    if (!section || !toggle || !block) return;
+    var platform = form.querySelector("[data-platform]");
+    var url = form.querySelector("[data-platform-url]");
+    var key = form.querySelector('input[name="stream_key"]');
+    var saved = form.querySelector("[data-saved-dest]");
+    var required = block.querySelectorAll("[data-yt-required]");
+    var adsToggle = block.querySelector("[data-yt-ads-toggle]");
+    var adsInterval = block.querySelector("[data-yt-ads-interval]");
+    var title = block.querySelector("[data-yt-title]");
+    var titleCount = block.querySelector("[data-yt-title-count]");
+    function platformIsYouTube() {
+      if (saved && saved.value) {
+        var opt = saved.options[saved.selectedIndex];
+        return opt && opt.getAttribute("data-platform") === "youtube";
+      }
+      return !platform || platform.value === "youtube";
+    }
+    function applyYT() {
+      var show = platformIsYouTube();
+      section.hidden = !show;
+      if (!show) toggle.checked = false;
+      var on = show && toggle.checked;
+      block.hidden = !on;
+      required.forEach(function (field) { field.required = on; });
+      [platform, url, key, saved].forEach(function (field) {
+        if (field) field.disabled = on || !!(saved && saved.value && field !== saved);
+      });
+      if (adsInterval && adsToggle) {
+        adsInterval.disabled = !adsToggle.checked;
+      }
+      if (title && titleCount) {
+        titleCount.textContent = title.value.length + "/100";
+      }
+    }
+    toggle.addEventListener("change", applyYT);
+    if (platform) platform.addEventListener("change", applyYT);
+    if (saved) saved.addEventListener("change", applyYT);
+    if (adsToggle) adsToggle.addEventListener("change", applyYT);
+    if (title) title.addEventListener("input", applyYT);
+    applyYT();
+  });
+
   // Modal manual: sumber Manual Video vs Gunakan Playlist, filter
   // folder/search picker, panel urutan naik/turun/hapus. Urutan
   // panel menjadi urutan checkbox video_id yang dikirim: checkbox
@@ -323,6 +374,13 @@
     }
     var meta = row.querySelector("[data-meta]");
     if (meta) meta.textContent = metaText(st);
+    var ytWrap = row.querySelector("[data-yt-video-wrap]");
+    var ytLink = row.querySelector("[data-yt-video]");
+    if (ytWrap && ytLink && st.youtubeVideoId) {
+      ytLink.href = "https://www.youtube.com/watch?v=" + st.youtubeVideoId;
+      ytLink.textContent = "tonton video " + st.youtubeVideoId;
+      ytWrap.hidden = false;
+    }
     var err = row.querySelector("[data-error]");
     if (err) {
       err.textContent = st.lastError || "";

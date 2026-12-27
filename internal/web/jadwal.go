@@ -376,7 +376,10 @@ func (s *Server) jadwalFormValues(r *http.Request) (scheduler.Input, error) {
 		PlayMode:            r.PostFormValue("mode_putar"),
 		TitlePlaylistID:     parseID("judul_playlist_id"),
 		ThumbnailPlaylistID: parseID("thumbnail_playlist_id"),
-		FolderID:            -1, // form lama tidak mengatur folder live
+		TitleGroupDisabled:  r.PostFormValue("judul_playlist_id") == "tidak",
+		ThumbnailGroupDisabled: r.PostFormValue(
+			"thumbnail_playlist_id") == "tidak",
+		FolderID: -1, // form lama tidak mengatur folder live
 	}
 	if n, err := strconv.Atoi(strings.TrimSpace(
 		r.PostFormValue("durasi_menit"))); err == nil {

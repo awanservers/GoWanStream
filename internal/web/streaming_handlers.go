@@ -10,6 +10,7 @@ import (
 
 	"github.com/awanservers/GoWanStream/internal/destinations"
 	"github.com/awanservers/GoWanStream/internal/engine"
+	"github.com/awanservers/GoWanStream/internal/playlists"
 	"github.com/awanservers/GoWanStream/internal/scheduler"
 	"github.com/awanservers/GoWanStream/internal/streams"
 )
@@ -105,7 +106,17 @@ func (s *Server) manualCreate(w http.ResponseWriter, r *http.Request) {
 	if nama == "" {
 		nama = autoSessionName("Live Manual", loc, s.scheduler.Now())
 	}
-	dest, err := s.resolveDestination(r, nama)
+	ytCfg := parseYouTubeForm(r)
+	var dest destinations.Destination
+	if ytCfg.Enabled {
+		if err := s.checkYouTubePlatform(r); err != nil {
+			redirectLiveTab(w, r, tabAktif, "", err.Error())
+			return
+		}
+		dest, err = s.resolveYouTubeDestination(ytCfg)
+	} else {
+		dest, err = s.resolveDestination(r, nama)
+	}
 	if err != nil {
 		redirectLiveTab(w, r, tabAktif, "", userErrorMessage(err))
 		return
@@ -119,6 +130,13 @@ func (s *Server) manualCreate(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		redirectLiveTab(w, r, tabAktif, "", streamErrorMessage(err))
 		return
+	}
+	if ytCfg.Enabled {
+		if err := s.streams.SetYouTubeConfig(st.ID, ytCfg); err != nil {
+			_ = s.streams.Delete(st.ID)
+			redirectLiveTab(w, r, tabAktif, "", streamErrorMessage(err))
+			return
+		}
 	}
 	warnings, err := s.streams.Warnings(st.ID)
 	if err != nil {
@@ -140,6 +158,12 @@ func (s *Server) manualCreate(w http.ResponseWriter, r *http.Request) {
 			st.Name, streamErrorMessage(err)))
 		return
 	}
+	if ytCfg.Enabled {
+		redirectLiveTab(w, r, tabAktif, fmt.Sprintf(
+			"Sesi “%s” sedang disiapkan lewat YouTube API ke channel %s. Status dan tautan videonya terlihat di kartu sesi; bila persiapan gagal, alasannya tercatat di kartu dan Riwayat.",
+			st.Name, dest.Name), "")
+		return
+	}
 	redirectLiveTab(w, r, tabAktif, fmt.Sprintf(
 		"Sesi “%s” mulai live ke %s (key %s). Timer dan statusnya terlihat di kartu sesi.",
 		st.Name, destinations.PlatformLabel(dest.Platform), dest.KeyMasked), "")
@@ -157,9 +181,17 @@ type jadwalSesiInput struct {
 	Duration   int
 	TitleID    int64
 	ThumbID    int64
-	Jumlah     int
-	Jeda       int
-	Multi      bool
+	// Title/ThumbDisabled pilihan eksplisit "tidak pakai grup"
+	// (value "tidak"); kosong = ikut grup sesi. Title/ThumbSet
+	// false bila field tidak terkirim sama sekali (form lama):
+	// edit mempertahankan pilihan jadwal yang ada.
+	TitleDisabled bool
+	ThumbDisabled bool
+	TitleSet      bool
+	ThumbSet      bool
+	Jumlah        int
+	Jeda          int
+	Multi         bool
 }
 
 func (s *Server) parseJadwalSesi(r *http.Request, needPlaylist bool) (jadwalSesiInput, error) {
@@ -173,9 +205,23 @@ func (s *Server) parseJadwalSesi(r *http.Request, needPlaylist bool) (jadwalSesi
 		Mode:       r.PostFormValue("mode_putar"),
 		Tipe:       r.PostFormValue("tipe"),
 		Clock:      strings.TrimSpace(r.PostFormValue("jam")),
-		TitleID:    parseFormID(r, "judul_playlist_id"),
-		ThumbID:    parseFormID(r, "thumbnail_playlist_id"),
 		Multi:      r.PostFormValue("multi_slot") == "1",
+	}
+	if vals, ok := r.PostForm["judul_playlist_id"]; ok && len(vals) > 0 {
+		in.TitleSet = true
+		if strings.TrimSpace(vals[0]) == "tidak" {
+			in.TitleDisabled = true
+		} else {
+			in.TitleID = parseFormID(r, "judul_playlist_id")
+		}
+	}
+	if vals, ok := r.PostForm["thumbnail_playlist_id"]; ok && len(vals) > 0 {
+		in.ThumbSet = true
+		if strings.TrimSpace(vals[0]) == "tidak" {
+			in.ThumbDisabled = true
+		} else {
+			in.ThumbID = parseFormID(r, "thumbnail_playlist_id")
+		}
 	}
 	if needPlaylist && in.PlaylistID <= 0 {
 		return in, &scheduler.ErrValidation{Message: "Pilih playlist dulu. Jadwalkan Live hanya memakai playlist (Video/Muxing)."}
@@ -264,7 +310,9 @@ func (in jadwalSesiInput) slotInput(streamID int64, i int) scheduler.Input {
 		StreamID: streamID, DurationMinutes: in.Duration,
 		Enabled: true, PlayMode: in.playMode(),
 		TitlePlaylistID: in.TitleID, ThumbnailPlaylistID: in.ThumbID,
-		FolderID: -1,
+		TitleGroupDisabled:     in.TitleDisabled,
+		ThumbnailGroupDisabled: in.ThumbDisabled,
+		FolderID:               -1,
 	}
 	if in.Tipe == "sekali" {
 		out.Kind = scheduler.KindSekali
@@ -310,7 +358,23 @@ func (s *Server) jadwalkanCreate(w http.ResponseWriter, r *http.Request) {
 	if nama == "" {
 		nama = autoSessionName("Live Terjadwal", loc, s.scheduler.Now())
 	}
-	dest, err := s.resolveDestination(r, nama)
+	ytCfg := parseYouTubeForm(r)
+	// Grup judul/thumbnail jadwal adalah grup rotasi sesi API;
+	// field grup di bawah multi-slot tetap sumbernya.
+	if ytCfg.Enabled {
+		ytCfg.TitlePlaylistID = in.TitleID
+		ytCfg.ThumbnailPlaylistID = in.ThumbID
+		if err := s.checkYouTubePlatform(r); err != nil {
+			redirectLiveTab(w, r, tabTerjadwal, "", err.Error())
+			return
+		}
+	}
+	var dest destinations.Destination
+	if ytCfg.Enabled {
+		dest, err = s.resolveYouTubeDestination(ytCfg)
+	} else {
+		dest, err = s.resolveDestination(r, nama)
+	}
 	if err != nil {
 		redirectLiveTab(w, r, tabTerjadwal, "", userErrorMessage(err))
 		return
@@ -326,6 +390,13 @@ func (s *Server) jadwalkanCreate(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			gagal = append(gagal, fmt.Sprintf("slot %d: %s", i+1, streamErrorMessage(err)))
 			continue
+		}
+		if ytCfg.Enabled {
+			if err := s.streams.SetYouTubeConfig(st.ID, ytCfg); err != nil {
+				_ = s.streams.Delete(st.ID)
+				gagal = append(gagal, fmt.Sprintf("slot %d: %s", i+1, streamErrorMessage(err)))
+				continue
+			}
 		}
 		slot := in.slotInput(st.ID, i)
 		// Slot tidak boleh tumpang tindih jadwal lain (atau slot
@@ -345,7 +416,15 @@ func (s *Server) jadwalkanCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	msg := s.jadwalPesan("Jadwal dibuat", made[0])
-	if in.Jumlah > 1 {
+	if ytCfg.Enabled {
+		msg += " Siaran YouTube dibuat otomatis tiap run lewat API" +
+			" (judul/thumbnail grup berputar urut per slot)."
+	}
+	if in.Jumlah > 1 && ytCfg.Enabled {
+		msg = fmt.Sprintf("%d dari %d slot jadwal “%s” dibuat berurutan (durasi %s, jeda %d menit) lewat YouTube API ke %s. Judul/thumbnail grup berputar urut per slot.",
+			len(made), in.Jumlah, nama, scheduler.DurationLabel(in.Duration),
+			in.Jeda, dest.Name)
+	} else if in.Jumlah > 1 {
 		msg = fmt.Sprintf("%d dari %d slot jadwal “%s” dibuat berurutan (durasi %s, jeda %d menit) ke %s (key %s).",
 			len(made), in.Jumlah, nama, scheduler.DurationLabel(in.Duration),
 			in.Jeda, destinations.PlatformLabel(dest.Platform), dest.KeyMasked)
@@ -365,19 +444,25 @@ func (s *Server) jadwalkanCreate(w http.ResponseWriter, r *http.Request) {
 // (nama, sumber, tujuan, mode) sesudah edit jadwal gagal di
 // tengah jalan.
 func (s *Server) restoreStream(st streams.Stream) error {
+	var err error
 	if len(st.ManualVideoIDs) > 0 {
-		return s.streams.UpdateManual(st.ID, st.Name,
+		err = s.streams.UpdateManual(st.ID, st.Name,
 			st.ManualVideoIDs, st.DestinationID, st.PlayMode)
+	} else {
+		var assetID, playlistID int64
+		if st.AssetID != nil {
+			assetID = *st.AssetID
+		}
+		if st.PlaylistID != nil {
+			playlistID = *st.PlaylistID
+		}
+		err = s.streams.UpdateMode(st.ID, st.Name, assetID, playlistID,
+			st.DestinationID, st.PlayMode)
 	}
-	var assetID, playlistID int64
-	if st.AssetID != nil {
-		assetID = *st.AssetID
+	if err != nil {
+		return err
 	}
-	if st.PlaylistID != nil {
-		playlistID = *st.PlaylistID
-	}
-	return s.streams.UpdateMode(st.ID, st.Name, assetID, playlistID,
-		st.DestinationID, st.PlayMode)
+	return s.streams.SetYouTubeConfig(st.ID, st.YouTube)
 }
 
 // jadwalSesiUpdate Edit jadwal sesi dari kartu Terjadwal: nama,
@@ -418,11 +503,43 @@ func (s *Server) jadwalSesiUpdate(w http.ResponseWriter, r *http.Request) {
 	if nama == "" {
 		nama = st.Name
 	}
+	if !in.TitleSet {
+		in.TitleID = sch.TitlePlaylistID
+		in.TitleDisabled = sch.TitleGroupDisabled
+	}
+	if !in.ThumbSet {
+		in.ThumbID = sch.ThumbnailPlaylistID
+		in.ThumbDisabled = sch.ThumbnailGroupDisabled
+	}
+	ytCfg := parseYouTubeForm(r)
+	// Grup jadwal adalah pilihan jadwal ini saja: grup sesi
+	// (Live Manual) tidak ditimpa/dihapus diam-diam oleh edit.
+	ytCfg.TitlePlaylistID = st.YouTube.TitlePlaylistID
+	ytCfg.ThumbnailPlaylistID = st.YouTube.ThumbnailPlaylistID
 	// Tujuan: terpilih / key baru / tetap yang lama. Platform atau
+	// Sesi API: tujuan placeholder channel, stream key manual tidak
+	// dipakai. Mematikan API pada sesi yang tujuannya placeholder
+	// wajib memilih tujuan tersimpan / isi key baru di bawah.
 	// URL diganti tanpa key baru ditolak jelas (key lama milik
 	// platform/URL lama).
 	destID := st.DestinationID
-	if parseFormID(r, "tujuan_id") > 0 || strings.TrimSpace(r.PostFormValue("stream_key")) != "" {
+	if ytCfg.Enabled {
+		if err := s.checkYouTubePlatform(r); err != nil {
+			redirectLiveTab(w, r, tabTerjadwal, "", err.Error())
+			return
+		}
+		dest, err := s.resolveYouTubeDestination(ytCfg)
+		if err != nil {
+			redirectLiveTab(w, r, tabTerjadwal, "", userErrorMessage(err))
+			return
+		}
+		destID = dest.ID
+	} else if st.YouTube.Enabled && parseFormID(r, "tujuan_id") == 0 &&
+		strings.TrimSpace(r.PostFormValue("stream_key")) == "" {
+		redirectLiveTab(w, r, tabTerjadwal, "",
+			"Siaran YouTube otomatis dimatikan: pilih tujuan tersimpan atau isi stream key manual untuk sesi ini.")
+		return
+	} else if parseFormID(r, "tujuan_id") > 0 || strings.TrimSpace(r.PostFormValue("stream_key")) != "" {
 		dest, err := s.resolveDestination(r, nama)
 		if err != nil {
 			redirectLiveTab(w, r, tabTerjadwal, "", userErrorMessage(err))
@@ -465,6 +582,16 @@ func (s *Server) jadwalSesiUpdate(w http.ResponseWriter, r *http.Request) {
 		err = s.streams.UpdateKeepSource(st.ID, nama, destID, in.playMode())
 	}
 	if err != nil {
+		redirectLiveTab(w, r, tabTerjadwal, "", streamErrorMessage(err))
+		return
+	}
+	effectiveTitleGroup := in.TitleID
+	if effectiveTitleGroup == 0 && !in.TitleDisabled {
+		effectiveTitleGroup = st.YouTube.TitlePlaylistID
+	}
+	if err := s.streams.SetYouTubeConfigForSchedule(st.ID, ytCfg,
+		effectiveTitleGroup, in.TitleDisabled); err != nil {
+		_ = s.restoreStream(st)
 		redirectLiveTab(w, r, tabTerjadwal, "", streamErrorMessage(err))
 		return
 	}
@@ -514,9 +641,11 @@ func (s *Server) jadwalDuplikat(w http.ResponseWriter, r *http.Request) {
 		StreamID: clone.ID, Kind: sch.Kind, Clock: sch.StartTime,
 		DurationMinutes: sch.DurationMinutes, Days: sch.Days,
 		Enabled: false, PlayMode: sch.PlayMode,
-		TitlePlaylistID:     sch.TitlePlaylistID,
-		ThumbnailPlaylistID: sch.ThumbnailPlaylistID,
-		FolderID:            sch.FolderID,
+		TitlePlaylistID:        sch.TitlePlaylistID,
+		ThumbnailPlaylistID:    sch.ThumbnailPlaylistID,
+		TitleGroupDisabled:     sch.TitleGroupDisabled,
+		ThumbnailGroupDisabled: sch.ThumbnailGroupDisabled,
+		FolderID:               sch.FolderID,
 	}
 	if sch.Kind == scheduler.KindSekali {
 		if t, err := time.Parse(time.RFC3339, sch.StartTime); err == nil {
@@ -757,6 +886,38 @@ func (s *Server) riwayatJadwalUlang(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		redirectLiveTab(w, r, tabRiwayat, "", jadwalErrorMessage(err))
 		return
+	}
+	if st, err := s.streams.Get(*run.StreamID); err == nil && st.YouTube.Enabled {
+		// Pilihan grup jadwal ulang dinilai apa adanya: tidak
+		// pakai grup berarti judul manual wajib ada; ikut grup
+		// sesi berarti item grup sesi divalidasi sekarang.
+		effectiveTitle := in.TitleID
+		if effectiveTitle == 0 && !in.TitleDisabled {
+			effectiveTitle = st.YouTube.TitlePlaylistID
+		}
+		if st.YouTube.Title == "" && effectiveTitle == 0 {
+			redirectLiveTab(w, r, tabRiwayat, "",
+				"Jadwal ulang ini tidak pakai grup Judul dan sesi ini tidak punya judul manual. Isi judul manual lewat Edit Jadwal sesi ini, atau pilih grup Judul.")
+			return
+		}
+		if effectiveTitle > 0 && in.TitleID == 0 {
+			if err := playlists.ValidateGroupItems(s.db, effectiveTitle,
+				playlists.KindJudul); err != nil {
+				redirectLiveTab(w, r, tabRiwayat, "", err.Error())
+				return
+			}
+		}
+		effectiveThumb := in.ThumbID
+		if effectiveThumb == 0 && !in.ThumbDisabled {
+			effectiveThumb = st.YouTube.ThumbnailPlaylistID
+		}
+		if effectiveThumb > 0 && in.ThumbID == 0 {
+			if err := playlists.ValidateGroupItems(s.db, effectiveThumb,
+				playlists.KindThumbnail); err != nil {
+				redirectLiveTab(w, r, tabRiwayat, "", err.Error())
+				return
+			}
+		}
 	}
 	slot := in.slotInput(*run.StreamID, 0)
 	slot.CheckDestination = true

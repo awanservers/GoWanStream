@@ -259,7 +259,9 @@ func (s *Store) inUse(id int64) (string, error) {
 		return out, rows.Err()
 	}
 	var parts []string
-	streams, err := names(`SELECT name FROM streams WHERE playlist_id = ? ORDER BY name`, id)
+	streams, err := names(`SELECT name FROM streams
+		WHERE playlist_id = ? OR yt_title_playlist_id = ?
+		   OR yt_thumbnail_playlist_id = ? ORDER BY name`, id, id, id)
 	if err != nil {
 		return "", err
 	}
@@ -287,8 +289,10 @@ func (s *Store) inUse(id int64) (string, error) {
 func (s *Store) activeUsed(id int64) (bool, error) {
 	var n int
 	err := s.db.QueryRow(`SELECT COUNT(*) FROM streams
-		WHERE playlist_id = ? AND status IN ('starting','live','retrying','stopping')`,
-		id).Scan(&n)
+		WHERE (playlist_id = ? OR yt_title_playlist_id = ?
+		       OR yt_thumbnail_playlist_id = ?)
+		  AND status IN ('starting','live','retrying','stopping')`,
+		id, id, id).Scan(&n)
 	return n > 0, err
 }
 
@@ -721,9 +725,10 @@ func (s *Store) AddItem(playlistID, assetID int64) (Item, error) {
 	if err != nil {
 		return Item{}, err
 	}
-	var kind, name string
-	err = tx.QueryRow(`SELECT kind, name FROM assets WHERE id = ?`, assetID).
-		Scan(&kind, &name)
+	var kind, name, path string
+	var size int64
+	err = tx.QueryRow(`SELECT kind, name, path, size_bytes FROM assets WHERE id = ?`, assetID).
+		Scan(&kind, &name, &path, &size)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Item{}, &ErrValidation{"Aset yang dipilih tidak ditemukan. Muat ulang halaman lalu coba lagi."}
 	}
@@ -740,6 +745,15 @@ func (s *Store) AddItem(playlistID, assetID int64) (Item, error) {
 		return Item{}, &ErrValidation{fmt.Sprintf(
 			"“%s” adalah aset %s dan tidak bisa masuk koleksi %s ini.",
 			name, kind, collKind)}
+	}
+	if collKind == KindThumbnail {
+		// Jalur lama ini wajib validasi batas API yang sama
+		// seperti AddImages: gambar format tidak diterima
+		// YouTube (mis. BMP) atau >50 MiB tidak boleh masuk grup
+		// thumbnail lewat pintu mana pun.
+		if err := CheckThumbnailAsset(name, path, size); err != nil {
+			return Item{}, err
+		}
 	}
 	var pos int
 	if err := tx.QueryRow(`SELECT COALESCE(MAX(position), 0) + 1

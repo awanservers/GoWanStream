@@ -116,6 +116,10 @@ type streamView struct {
 	StartedLabel  string
 	StopLabel     string
 	TimerSeconds  int64
+	// Badge YouTube API + tautan video run sekarang.
+	YouTube        bool
+	YouTubeChannel string
+	YouTubeVideoID string
 }
 
 // warningsHash sidik stabil daftar peringatan persis seperti yang
@@ -229,6 +233,11 @@ func streamErrorMessage(err error) string {
 	switch {
 	case errors.As(err, &sv), errors.As(err, &su), errors.As(err, &ev):
 		return err.Error()
+	case errors.Is(err, engine.ErrRunFailedRecorded):
+		// Persiapan YouTube API gagal, run gagal sudah tercatat:
+		// pesan sesudah sentinel jujur apa adanya (kuota/token).
+		return strings.TrimPrefix(err.Error(),
+			engine.ErrRunFailedRecorded.Error()+": ")
 	case errors.Is(err, engine.ErrDestinationBusy):
 		// Pesan engine sudah menyebut tujuan + stream pemakai;
 		// buang awalan sentinel yang berulang.
@@ -300,6 +309,12 @@ func (s *Server) streamUpdate(w http.ResponseWriter, r *http.Request) {
 	unlock := s.streamLock(id)
 	defer unlock()
 	name, assetID, playlistID, destID, playMode := streamFormValues(r)
+	// Sesi YouTube API: tujuan placeholder channel dipertahankan;
+	// ganti channel/API lewat Edit Jadwal atau buat sesi baru, bukan
+	// diam-diam pindah ke tujuan manual dari Kelola.
+	if st, err := s.streams.Get(id); err == nil && st.YouTube.Enabled {
+		destID = st.DestinationID
+	}
 	if err := s.streams.UpdateMode(id, name, assetID, playlistID, destID, playMode); err != nil {
 		redirectLive(w, r, "", streamErrorMessage(err))
 		return
@@ -444,17 +459,18 @@ func (s *Server) streamStop(w http.ResponseWriter, r *http.Request) {
 // sseStream satu stream dalam payload SSE. Tanpa stream key; log dan
 // alasan gagal dari snapshot engine yang sudah teredaksi.
 type sseStream struct {
-	ID            int64    `json:"id"`
-	Status        string   `json:"status"`
-	StatusLabel   string   `json:"statusLabel"`
-	Active        bool     `json:"active"`
-	UptimeSeconds int64    `json:"uptimeSeconds"`
-	BitrateKbps   float64  `json:"bitrateKbps"`
-	Frame         int64    `json:"frame"`
-	RetryCount    int      `json:"retryCount"`
-	NextRetryAt   string   `json:"nextRetryAt,omitempty"` // RFC3339
-	LastError     string   `json:"lastError,omitempty"`
-	Log           []string `json:"log"`
+	ID             int64    `json:"id"`
+	Status         string   `json:"status"`
+	StatusLabel    string   `json:"statusLabel"`
+	Active         bool     `json:"active"`
+	UptimeSeconds  int64    `json:"uptimeSeconds"`
+	BitrateKbps    float64  `json:"bitrateKbps"`
+	Frame          int64    `json:"frame"`
+	RetryCount     int      `json:"retryCount"`
+	NextRetryAt    string   `json:"nextRetryAt,omitempty"` // RFC3339
+	LastError      string   `json:"lastError,omitempty"`
+	YouTubeVideoID string   `json:"youtubeVideoId,omitempty"`
+	Log            []string `json:"log"`
 }
 
 type ssePayload struct {
@@ -470,16 +486,17 @@ func (s *Server) sseSnapshot() (ssePayload, error) {
 	for _, snap := range snaps {
 		label, _ := statusLabel(snap.Status)
 		row := sseStream{
-			ID:            snap.StreamID,
-			Status:        string(snap.Status),
-			StatusLabel:   label,
-			Active:        snap.Status.Active(),
-			UptimeSeconds: int64(snap.Uptime / time.Second),
-			BitrateKbps:   snap.BitrateKbps,
-			Frame:         snap.Frame,
-			RetryCount:    snap.RetryCount,
-			LastError:     snap.LastError,
-			Log:           logTail(snap),
+			ID:             snap.StreamID,
+			Status:         string(snap.Status),
+			StatusLabel:    label,
+			Active:         snap.Status.Active(),
+			UptimeSeconds:  int64(snap.Uptime / time.Second),
+			BitrateKbps:    snap.BitrateKbps,
+			Frame:          snap.Frame,
+			RetryCount:     snap.RetryCount,
+			LastError:      snap.LastError,
+			YouTubeVideoID: snap.YouTubeVideoID,
+			Log:            logTail(snap),
 		}
 		if snap.NextRetryAt != nil {
 			row.NextRetryAt = snap.NextRetryAt.UTC().Format(time.RFC3339)
@@ -689,6 +706,9 @@ type runView struct {
 	DestLabel     string
 	Warnings      []string
 	WarningsHash  string
+	// Badge YouTube API + tautan video riwayat.
+	YouTubeVideoID string
+	YouTubeChannel string
 }
 
 const riwayatPerPage = 50

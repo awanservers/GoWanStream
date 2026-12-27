@@ -1,0 +1,98 @@
+{{define "content"}}
+<section class="card">
+  <h2>Kredensial Google</h2>
+  <p>Panel memakai OAuth client milikmu sendiri di Google Cloud. Client secret dan refresh token channel tersimpan terenkripsi di server ini dan tidak pernah ditampilkan lagi.</p>
+  {{if .YouTube.Config.ClientID}}
+  <div class="kv"><span class="k">Client ID</span><span class="v mono ellipsis">{{.YouTube.Config.ClientID}}</span></div>
+  <div class="kv"><span class="k">Client secret</span><span class="v">{{.YouTube.Config.SecretMask}} tersimpan terenkripsi</span></div>
+  {{else}}
+  <p><span class="badge badge-belum">Belum disimpan</span> Isi manual atau upload JSON client_secret di bawah.</p>
+  {{end}}
+  <div class="field">
+    <span class="field-label">Redirect URI panel ini</span>
+    <div class="yt-copy-row">
+      <input type="text" id="yt-redirect-uri" class="mono" value="{{.YouTube.RedirectURI}}" readonly>
+      <button class="btn btn-ghost" type="button" data-copy-target="yt-redirect-uri">Salin</button>
+    </div>
+    <div class="hint">Daftarkan URI persis ini sebagai Authorized redirect URI pada OAuth client tipe <strong>Web application</strong> di Google Cloud Console. Beda satu karakter saja membuat Google menolak dengan redirect_uri_mismatch.</div>
+  </div>
+  {{if .YouTube.RedirectWarning}}<p class="yt-warning">{{.YouTube.RedirectWarning}}</p>{{end}}
+  <ol class="yt-steps">
+    <li>Di Google Cloud Console, aktifkan <strong>YouTube Data API v3</strong> untuk proyekmu.</li>
+    <li>Buat OAuth consent screen, lalu OAuth client tipe <strong>Web application</strong>.</li>
+    <li>Isi Authorized redirect URIs dengan redirect URI panel di atas, persis apa adanya.</li>
+    <li>Simpan client ID/secret di sini (manual atau upload JSON-nya), lalu tautkan channel.</li>
+  </ol>
+  <div class="yt-forms">
+    <form method="post" action="/youtube-api/kredensial">
+      <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+      <h3>Input manual</h3>
+      <div class="field">
+        <label for="yt-client-id">Client ID</label>
+        <input type="text" id="yt-client-id" name="client_id" value="{{.YouTube.Config.ClientID}}" placeholder="….apps.googleusercontent.com" autocomplete="off" required>
+      </div>
+      <div class="field">
+        <label for="yt-client-secret">Client secret</label>
+        <input type="password" id="yt-client-secret" name="client_secret" placeholder="{{if .YouTube.Config.HasSecret}}•••• (kosongkan bila tidak diganti){{else}}Client secret dari Google Cloud{{end}}" autocomplete="new-password">
+        <div class="hint">Kosong hanya boleh bila client ID tidak berubah.</div>
+      </div>
+      <button class="btn btn-coral" type="submit">Simpan kredensial</button>
+    </form>
+    <form method="post" action="/youtube-api/kredensial-json" enctype="multipart/form-data">
+      <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+      <h3>Upload JSON client_secret</h3>
+      <div class="field">
+        <label for="yt-client-json">File JSON unduhan Google Cloud</label>
+        <input type="file" id="yt-client-json" name="client_secret_json" accept="application/json,.json" required>
+        <div class="hint">Client tipe Web application. JSON tipe Desktop ditolak dengan pesan jelas.</div>
+      </div>
+      <button class="btn btn-ghost" type="submit">Upload JSON</button>
+    </form>
+  </div>
+</section>
+
+<section class="card">
+  <div class="yt-card-head">
+    <h2>Channel tertaut</h2>
+    {{if .YouTube.Config.HasSecret}}
+    <a class="btn btn-coral" href="/youtube-api/tautkan">Tautkan Channel</a>
+    {{else}}
+    <span class="btn btn-coral" aria-disabled="true" title="Simpan kredensial Google dulu">Tautkan Channel</span>
+    {{end}}
+  </div>
+  {{if .YouTube.Channels}}
+  <div class="yt-channel-list">
+    {{range .YouTube.Channels}}
+    <div class="yt-channel">
+      {{if .AvatarURL}}<img class="yt-avatar" src="/youtube-api/channel/{{.ID}}/avatar" alt="" width="48" height="48">{{else}}<span class="yt-avatar yt-avatar-fallback" aria-hidden="true">▶</span>{{end}}
+      <div class="yt-channel-main">
+        <div class="yt-channel-name">{{.Title}}
+          {{if eq .Status "terhubung"}}<span class="badge badge-ready">{{.StatusLabel}}</span>{{else if eq .Status "kedaluwarsa"}}<span class="badge badge-belum">{{.StatusLabel}}</span>{{else}}<span class="badge">{{.StatusLabel}}</span>{{end}}
+        </div>
+        <div class="yt-channel-id mono">{{.ChannelID}}</div>
+        {{if .StatusDetail}}<div class="hint">{{.StatusDetail}}</div>{{end}}
+      </div>
+      <div class="yt-channel-actions">
+        {{if ne .Status "terputus"}}
+        <form method="post" action="/youtube-api/channel/{{.ID}}/cek">
+          <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+          <button class="btn btn-ghost btn-sm" type="submit">Cek tautan</button>
+        </form>
+        <form method="post" action="/youtube-api/channel/{{.ID}}/putuskan" data-confirm="Putuskan tautan channel “{{.Title}}”? Refresh token dihapus dari panel dan sesi/jadwal yang memakai channel ini gagal start sampai ditautkan ulang.">
+          <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+          <button class="btn btn-danger btn-sm" type="submit">Putuskan</button>
+        </form>
+        {{else}}
+        <a class="btn btn-ghost btn-sm" href="/youtube-api/tautkan">Tautkan ulang</a>
+        {{end}}
+      </div>
+    </div>
+    {{end}}
+  </div>
+  {{else}}
+  <p>Belum ada channel tertaut. Sesudah kredensial disimpan, klik Tautkan Channel dan setujui izin YouTube di halaman Google; pilih akun/channel yang mau dipakai live.</p>
+  {{end}}
+  <p class="hint">Kuota YouTube Data API proyek bawaan 10.000 unit/hari, reset tengah malam Pacific Time. Satu run API memakai kira-kira 5 unit, ditambah 50 unit bila tag/pengungkapan AI diatur dan 50 unit bila thumbnail diupload. Kuota habis membuat run gagal tercatat dengan pesan jelas, tidak dicoba ulang diam-diam.</p>
+</section>
+<script src="/static/youtube.js" defer></script>
+{{end}}

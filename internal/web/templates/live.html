@@ -84,14 +84,16 @@
       <div class="session-name" title="{{.Name}}">{{.Name}} <span class="badge {{.StatusClass}}" data-status-badge>{{.StatusLabel}}</span></div>
       <div class="session-badges">
         <span class="badge badge-platform">{{.PlatformLabel}}</span>
+        {{if .YouTube}}<span class="badge badge-yt">YouTube API{{if .YouTubeChannel}} · {{.YouTubeChannel}}{{end}}</span>{{end}}
         <span class="badge">{{if eq .PlayMode "loop-urut"}}Loop/Urut{{else if eq .PlayMode "loop-acak"}}Loop/Acak{{else}}Tanpa Loop{{end}}</span>
-        <span class="mono key-box" title="Stream key tersimpan terenkripsi">{{.KeyMasked}}</span>
+        {{if not .YouTube}}<span class="mono key-box" title="Stream key tersimpan terenkripsi">{{.KeyMasked}}</span>{{end}}
       </div>
       <div class="asset-meta">{{.SourceLabel}} → tujuan “{{.DestinationName}}”</div>
       {{if .Active}}
       <div class="asset-meta">Mulai {{.StartedLabel}} · {{.StopLabel}} · {{.OwnerLabel}}</div>
       {{end}}
       <div class="asset-meta" data-meta>{{.Meta}}</div>
+      <div class="asset-meta" data-yt-video-wrap{{if not .YouTubeVideoID}} hidden{{end}}>Siaran YouTube: <a data-yt-video href="https://www.youtube.com/watch?v={{.YouTubeVideoID}}" target="_blank" rel="noopener noreferrer">tonton video <span class="mono">{{.YouTubeVideoID}}</span></a></div>
       <div class="asset-reason" data-error{{if not .LastError}} hidden{{end}}>{{.LastError}}</div>
       {{if .Warnings}}
       <div class="warn-box stream-warn" role="alert">
@@ -143,10 +145,15 @@
                 {{range $l.Playlists}}<option value="{{.ID}}"{{if eq $st.PlaylistVal .ID}} selected{{end}}>{{.Label}}</option>{{end}}
               </select></label>
               <p class="hint">Pilih salah satu saja. Isi playlist dibaca terbaru tiap start. Sesi Manual Video banyak video: memilih di sini mengganti sumbernya jadi video tunggal/playlist itu.</p></div>
+            {{if .YouTube}}
+            <div class="field"><span class="field-label">Tujuan</span>
+              <p class="hint">YouTube API · {{.YouTubeChannel}}. Ganti channel atau matikan API lewat Edit Jadwal; Kelola di sini hanya nama, sumber, dan mode.</p></div>
+            {{else}}
             <div class="field"><label>Tujuan
               <select name="tujuan_id" required>
                 {{range $l.Destinations}}<option value="{{.ID}}"{{if eq $st.DestinationID .ID}} selected{{end}}>{{.Name}} (key {{.KeyMasked}})</option>{{end}}
               </select></label></div>
+            {{end}}
             <div class="field"><label>Mode Pemutaran
               <select name="mode_putar">
                 <option value="loop-urut"{{if eq .PlayMode "loop-urut"}} selected{{end}}>Loop/Urut</option>
@@ -246,9 +253,10 @@
       <div class="session-name" title="{{.StreamName}}">{{.StreamName}} <span class="badge {{.StatusClass}}">{{.StatusLabel}}</span>{{if .Paused}} <span class="badge badge-paused">DIJEDA</span>{{end}}</div>
       <div class="session-badges">
         <span class="badge badge-platform">{{.PlatformLabel}}</span>
+        {{if .YouTube}}<span class="badge badge-yt">YouTube API{{if .YouTubeChannel}} · {{.YouTubeChannel}}{{end}}</span>{{end}}
         <span class="badge">{{.ModeLabel}}</span>
         <span class="badge badge-rekurensi">{{.Recurrence}}</span>
-        <span class="mono key-box">{{.KeyMasked}}</span>
+        {{if not .YouTube}}<span class="mono key-box">{{.KeyMasked}}</span>{{end}}
       </div>
       <div class="asset-meta">{{.SourceLabel}}</div>
       <div class="asset-meta">{{.Pattern}} · durasi {{.Duration}} · semua jam {{$l.TZLabel}} ({{$l.Timezone}})</div>
@@ -303,10 +311,12 @@
       <div class="session-name" title="{{.StreamName}}">{{.StreamName}}{{if .Deleted}} <span class="asset-meta">(sudah dihapus)</span>{{end}} <span class="badge badge-status {{.ResultClass}}">{{.ResultLabel}}</span> <span class="pill-mono mono">{{.Duration}}</span></div>
       <div class="session-badges">
         {{if .PlatformLabel}}<span class="badge badge-platform">{{.PlatformLabel}}</span>{{end}}
+        {{if .YouTubeVideoID}}<span class="badge badge-yt">YouTube API{{if .YouTubeChannel}} · {{.YouTubeChannel}}{{end}}</span>{{end}}
         {{if .ModeLabel}}<span class="badge">{{.ModeLabel}}</span>{{end}}
         <span class="badge">{{.OwnerLabel}}</span>
       </div>
       {{if .SourceLabel}}<div class="asset-meta">{{.SourceLabel}}</div>{{end}}
+      {{if .YouTubeVideoID}}<div class="asset-meta">Siaran YouTube: <a href="https://www.youtube.com/watch?v={{.YouTubeVideoID}}" target="_blank" rel="noopener noreferrer">tonton video <span class="mono">{{.YouTubeVideoID}}</span></a></div>{{end}}
       <div class="asset-meta">Mulai {{.Started}} · Selesai {{.Finished}} · {{.OwnerLabel}}</div>
       {{if .Reason}}<div class="asset-meta">{{.Reason}}</div>{{end}}
       {{if .Warning}}<div class="asset-reason">Peringatan saat mulai: {{.Warning}}</div>{{end}}
@@ -343,7 +353,7 @@
 {{end}}
 
 <dialog id="modal-manual" class="modal modal-wide">
-  <form method="post" action="/live/manual" data-platform-form data-manual-form>
+  <form method="post" action="/live/manual" data-platform-form data-manual-form data-yt-form>
     <input type="hidden" name="csrf_token" value="{{.CSRF}}">
     <div class="modal-head"><h2>Mulai Live Manual</h2><button type="button" class="modal-x" data-close aria-label="Tutup">×</button></div>
     <div class="modal-body">
@@ -409,7 +419,7 @@
         <label for="manual-tujuan">Tujuan tersimpan (opsional)</label>
         <select id="manual-tujuan" name="tujuan_id" data-saved-dest>
           <option value="">— isi platform + stream key baru di bawah —</option>
-          {{range $l.Destinations}}<option value="{{.ID}}">{{.Name}} ({{if eq .Platform "youtube"}}YouTube{{else if eq .Platform "facebook"}}Facebook{{else}}Custom RTMP{{end}}, key {{.KeyMasked}})</option>{{end}}
+          {{range $l.Destinations}}<option value="{{.ID}}" data-platform="{{.Platform}}">{{.Name}} ({{if eq .Platform "youtube"}}YouTube{{else if eq .Platform "facebook"}}Facebook{{else}}Custom RTMP{{end}}, key {{.KeyMasked}})</option>{{end}}
         </select>
         <p class="hint">Pilih tujuan lama untuk memakai URL dan stream key-nya lagi tanpa mengetik ulang.</p>
       </div>
@@ -431,6 +441,101 @@
         <input type="password" id="manual-key" name="stream_key" placeholder="Salin dari halaman live platform" autocomplete="off">
         <p class="hint">Tersimpan terenkripsi; sesudah disimpan hanya tampil 4 karakter terakhirnya (••••1234).</p>
       </div>
+      <div class="yt-auto" data-yt-section>
+        <div class="field">
+          <label class="check"><input type="checkbox" name="yt_enabled" value="1" data-yt-toggle> Buat siaran YouTube otomatis</label>
+          <p class="hint">Panel membuat siaran di channel tertaut lewat YouTube API: judul, deskripsi, kategori, privasi, tag, dan thumbnail diatur di bawah, stream key dibuat YouTube tiap run jadi Stream Key manual tidak perlu diisi. Tanpa centang ini, live manual pakai stream key seperti sebelumnya.</p>
+        </div>
+        <div class="yt-block" data-yt-block hidden>
+          <div class="field">
+            <label for="manual-yt-channel">Channel YouTube</label>
+            <select id="manual-yt-channel" name="yt_channel_id" data-yt-required>
+              <option value="">— pilih channel tertaut —</option>
+              {{range $l.YTChannels}}<option value="{{.ID}}">{{.Title}} ({{.StatusLabel}})</option>{{end}}
+            </select>
+            {{if not $l.YTChannels}}<p class="hint">Belum ada channel tertaut. Simpan kredensial dan tautkan channel dulu di <a href="/youtube-api">menu YouTube API</a>.</p>{{end}}
+          </div>
+          <div class="field">
+            <label for="manual-yt-title">Judul siaran <span class="yt-count" data-yt-title-count>0/100</span></label>
+            <input type="text" id="manual-yt-title" name="yt_title" maxlength="100" data-yt-title placeholder="Judul yang tampil di YouTube">
+          </div>
+        <div class="field">
+          <label for="manual-yt-grup-judul">Judul dari grup Judul (rotasi, opsional)</label>
+          <select id="manual-yt-grup-judul" name="yt_title_playlist_id">
+            <option value="">— judul manual di atas —</option>
+            {{range $l.TitleOpts}}<option value="{{.ID}}">{{.Label}}</option>{{end}}
+          </select>
+          <p class="hint">Item grup berputar urut tiap run dan lanjut sesudah restart. Deskripsi/tag item menimpa isian manual bila terisi.</p>
+        </div>
+          <div class="field">
+            <label for="manual-yt-desc">Deskripsi</label>
+            <textarea id="manual-yt-desc" name="yt_description" rows="3" maxlength="5000" placeholder="Deskripsi siaran (opsional)"></textarea>
+          </div>
+          <div class="yt-grid">
+            <div class="field">
+              <label for="manual-yt-category">Kategori</label>
+              <select id="manual-yt-category" name="yt_category_id">
+                {{range $l.YTCategories}}<option value="{{.ID}}"{{if eq .ID "24"}} selected{{end}}>{{.Label}}</option>{{end}}
+              </select>
+            </div>
+            <div class="field">
+              <label for="manual-yt-privacy">Privasi</label>
+              <select id="manual-yt-privacy" name="yt_privacy">
+                <option value="public" selected>Publik</option>
+                <option value="unlisted">Unlisted</option>
+                <option value="private">Pribadi</option>
+              </select>
+            </div>
+          </div>
+          <div class="field">
+            <label for="manual-yt-tags">Tag (pisah koma)</label>
+            <input type="text" id="manual-yt-tags" name="yt_tags" maxlength="500" placeholder="mis. hujan, piano, tidur">
+          </div>
+          <div class="field">
+            <label for="manual-yt-thumb">Thumbnail dari file gambar (Aset)</label>
+            <select id="manual-yt-thumb" name="yt_thumbnail_asset_id">
+              <option value="">— tanpa thumbnail khusus —</option>
+              {{range $l.ImageOpts}}<option value="{{.ID}}">{{.Label}}</option>{{end}}
+            </select>
+            <p class="hint">Upload gambarnya dulu di menu Aset (JPEG/PNG/WebP/GIF; WebP/GIF dikonversi panel ke JPEG sebelum upload ke YouTube).</p>
+          </div>
+        <div class="field">
+          <label for="manual-yt-grup-thumb">Thumbnail dari grup Thumbnail (rotasi, opsional)</label>
+          <select id="manual-yt-grup-thumb" name="yt_thumbnail_playlist_id">
+            <option value="">— file thumbnail di atas —</option>
+            {{range $l.ThumbOpts}}<option value="{{.ID}}">{{.Label}}</option>{{end}}
+          </select>
+          <p class="hint">Item grup berputar urut tiap run, sejajar rotasi judul.</p>
+        </div>
+          <fieldset class="choice-field">
+            <legend>Pengungkapan AI / konten alterasi realistis</legend>
+            <div class="choice-row">
+              <label class="choice-card"><input type="radio" name="yt_ai_disclosure" value="" checked> <span><strong>Tidak diatur</strong><small>Panel tidak mengirim pengungkapan ke YouTube.</small></span></label>
+              <label class="choice-card"><input type="radio" name="yt_ai_disclosure" value="ya"> <span><strong>Ya, ada konten AI</strong><small>Siaran ditandai berisi konten alterasi/sintetik realistis.</small></span></label>
+              <label class="choice-card"><input type="radio" name="yt_ai_disclosure" value="tidak"> <span><strong>Tidak ada</strong><small>Dinyatakan bukan konten AI/alterasi realistis.</small></span></label>
+            </div>
+          </fieldset>
+          <fieldset class="choice-field">
+            <legend>Dibuat untuk anak (made for kids)</legend>
+            <div class="choice-row">
+              <label class="choice-card"><input type="radio" name="yt_made_for_kids" value="" checked> <span><strong>Tidak diatur</strong><small>Ikut penetapan YouTube/channel.</small></span></label>
+              <label class="choice-card"><input type="radio" name="yt_made_for_kids" value="ya"> <span><strong>Ya</strong><small>Siaran dibuat untuk anak.</small></span></label>
+              <label class="choice-card"><input type="radio" name="yt_made_for_kids" value="tidak"> <span><strong>Tidak</strong><small>Bukan dibuat untuk anak.</small></span></label>
+            </div>
+          </fieldset>
+          <div class="field">
+            <label class="check"><input type="checkbox" name="yt_ads_enabled" value="1" data-yt-ads-toggle> Sisipkan iklan live berkala</label>
+            <p class="hint">Hanya channel YouTube Partner Program (YPP) yang bisa. Channel non-YPP ditolak YouTube dan run gagal tercatat sebelum live, bukan diam-diam live tanpa iklan.</p>
+          </div>
+          <div class="field">
+            <label for="manual-yt-ads-interval">Iklan tiap</label>
+            <select id="manual-yt-ads-interval" name="yt_ads_interval_minutes" data-yt-ads-interval>
+              {{range $l.YTAdsIntervals}}<option value="{{.}}"{{if eq . 12}} selected{{end}}>{{.}} menit</option>{{end}}
+            </select>
+            <p class="hint">Pilihan menit kelipatan 6 adalah batas YouTube API (6–60 menit).</p>
+          </div>
+        </div>
+      </div>
     </div>
     <div class="modal-foot">
       <button type="button" class="btn btn-ghost" data-close>Batal</button>
@@ -440,7 +545,7 @@
 </dialog>
 
 <dialog id="modal-jadwalkan" class="modal modal-wide">
-  <form method="post" action="/live/jadwalkan" data-platform-form data-jadwal-form>
+  <form method="post" action="/live/jadwalkan" data-platform-form data-jadwal-form data-yt-form>
     <input type="hidden" name="csrf_token" value="{{.CSRF}}">
     <div class="modal-head"><h2>Jadwalkan Live</h2><button type="button" class="modal-x" data-close aria-label="Tutup">×</button></div>
     <div class="modal-body">
@@ -468,7 +573,7 @@
         <label for="jadwal-tujuan">Tujuan tersimpan (opsional)</label>
         <select id="jadwal-tujuan" name="tujuan_id" data-saved-dest>
           <option value="">— isi platform + stream key baru di bawah —</option>
-          {{range $l.Destinations}}<option value="{{.ID}}">{{.Name}} ({{if eq .Platform "youtube"}}YouTube{{else if eq .Platform "facebook"}}Facebook{{else}}Custom RTMP{{end}}, key {{.KeyMasked}})</option>{{end}}
+          {{range $l.Destinations}}<option value="{{.ID}}" data-platform="{{.Platform}}">{{.Name}} ({{if eq .Platform "youtube"}}YouTube{{else if eq .Platform "facebook"}}Facebook{{else}}Custom RTMP{{end}}, key {{.KeyMasked}})</option>{{end}}
         </select>
       </div>
       <div class="field">
@@ -488,6 +593,86 @@
         <label for="jadwal-key">Stream Key</label>
         <input type="password" id="jadwal-key" name="stream_key" placeholder="Salin dari halaman live platform" autocomplete="off">
         <p class="hint">Tersimpan terenkripsi; hanya tampil 4 karakter terakhirnya.</p>
+      </div>
+      <div class="yt-auto" data-yt-section>
+        <div class="field">
+          <label class="check"><input type="checkbox" name="yt_enabled" value="1" data-yt-toggle> Buat siaran YouTube otomatis</label>
+          <p class="hint">Panel membuat siaran di channel tertaut lewat YouTube API: judul, deskripsi, kategori, privasi, tag, dan thumbnail diatur di bawah, stream key dibuat YouTube tiap run jadi Stream Key manual tidak perlu diisi. Tanpa centang ini, live manual pakai stream key seperti sebelumnya.</p>
+        </div>
+        <div class="yt-block" data-yt-block hidden>
+          <div class="field">
+            <label for="jadwal-yt-channel">Channel YouTube</label>
+            <select id="jadwal-yt-channel" name="yt_channel_id" data-yt-required>
+              <option value="">— pilih channel tertaut —</option>
+              {{range $l.YTChannels}}<option value="{{.ID}}">{{.Title}} ({{.StatusLabel}})</option>{{end}}
+            </select>
+            {{if not $l.YTChannels}}<p class="hint">Belum ada channel tertaut. Simpan kredensial dan tautkan channel dulu di <a href="/youtube-api">menu YouTube API</a>.</p>{{end}}
+          </div>
+          <div class="field">
+            <label for="jadwal-yt-title">Judul siaran <span class="yt-count" data-yt-title-count>0/100</span></label>
+            <input type="text" id="jadwal-yt-title" name="yt_title" maxlength="100" data-yt-title placeholder="Judul yang tampil di YouTube">
+          </div>
+          <div class="field">
+            <label for="jadwal-yt-desc">Deskripsi</label>
+            <textarea id="jadwal-yt-desc" name="yt_description" rows="3" maxlength="5000" placeholder="Deskripsi siaran (opsional)"></textarea>
+          </div>
+          <div class="yt-grid">
+            <div class="field">
+              <label for="jadwal-yt-category">Kategori</label>
+              <select id="jadwal-yt-category" name="yt_category_id">
+                {{range $l.YTCategories}}<option value="{{.ID}}"{{if eq .ID "24"}} selected{{end}}>{{.Label}}</option>{{end}}
+              </select>
+            </div>
+            <div class="field">
+              <label for="jadwal-yt-privacy">Privasi</label>
+              <select id="jadwal-yt-privacy" name="yt_privacy">
+                <option value="public" selected>Publik</option>
+                <option value="unlisted">Unlisted</option>
+                <option value="private">Pribadi</option>
+              </select>
+            </div>
+          </div>
+          <div class="field">
+            <label for="jadwal-yt-tags">Tag (pisah koma)</label>
+            <input type="text" id="jadwal-yt-tags" name="yt_tags" maxlength="500" placeholder="mis. hujan, piano, tidur">
+          </div>
+          <div class="field">
+            <label for="jadwal-yt-thumb">Thumbnail dari file gambar (Aset)</label>
+            <select id="jadwal-yt-thumb" name="yt_thumbnail_asset_id">
+              <option value="">— tanpa thumbnail khusus —</option>
+              {{range $l.ImageOpts}}<option value="{{.ID}}">{{.Label}}</option>{{end}}
+            </select>
+            <p class="hint">Upload gambarnya dulu di menu Aset (JPEG/PNG/WebP/GIF; WebP/GIF dikonversi panel ke JPEG sebelum upload ke YouTube).</p>
+          </div>
+        <p class="hint">Grup Judul/Thumbnail dipilih di bagian bawah modal ini dan berputar urut per slot/run. Judul manual di atas jadi cadangan bila grup tidak dipilih atau itemnya kosong.</p>
+          <fieldset class="choice-field">
+            <legend>Pengungkapan AI / konten alterasi realistis</legend>
+            <div class="choice-row">
+              <label class="choice-card"><input type="radio" name="yt_ai_disclosure" value="" checked> <span><strong>Tidak diatur</strong><small>Panel tidak mengirim pengungkapan ke YouTube.</small></span></label>
+              <label class="choice-card"><input type="radio" name="yt_ai_disclosure" value="ya"> <span><strong>Ya, ada konten AI</strong><small>Siaran ditandai berisi konten alterasi/sintetik realistis.</small></span></label>
+              <label class="choice-card"><input type="radio" name="yt_ai_disclosure" value="tidak"> <span><strong>Tidak ada</strong><small>Dinyatakan bukan konten AI/alterasi realistis.</small></span></label>
+            </div>
+          </fieldset>
+          <fieldset class="choice-field">
+            <legend>Dibuat untuk anak (made for kids)</legend>
+            <div class="choice-row">
+              <label class="choice-card"><input type="radio" name="yt_made_for_kids" value="" checked> <span><strong>Tidak diatur</strong><small>Ikut penetapan YouTube/channel.</small></span></label>
+              <label class="choice-card"><input type="radio" name="yt_made_for_kids" value="ya"> <span><strong>Ya</strong><small>Siaran dibuat untuk anak.</small></span></label>
+              <label class="choice-card"><input type="radio" name="yt_made_for_kids" value="tidak"> <span><strong>Tidak</strong><small>Bukan dibuat untuk anak.</small></span></label>
+            </div>
+          </fieldset>
+          <div class="field">
+            <label class="check"><input type="checkbox" name="yt_ads_enabled" value="1" data-yt-ads-toggle> Sisipkan iklan live berkala</label>
+            <p class="hint">Hanya channel YouTube Partner Program (YPP) yang bisa. Channel non-YPP ditolak YouTube dan run gagal tercatat sebelum live, bukan diam-diam live tanpa iklan.</p>
+          </div>
+          <div class="field">
+            <label for="jadwal-yt-ads-interval">Iklan tiap</label>
+            <select id="jadwal-yt-ads-interval" name="yt_ads_interval_minutes" data-yt-ads-interval>
+              {{range $l.YTAdsIntervals}}<option value="{{.}}"{{if eq . 12}} selected{{end}}>{{.}} menit</option>{{end}}
+            </select>
+            <p class="hint">Pilihan menit kelipatan 6 adalah batas YouTube API (6–60 menit).</p>
+          </div>
+        </div>
       </div>
       <fieldset class="choice-field">
         <legend>Tipe Jadwal</legend>
@@ -553,18 +738,18 @@
       <div class="field">
         <label for="jadwal-grup-judul">Judul dari Playlist (grup judul, opsional)</label>
         <select id="jadwal-grup-judul" name="judul_playlist_id">
-          <option value="">— tidak pakai grup judul —</option>
+          <option value="tidak">— tidak pakai grup judul —</option>
           {{range $l.TitleOpts}}<option value="{{.ID}}">{{.Label}}</option>{{end}}
         </select>
-        <p class="hint">Dipilih dan tersimpan sekarang; rotasi judul YouTube menyusul tahap berikutnya.</p>
+        <p class="hint">Berputar urut per slot/run bila siaran YouTube otomatis aktif. Tanpa itu grup hanya tersimpan.</p>
       </div>
       <div class="field">
         <label for="jadwal-grup-thumb">Thumbnail dari Playlist (grup thumbnail, opsional)</label>
         <select id="jadwal-grup-thumb" name="thumbnail_playlist_id">
-          <option value="">— tidak pakai grup thumbnail —</option>
+          <option value="tidak">— tidak pakai grup thumbnail —</option>
           {{range $l.ThumbOpts}}<option value="{{.ID}}">{{.Label}}</option>{{end}}
         </select>
-        <p class="hint">Dipilih dan tersimpan sekarang; rotasi thumbnail YouTube menyusul tahap berikutnya.</p>
+        <p class="hint">Berputar urut per slot/run bila siaran YouTube otomatis aktif, sejajar rotasi judul.</p>
       </div>
     </div>
     <div class="modal-foot">
@@ -661,7 +846,7 @@
     <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
     <div class="modal-head"><h2>Stop Live?</h2><button type="button" class="modal-x" data-close aria-label="Tutup">×</button></div>
     <div class="modal-body">
-      <p class="modal-hint">Sesi “{{.Name}}” sedang live ke {{.PlatformLabel}} (key {{.KeyMasked}}). Stop sekarang menghentikan siaran ini. Bila sesi ini dari jadwal, jadwalnya tidak akan menghidupkannya lagi pada jendela ini.</p>
+      <p class="modal-hint">Sesi “{{.Name}}” sedang live ke {{.PlatformLabel}}{{if .YouTube}} lewat YouTube API, broadcast-nya ikut ditutup{{else}} (key {{.KeyMasked}}){{end}}. Stop sekarang menghentikan siaran ini. Bila sesi ini dari jadwal, jadwalnya tidak akan menghidupkannya lagi pada jendela ini.</p>
     </div>
     <div class="modal-foot">
       <button type="button" class="btn btn-ghost" data-close>Batal</button>
@@ -674,7 +859,7 @@
 {{range $l.Schedules}}
 {{$card := .}}
 <dialog id="modal-jadwal-edit-{{.ID}}" class="modal modal-wide">
-  <form method="post" action="/live/jadwal/{{.ID}}/ubah" data-platform-form data-jadwal-form>
+  <form method="post" action="/live/jadwal/{{.ID}}/ubah" data-platform-form data-jadwal-form data-yt-form>
     <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
     <div class="modal-head"><h2>Edit Jadwal</h2><button type="button" class="modal-x" data-close aria-label="Tutup">×</button></div>
     <div class="modal-body">
@@ -716,7 +901,7 @@
         <label>Tujuan tersimpan (opsional)
           <select name="tujuan_id" data-saved-dest>
             <option value="">— tetap tujuan sekarang / isi key baru di bawah —</option>
-            {{range $l.Destinations}}<option value="{{.ID}}">{{.Name}} ({{if eq .Platform "youtube"}}YouTube{{else if eq .Platform "facebook"}}Facebook{{else}}Custom RTMP{{end}}, key {{.KeyMasked}})</option>{{end}}
+            {{range $l.Destinations}}<option value="{{.ID}}" data-platform="{{.Platform}}">{{.Name}} ({{if eq .Platform "youtube"}}YouTube{{else if eq .Platform "facebook"}}Facebook{{else}}Custom RTMP{{end}}, key {{.KeyMasked}})</option>{{end}}
           </select></label>
       </div>
       <div class="field">
@@ -735,6 +920,86 @@
         <label>Stream Key Baru
           <input type="password" name="stream_key" placeholder="Kosongkan bila tujuan tidak diganti" autocomplete="off"></label>
         <p class="hint">Mengganti platform/URL wajib isi stream key barunya.</p>
+      </div>
+      <div class="yt-auto" data-yt-section>
+        <div class="field">
+          <label class="check"><input type="checkbox" name="yt_enabled" value="1" data-yt-toggle{{if $card.EditYT.Enabled}} checked{{end}}> Buat siaran YouTube otomatis</label>
+          <p class="hint">Panel membuat siaran di channel tertaut lewat YouTube API: judul, deskripsi, kategori, privasi, tag, dan thumbnail diatur di bawah, stream key dibuat YouTube tiap run jadi Stream Key manual tidak perlu diisi. Tanpa centang ini, live manual pakai stream key seperti sebelumnya.</p>
+        </div>
+        <div class="yt-block" data-yt-block>
+          <div class="field">
+            <label for="edit-{{.ID}}-yt-channel">Channel YouTube</label>
+            <select id="edit-{{.ID}}-yt-channel" name="yt_channel_id" data-yt-required>
+              <option value="">— pilih channel tertaut —</option>
+              {{range $l.YTChannels}}<option value="{{.ID}}"{{if eq $card.EditYT.ChannelID .ID}} selected{{end}}>{{.Title}} ({{.StatusLabel}})</option>{{end}}
+            </select>
+            {{if not $l.YTChannels}}<p class="hint">Belum ada channel tertaut. Simpan kredensial dan tautkan channel dulu di <a href="/youtube-api">menu YouTube API</a>.</p>{{end}}
+          </div>
+          <div class="field">
+            <label for="edit-{{.ID}}-yt-title">Judul siaran <span class="yt-count" data-yt-title-count>0/100</span></label>
+            <input type="text" id="edit-{{.ID}}-yt-title" name="yt_title" maxlength="100" data-yt-title placeholder="Judul yang tampil di YouTube" value="{{$card.EditYT.Title}}">
+          </div>
+          <div class="field">
+            <label for="edit-{{.ID}}-yt-desc">Deskripsi</label>
+            <textarea id="edit-{{.ID}}-yt-desc" name="yt_description" rows="3" maxlength="5000" placeholder="Deskripsi siaran (opsional)">{{$card.EditYT.Description}}</textarea>
+          </div>
+          <div class="yt-grid">
+            <div class="field">
+              <label for="edit-{{.ID}}-yt-category">Kategori</label>
+              <select id="edit-{{.ID}}-yt-category" name="yt_category_id">
+                {{range $l.YTCategories}}<option value="{{.ID}}"{{if eq $card.EditYT.CategoryID .ID}} selected{{end}}>{{.Label}}</option>{{end}}
+              </select>
+            </div>
+            <div class="field">
+              <label for="edit-{{.ID}}-yt-privacy">Privasi</label>
+              <select id="edit-{{.ID}}-yt-privacy" name="yt_privacy">
+                <option value="public"{{if eq $card.EditYT.Privacy "public"}} selected{{end}}>Publik</option>
+                <option value="unlisted"{{if eq $card.EditYT.Privacy "unlisted"}} selected{{end}}>Unlisted</option>
+                <option value="private"{{if eq $card.EditYT.Privacy "private"}} selected{{end}}>Pribadi</option>
+              </select>
+            </div>
+          </div>
+          <div class="field">
+            <label for="edit-{{.ID}}-yt-tags">Tag (pisah koma)</label>
+            <input type="text" id="edit-{{.ID}}-yt-tags" name="yt_tags" maxlength="500" placeholder="mis. hujan, piano, tidur" value="{{$card.EditYT.Tags}}">
+          </div>
+          <div class="field">
+            <label for="edit-{{.ID}}-yt-thumb">Thumbnail dari file gambar (Aset)</label>
+            <select id="edit-{{.ID}}-yt-thumb" name="yt_thumbnail_asset_id">
+              <option value="">— tanpa thumbnail khusus —</option>
+              {{range $l.ImageOpts}}<option value="{{.ID}}"{{if eq $card.EditYT.ThumbnailAssetID .ID}} selected{{end}}>{{.Label}}</option>{{end}}
+            </select>
+            <p class="hint">Upload gambarnya dulu di menu Aset (JPEG/PNG/WebP/GIF; WebP/GIF dikonversi panel ke JPEG sebelum upload ke YouTube).</p>
+          </div>
+        <p class="hint">Grup Judul/Thumbnail dipilih di bagian bawah modal ini dan berputar urut per slot/run. Judul manual di atas jadi cadangan bila grup tidak dipilih atau itemnya kosong.</p>
+          <fieldset class="choice-field">
+            <legend>Pengungkapan AI / konten alterasi realistis</legend>
+            <div class="choice-row">
+              <label class="choice-card"><input type="radio" name="yt_ai_disclosure" value=""{{if eq $card.EditYT.AIDisclosure ""}} checked{{end}}> <span><strong>Tidak diatur</strong><small>Panel tidak mengirim pengungkapan ke YouTube.</small></span></label>
+              <label class="choice-card"><input type="radio" name="yt_ai_disclosure" value="ya"{{if eq $card.EditYT.AIDisclosure "ya"}} checked{{end}}> <span><strong>Ya, ada konten AI</strong><small>Siaran ditandai berisi konten alterasi/sintetik realistis.</small></span></label>
+              <label class="choice-card"><input type="radio" name="yt_ai_disclosure" value="tidak"{{if eq $card.EditYT.AIDisclosure "tidak"}} checked{{end}}> <span><strong>Tidak ada</strong><small>Dinyatakan bukan konten AI/alterasi realistis.</small></span></label>
+            </div>
+          </fieldset>
+          <fieldset class="choice-field">
+            <legend>Dibuat untuk anak (made for kids)</legend>
+            <div class="choice-row">
+              <label class="choice-card"><input type="radio" name="yt_made_for_kids" value=""{{if eq $card.EditYTKids ""}} checked{{end}}> <span><strong>Tidak diatur</strong><small>Ikut penetapan YouTube/channel.</small></span></label>
+              <label class="choice-card"><input type="radio" name="yt_made_for_kids" value="ya"{{if eq $card.EditYTKids "ya"}} checked{{end}}> <span><strong>Ya</strong><small>Siaran dibuat untuk anak.</small></span></label>
+              <label class="choice-card"><input type="radio" name="yt_made_for_kids" value="tidak"{{if eq $card.EditYTKids "tidak"}} checked{{end}}> <span><strong>Tidak</strong><small>Bukan dibuat untuk anak.</small></span></label>
+            </div>
+          </fieldset>
+          <div class="field">
+            <label class="check"><input type="checkbox" name="yt_ads_enabled" value="1" data-yt-ads-toggle{{if $card.EditYT.AdsEnabled}} checked{{end}}> Sisipkan iklan live berkala</label>
+            <p class="hint">Hanya channel YouTube Partner Program (YPP) yang bisa. Channel non-YPP ditolak YouTube dan run gagal tercatat sebelum live, bukan diam-diam live tanpa iklan.</p>
+          </div>
+          <div class="field">
+            <label for="edit-{{.ID}}-yt-ads-interval">Iklan tiap</label>
+            <select id="edit-{{.ID}}-yt-ads-interval" name="yt_ads_interval_minutes" data-yt-ads-interval>
+              {{range $l.YTAdsIntervals}}<option value="{{.}}"{{if eq $card.EditYT.AdsIntervalMinutes .}} selected{{end}}>{{.}} menit</option>{{end}}
+            </select>
+            <p class="hint">Pilihan menit kelipatan 6 adalah batas YouTube API (6–60 menit).</p>
+          </div>
+        </div>
       </div>
       <fieldset class="choice-field">
         <legend>Tipe Jadwal</legend>
@@ -784,16 +1049,20 @@
       <div class="field">
         <label>Judul dari Playlist (grup judul, opsional)
           <select name="judul_playlist_id">
-            <option value="">— tidak pakai grup judul —</option>
+            <option value=""{{if and (not $card.EditTitleDisabled) (eq $card.EditTitleID 0)}} selected{{end}}>— ikut grup judul sesi —</option>
+            <option value="tidak"{{if $card.EditTitleDisabled}} selected{{end}}>— tidak pakai grup judul —</option>
             {{range $l.TitleOpts}}<option value="{{.ID}}"{{if eq $card.EditTitleID .ID}} selected{{end}}>{{.Label}}</option>{{end}}
           </select></label>
+        <p class="hint">Tidak pakai grup hanya mematikan rotasi untuk jadwal ini; grup sesi tidak dihapus.</p>
       </div>
       <div class="field">
         <label>Thumbnail dari Playlist (grup thumbnail, opsional)
           <select name="thumbnail_playlist_id">
-            <option value="">— tidak pakai grup thumbnail —</option>
+            <option value=""{{if and (not $card.EditThumbDisabled) (eq $card.EditThumbID 0)}} selected{{end}}>— ikut grup thumbnail sesi —</option>
+            <option value="tidak"{{if $card.EditThumbDisabled}} selected{{end}}>— tidak pakai grup thumbnail —</option>
             {{range $l.ThumbOpts}}<option value="{{.ID}}"{{if eq $card.EditThumbID .ID}} selected{{end}}>{{.Label}}</option>{{end}}
           </select></label>
+        <p class="hint">Tidak pakai grup hanya mematikan rotasi untuk jadwal ini; grup sesi tidak dihapus.</p>
       </div>
     </div>
     <div class="modal-foot">
@@ -891,16 +1160,20 @@
       <div class="field">
         <label>Judul dari Playlist (grup judul, opsional)
           <select name="judul_playlist_id">
-            <option value="">— tidak pakai grup judul —</option>
+            <option value="tidak">— tidak pakai grup judul —</option>
+            <option value="">— ikut grup judul sesi —</option>
             {{range $l.TitleOpts}}<option value="{{.ID}}">{{.Label}}</option>{{end}}
           </select></label>
+        <p class="hint">Tidak pakai grup benar-benar mematikan rotasi judul untuk jadwal ini, walau sesi punya grup.</p>
       </div>
       <div class="field">
         <label>Thumbnail dari Playlist (grup thumbnail, opsional)
           <select name="thumbnail_playlist_id">
-            <option value="">— tidak pakai grup thumbnail —</option>
+            <option value="tidak">— tidak pakai grup thumbnail —</option>
+            <option value="">— ikut grup thumbnail sesi —</option>
             {{range $l.ThumbOpts}}<option value="{{.ID}}">{{.Label}}</option>{{end}}
           </select></label>
+        <p class="hint">Tidak pakai grup benar-benar mematikan rotasi thumbnail untuk jadwal ini, walau sesi punya grup.</p>
       </div>
     </div>
     <div class="modal-foot">
