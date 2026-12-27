@@ -59,7 +59,7 @@ func TestUIPanelShellDanHalaman(t *testing.T) {
 		}
 		// Profil bawah sidebar: avatar + username + menu
 		// Pengaturan/Keluar; topbar tanpa tombol keluar.
-		for _, s := range []string{"profil-avatar", "profil-menu", "profil-keluar"} {
+		for _, s := range []string{"profil-avatar", "profil-meta", "profil-nama", "profil-versi", "profil-chevron", "profil-menu", "profil-keluar", "/static/app.css?v="} {
 			if !strings.Contains(body, s) {
 				t.Errorf("GET %s tidak memuat profil %q", path, s)
 			}
@@ -79,6 +79,24 @@ func TestUIPanelShellDanHalaman(t *testing.T) {
 		if !strings.Contains(body, s) {
 			t.Errorf("shell.js tidak memuat %q", s)
 		}
+	}
+
+	// Aset tanpa penanda versi tidak disimpan lama (CSS lama +
+	// HTML baru merusak tampilan); ber-penanda versi immutable.
+	resp, _ = do(t, c, "GET", e.srv.URL+"/static/app.css", nil)
+	if got := resp.Header.Get("Cache-Control"); got != "no-cache" {
+		t.Errorf("app.css tanpa versi Cache-Control = %q, mau no-cache", got)
+	}
+	resp, body = do(t, c, "GET", e.srv.URL+"/", nil)
+	i := strings.Index(body, "/static/app.css?v=")
+	if i < 0 {
+		t.Fatalf("beranda tanpa app.css ber-penanda versi")
+	}
+	versi := body[i+len("/static/app.css?v="):]
+	versi = versi[:strings.Index(versi, `"`)]
+	resp, _ = do(t, c, "GET", e.srv.URL+"/static/app.css?v="+versi, nil)
+	if got := resp.Header.Get("Cache-Control"); !strings.Contains(got, "immutable") {
+		t.Errorf("app.css ber-versi Cache-Control = %q, mau immutable", got)
 	}
 
 	// Login gaya panel acuan: kartu putih + tombol biru auth.

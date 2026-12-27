@@ -2026,4 +2026,20 @@ Repo lokal saja; TANPA repo GitHub/push/rilis/deploy (Task 12).
 - Tes: gofmt/vet bersih, go test ./... 313 PASS 0 FAIL 0 SKIP 13 paket (web diulang sesudah fix shadow: 85 PASS), JS 24/24. Commit lokal saja, belum push/rilis/deploy.
 
 ## Rilis v0.6.1 — perampingan shell (2026-12-27)
-- ⏳ Bump versi default 0.6.1-dev + CHANGELOG v0.6.1. Tes akhir, push main sekali, CI, tag v0.6.1.
+- ✅ Bump versi default 0.6.1-dev + CHANGELOG v0.6.1. Tes akhir lokal gofmt/vet bersih, 13 paket hijau, JS 24/24. Push main satu commit 114ff78 (21 berkas, CI sekali), CI hijau run 52120076048 durasi 427 dtk, tag v0.6.1. Release run pertama 52121025845 gagal tes flaky TestAsetUploadFilePalsuBerakhirPemberitahuan (CI kode sama hijau), tag dibuat ulang, Release hijau run 52121593296 durasi 455 dtk: binary linux/amd64 16.404.640 B + SHA256SUMS.txt, image ghcr.io/awanservers/gowanstream:0.6.1 = latest amd64 saja digest sama terverifikasi anonim. Deploy QA oleh parent.
+
+## Perbaiki profil bawah sidebar (2026-12-27, screenshot user)
+- Sebab tampilan menempel "A andrewv0.6.1": HTML v0.6.1 tampil dengan
+  app.css cache rilis sebelumnya (aset statis tanpa penanda versi,
+  max-age 3600), jadi gaya profil belum ada di browser user.
+- Perbaikan akar: semua URL /static/... ber-penanda ?v=versi-commit,
+  aset ber-penanda immutable 1 hari, tanpa penanda no-cache.
+- Layout profil: avatar lingkaran inisial kiri, dua baris username
+  tebal + versi kecil muted, chevron kanan berputar saat menu
+  terbuka, padding 10/12; sidebar kecil avatar saja, HP avatar
+  topbar. Menu Pengaturan/Keluar tetap.
+- Tes regresi shell: kelas profil lengkap + penanda versi +
+  header cache. gofmt/vet bersih, go test ./... 13 paket hijau
+  0 FAIL 0 SKIP, JS 24/24. Screenshot profil-sidebar/menu
+  desktop, sidebar-kecil, profil-hp (overflowX 0). Commit lokal
+  saja, belum push/rilis/deploy.

@@ -3,6 +3,12 @@
 Semua perubahan penting GoWanStream dicatat di sini. Bagian per versi
 (`## vX.Y.Z`) dipakai workflow rilis sebagai GitHub Release notes.
 
+## v0.6.2
+
+- Profil bawah sidebar dirapikan (avatar, username, versi dua
+  baris, chevron) dan aset CSS/JS kini ber-penanda versi supaya
+  browser tidak memakai gaya rilis sebelumnya sesudah update.
+
 ## v0.6.1
 
 - Menu Jadwal dan Riwayat dihapus dari sidebar (sudah jadi tab di

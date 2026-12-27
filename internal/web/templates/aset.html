@@ -295,7 +295,7 @@
   </form>
 </dialog>
 
-<script src="/static/aset.js" data-csrf="{{.CSRF}}" data-jenis="{{$a.Kind}}" data-view="{{$a.View}}" data-sort="{{$a.Sort}}" data-formats="{{$a.Accept}}" defer></script>
+<script src="/static/aset.js?v={{.AssetVersion}}" data-csrf="{{.CSRF}}" data-jenis="{{$a.Kind}}" data-view="{{$a.View}}" data-sort="{{$a.Sort}}" data-formats="{{$a.Accept}}" defer></script>
 {{end}}
 
 {{define "aset-cards"}}{{$a := .Aset}}

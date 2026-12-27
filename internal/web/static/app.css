@@ -121,7 +121,8 @@ a:hover { text-decoration: underline; }
 .sidebar .spacer { flex: 1; }
 body.sidebar-collapsed .sidebar { width: 88px; flex-basis: 88px; }
 body.sidebar-collapsed .nav-label,
-body.sidebar-collapsed .profil-meta { display: none; }
+body.sidebar-collapsed .profil-meta,
+body.sidebar-collapsed .profil-chevron { display: none; }
 body.sidebar-collapsed .nav a,
 body.sidebar-collapsed .nav-collapse { justify-content: center; padding: 0; }
 body.sidebar-collapsed .profil-btn { justify-content: center; padding: 8px 0; }
@@ -131,7 +132,7 @@ body.sidebar-collapsed .profil-menu { left: 76px; bottom: 0; }
 .profil { position: relative; margin: 10px 12px 0; }
 .profil-btn {
   display: flex; align-items: center; gap: 12px;
-  padding: 8px 12px; border-radius: 10px; cursor: pointer;
+  padding: 10px 12px; border-radius: 10px; cursor: pointer;
   list-style: none; white-space: nowrap; overflow: hidden;
 }
 .profil-btn::-webkit-details-marker { display: none; }
@@ -141,9 +142,17 @@ body.sidebar-collapsed .profil-menu { left: 76px; bottom: 0; }
   background: var(--indigo); color: #fff; font-weight: 700; font-size: 16px;
   display: flex; align-items: center; justify-content: center;
 }
-.profil-meta { display: flex; flex-direction: column; min-width: 0; }
-.profil-nama { color: var(--text); font-weight: 600; font-size: 15px; }
+.profil-meta {
+  display: flex; flex-direction: column; gap: 2px;
+  flex: 1; min-width: 0; line-height: 1.25;
+}
+.profil-nama {
+  color: var(--text); font-weight: 600; font-size: 15px;
+  overflow: hidden; text-overflow: ellipsis;
+}
 .profil-versi { color: var(--muted); font-size: 12px; }
+.profil-chevron { flex: 0 0 auto; color: var(--muted); transition: transform .15s ease; }
+.profil[open] .profil-chevron { transform: rotate(-90deg); }
 .profil-menu {
   position: absolute; left: 0; right: 0; bottom: calc(100% + 8px); z-index: 40;
   background: var(--card); border: 1px solid var(--border); border-radius: 12px;
@@ -160,7 +169,7 @@ body.sidebar-collapsed .profil-menu { left: 76px; bottom: 0; }
 .profil-keluar { color: var(--coral); }
 .mobile-user .profil { margin: 0; }
 .mobile-user .profil-btn { padding: 0; }
-.mobile-user .profil-meta { display: none; }
+.mobile-user .profil-meta, .mobile-user .profil-chevron { display: none; }
 .mobile-user .profil-menu { left: auto; right: 0; bottom: auto; top: calc(100% + 8px); min-width: 200px; }
 
 .main { flex: 1; min-width: 0; padding: 28px 36px 48px; }

@@ -366,7 +366,13 @@ func (s *Server) staticFile(name, contentType string) http.HandlerFunc {
 			return
 		}
 		w.Header().Set("Content-Type", contentType)
-		w.Header().Set("Cache-Control", "public, max-age=3600")
+		if r.URL.Query().Get("v") == s.assetVersion() {
+			w.Header().Set("Cache-Control", "public, max-age=86400, immutable")
+		} else {
+			// Tanpa penanda versi jangan disimpan lama: HTML baru
+			// dengan CSS/JS lama membuat tampilan rusak.
+			w.Header().Set("Cache-Control", "no-cache")
+		}
 		_, _ = w.Write(body)
 	}
 }
@@ -422,25 +428,28 @@ type pageData struct {
 	HeadingIcon template.HTML
 	// TZName nama IANA zona aplikasi, TZLabel singkatan tampil
 	// topbar (WIB/WITA/WIT atau singkatan zona lain).
-	TZName     string
-	TZLabel    string
-	Menus      []menuItem
-	Username   string
-	Initial    string
-	CSRF       string
-	Version    string
-	Commit     string
-	Error      string
-	Notice     string
-	Timezone   string
-	Notif      notifData
-	Beranda    *berandaPageData
-	Pengaturan *pengaturanPageData
-	Aset       *asetPageData
-	Playlist   *playlistPageData
-	Live       *livePageData
-	Jadwal     *jadwalPageData
-	YouTube    *youtubePageData
+	TZName   string
+	TZLabel  string
+	Menus    []menuItem
+	Username string
+	Initial  string
+	CSRF     string
+	Version  string
+	Commit   string
+	// AssetVersion penanda cache aset statis (versi-commit),
+	// URL /static/...?v=... berubah tiap rilis.
+	AssetVersion string
+	Error        string
+	Notice       string
+	Timezone     string
+	Notif        notifData
+	Beranda      *berandaPageData
+	Pengaturan   *pengaturanPageData
+	Aset         *asetPageData
+	Playlist     *playlistPageData
+	Live         *livePageData
+	Jadwal       *jadwalPageData
+	YouTube      *youtubePageData
 }
 
 func (s *Server) baseData(active string, sess auth.Session) pageData {
@@ -464,16 +473,17 @@ func (s *Server) baseData(active string, sess auth.Session) pageData {
 		}
 	}
 	return pageData{
-		AccentKey:   active,
-		HeadingIcon: headingIcon,
-		TZName:      tzName,
-		TZLabel:     tzLabel,
-		Menus:       ms,
-		Username:    sess.Username,
-		Initial:     initial,
-		CSRF:        sess.CSRFToken,
-		Version:     s.version,
-		Commit:      s.commit,
+		AccentKey:    active,
+		HeadingIcon:  headingIcon,
+		TZName:       tzName,
+		TZLabel:      tzLabel,
+		Menus:        ms,
+		Username:     sess.Username,
+		Initial:      initial,
+		CSRF:         sess.CSRFToken,
+		Version:      s.version,
+		Commit:       s.commit,
+		AssetVersion: s.assetVersion(),
 		// Lonceng di semua halaman panel, dibaca segar saat
 		// halaman dibuka.
 		Notif: s.buildNotifications(),
@@ -499,7 +509,19 @@ func timezoneLabel(tz string) string {
 	return tz
 }
 
+// assetVersion penanda cache aset statis: berubah tiap versi/commit
+// sehingga browser tidak memakai CSS/JS rilis sebelumnya.
+func (s *Server) assetVersion() string {
+	if s.commit != "" {
+		return s.version + "-" + s.commit
+	}
+	return s.version
+}
+
 func (s *Server) render(w http.ResponseWriter, status int, page, define string, data pageData) {
+	if data.AssetVersion == "" {
+		data.Version, data.Commit, data.AssetVersion = s.version, s.commit, s.assetVersion()
+	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)
 	if err := s.pages[page].ExecuteTemplate(w, define, data); err != nil {

@@ -1306,7 +1306,7 @@
   </form>
 </dialog>
 
-<script src="/static/playlist.js" data-csrf="{{.CSRF}}" defer></script>
-<script src="/static/live.js" defer></script>
-<script src="/static/jadwal.js" defer></script>
+<script src="/static/playlist.js?v={{.AssetVersion}}" data-csrf="{{.CSRF}}" defer></script>
+<script src="/static/live.js?v={{.AssetVersion}}" defer></script>
+<script src="/static/jadwal.js?v={{.AssetVersion}}" defer></script>
 {{end}}
