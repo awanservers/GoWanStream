@@ -52,7 +52,7 @@
     <input type="hidden" name="jenis" value="{{$a.Kind}}">
     {{if $a.FolderFilter}}<input type="hidden" name="folder" value="{{$a.FolderFilter}}">{{end}}
     <input type="hidden" name="tampilan" value="{{$a.View}}">
-    <label class="search-box"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="text" name="cari" id="aset-cari" value="{{$a.Search}}" placeholder="Cari nama file…" aria-label="Cari nama file"></label>
+    <label class="search-box"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="text" name="cari" id="aset-cari" value="{{$a.Search}}" placeholder="Cari nama file…" aria-label="Cari nama file" data-auto-search></label>
     <select name="urut" id="aset-urut" aria-label="Urutkan daftar">
       <option value="terbaru"{{if eq $a.Sort "terbaru"}} selected{{end}}>Terbaru</option>
       <option value="terlama"{{if eq $a.Sort "terlama"}} selected{{end}}>Terlama</option>

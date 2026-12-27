@@ -41,7 +41,7 @@ jobs:
           node-version: "22"
 
       - name: JS test
-        run: node --test internal/web/aset_js_test.mjs internal/web/playlist_js_test.mjs internal/web/live_js_test.mjs internal/web/jadwal_js_test.mjs
+        run: node --test internal/web/aset_js_test.mjs internal/web/playlist_js_test.mjs internal/web/live_js_test.mjs internal/web/jadwal_js_test.mjs internal/web/shell_js_test.mjs
 
   binaries:
     name: Binary ${{ matrix.goos }}/${{ matrix.goarch }}

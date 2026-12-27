@@ -175,7 +175,7 @@ func humanDuration(sec float64) string {
 	return fmt.Sprintf("%d:%02d", m, s)
 }
 
-const asetPageSize = 60
+const asetPageSize = 24
 
 func (s *Server) assetPage(w http.ResponseWriter, r *http.Request) {
 	sess := sessionFrom(r)
@@ -200,7 +200,7 @@ func (s *Server) assetPage(w http.ResponseWriter, r *http.Request) {
 		search = string([]rune(search)[:100])
 	}
 	// Pagination offset: tiap chunk asetPageSize kartu, load-more
-	// mengambil chunk berikutnya (mulai=60, 120, ...) dan JS
+	// mengambil chunk berikutnya (mulai=24, 48, ...) dan JS
 	// menempelkannya ke daftar. Tanpa cap total: file ke-601 dan
 	// seterusnya tetap terjangkau, render per chunk tetap ringan
 	// berapa pun besar perpustakaannya. (Param lama batas= tidak

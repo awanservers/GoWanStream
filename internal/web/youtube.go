@@ -23,9 +23,19 @@ import (
 // img-src 'self' tidak perlu dilonggarkan ke domain Google.
 
 type youtubePageData struct {
-	Config      youtube.Config
-	Channels    []youtube.Channel
-	RedirectURI string
+	// Tab aktif: kredensial | channel (tab tampilan).
+	Tab      string
+	Config   youtube.Config
+	Channels []youtube.Channel
+	// Pagination Channel Tertaut (Channels utuh untuk hitungan;
+	// yang dirender daftar hanya ChannelsPage).
+	ChannelsPage      []youtube.Channel
+	ChannelPage       int
+	ChannelTotalPages int
+	ChannelTotal      int
+	ChannelPrevHref   string
+	ChannelNextHref   string
+	RedirectURI       string
 	// RedirectWarning peringatan redirect URI JSON belum memuat URI
 	// panel (dari query sesudah upload JSON).
 	RedirectWarning string
@@ -53,7 +63,16 @@ func youtubeRedirectURI(r *http.Request) string {
 }
 
 func redirectYouTube(w http.ResponseWriter, r *http.Request, pesan, galat string) {
+	redirectYouTubeTab(w, r, "", pesan, galat)
+}
+
+// redirectYouTubeTab kembali ke tab tertentu (aksi channel membuka
+// tab Channel, bukan Kredensial).
+func redirectYouTubeTab(w http.ResponseWriter, r *http.Request, tab, pesan, galat string) {
 	q := url.Values{}
+	if tab != "" {
+		q.Set("tab", tab)
+	}
 	if pesan != "" {
 		q.Set("pesan", pesan)
 	}
@@ -83,12 +102,31 @@ func (s *Server) youtubePage(w http.ResponseWriter, r *http.Request) {
 	data.Title = "YouTube API"
 	data.Heading = "YouTube API"
 	data.Description = "Tautkan channel YouTube supaya siaran dibuat otomatis dari modal Live Manual/Jadwal: judul, deskripsi, kategori, privasi, tag, thumbnail, pengungkapan AI, dan iklan berkala diatur panel, stream key dibuat YouTube tiap run dan tidak pernah tampil."
-	data.YouTube = &youtubePageData{
+	tab := "kredensial"
+	if r.URL.Query().Get("tab") == "channel" {
+		tab = "channel"
+	}
+	yt := &youtubePageData{
+		Tab:             tab,
 		Config:          cfg,
 		Channels:        channels,
+		ChannelTotal:    len(channels),
 		RedirectURI:     youtubeRedirectURI(r),
 		RedirectWarning: truncateRunes(r.URL.Query().Get("peringatan"), 600),
 	}
+	yt.ChannelsPage, yt.ChannelPage, yt.ChannelTotalPages =
+		paginateSlice(channels, halamanParamNama(r.URL.Query(), "halaman_channel"))
+	channelHref := func(halaman int) string {
+		return "/youtube-api?tab=channel&halaman_channel=" +
+			strconv.Itoa(halaman)
+	}
+	if yt.ChannelPage > 1 {
+		yt.ChannelPrevHref = channelHref(yt.ChannelPage - 1)
+	}
+	if yt.ChannelPage < yt.ChannelTotalPages {
+		yt.ChannelNextHref = channelHref(yt.ChannelPage + 1)
+	}
+	data.YouTube = yt
 	if msg := r.URL.Query().Get("pesan"); msg != "" {
 		data.Notice = truncateRunes(msg, 1200)
 	}
@@ -153,7 +191,10 @@ func (s *Server) youtubeSaveJSON(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/youtube-api?"+q.Encode(), http.StatusSeeOther)
 		return
 	}
-	redirectYouTube(w, r, pesan+" Redirect URI panel sudah terdaftar di client itu; sekarang tautkan channel.", "")
+	// Sukses bersih: langsung tab Channel untuk tautkan channel.
+	// (Cabang peringatan di atas tetap tab Kredensial supaya
+	// peringatan redirect URI-nya terlihat.)
+	redirectYouTubeTab(w, r, "channel", pesan+" Redirect URI panel sudah terdaftar di client itu; sekarang tautkan channel.", "")
 }
 
 // youtubeLinkStart mulai OAuth: buat state anti-CSRF terikat user
@@ -206,7 +247,7 @@ func (s *Server) youtubeCallback(w http.ResponseWriter, r *http.Request) {
 	for _, ch := range channels {
 		names = append(names, "“"+ch.Title+"”")
 	}
-	redirectYouTube(w, r, fmt.Sprintf(
+	redirectYouTubeTab(w, r, "channel", fmt.Sprintf(
 		"Channel %s tertaut. Sekarang centang “Buat siaran YouTube otomatis” di modal Live Manual/Jadwal untuk memakainya.",
 		strings.Join(names, ", ")), "")
 }
@@ -217,21 +258,21 @@ func (s *Server) youtubeDisconnect(w http.ResponseWriter, r *http.Request) {
 	}
 	id, ok := pathID(r)
 	if !ok {
-		redirectYouTube(w, r, "", "Channel tidak ditemukan.")
+		redirectYouTubeTab(w, r, "channel", "", "Channel tidak ditemukan.")
 		return
 	}
 	ch, err := s.youtube.GetChannel(id)
 	if err != nil {
-		redirectYouTube(w, r, "", "Channel tidak ditemukan.")
+		redirectYouTubeTab(w, r, "channel", "", "Channel tidak ditemukan.")
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
 	defer cancel()
 	if err := s.youtube.Disconnect(ctx, id); err != nil {
-		redirectYouTube(w, r, "", err.Error())
+		redirectYouTubeTab(w, r, "channel", "", err.Error())
 		return
 	}
-	redirectYouTube(w, r, fmt.Sprintf(
+	redirectYouTubeTab(w, r, "channel", fmt.Sprintf(
 		"Tautan channel “%s” diputus dan refresh tokennya dihapus dari panel. Sesi/jadwal yang memakai channel ini gagal start dengan pesan jelas sampai channel ditautkan ulang.",
 		ch.Title), "")
 }
@@ -242,21 +283,21 @@ func (s *Server) youtubeCheck(w http.ResponseWriter, r *http.Request) {
 	}
 	id, ok := pathID(r)
 	if !ok {
-		redirectYouTube(w, r, "", "Channel tidak ditemukan.")
+		redirectYouTubeTab(w, r, "channel", "", "Channel tidak ditemukan.")
 		return
 	}
 	ch, err := s.youtube.GetChannel(id)
 	if err != nil {
-		redirectYouTube(w, r, "", "Channel tidak ditemukan.")
+		redirectYouTubeTab(w, r, "channel", "", "Channel tidak ditemukan.")
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
 	defer cancel()
 	if err := s.youtube.CheckChannel(ctx, id); err != nil {
-		redirectYouTube(w, r, "", fmt.Sprintf("Channel “%s”: %s", ch.Title, err.Error()))
+		redirectYouTubeTab(w, r, "channel", "", fmt.Sprintf("Channel “%s”: %s", ch.Title, err.Error()))
 		return
 	}
-	redirectYouTube(w, r, fmt.Sprintf(
+	redirectYouTubeTab(w, r, "channel", fmt.Sprintf(
 		"Channel “%s” terhubung, refresh token masih berlaku.", ch.Title), "")
 }
 

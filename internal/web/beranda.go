@@ -206,6 +206,8 @@ type berandaRun struct {
 type berandaPageData struct {
 	Timezone string
 	Live     []berandaLive
+	// LiveMore sisa stream live di luar 8 pertama daftar Beranda.
+	LiveMore int
 	// StreamCount jumlah semua stream (untuk empty state jujur:
 	// belum ada stream sama sekali vs ada tapi tidak live).
 	StreamCount   int
@@ -266,6 +268,10 @@ func (s *Server) buildBeranda() (*berandaPageData, error) {
 	}
 	for _, snap := range snaps {
 		if !snap.Status.Active() {
+			continue
+		}
+		if len(page.Live) >= 8 {
+			page.LiveMore++
 			continue
 		}
 		label, class := statusLabel(snap.Status)
@@ -414,6 +420,8 @@ type zonaOption struct {
 }
 
 type pengaturanPageData struct {
+	// Tab aktif: aplikasi | password (tab tampilan, form per tab).
+	Tab           string
 	Timezone      string
 	Zona          []zonaOption
 	MaxUploadGB   string // nilai input, GB (1 GB = 1024 MB)
@@ -524,6 +532,10 @@ func (s *Server) pengaturanPage(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, err)
 		return
 	}
+	page.Tab = "aplikasi"
+	if r.URL.Query().Get("tab") == "password" || r.URL.Query().Get("ok") == "password" {
+		page.Tab = "password"
+	}
 	data.Pengaturan = page
 	data.Timezone = page.Timezone
 	switch r.URL.Query().Get("ok") {
@@ -541,6 +553,13 @@ func (s *Server) pengaturanPage(w http.ResponseWriter, r *http.Request) {
 // nilai form dipertahankan sejauh bisa.
 func (s *Server) renderPengaturanError(w http.ResponseWriter,
 	data pageData, status int, msg string) {
+	s.renderPengaturanErrorTab(w, data, status, msg, "aplikasi")
+}
+
+// renderPengaturanErrorTab sama, dengan tab yang dibuka kembali
+// (galat password membuka tab Password, bukan Aplikasi).
+func (s *Server) renderPengaturanErrorTab(w http.ResponseWriter,
+	data pageData, status int, msg, tab string) {
 	if status == http.StatusTooManyRequests {
 		w.Header().Set("Retry-After", "1")
 	}
@@ -550,6 +569,9 @@ func (s *Server) renderPengaturanError(w http.ResponseWriter,
 			data.Pengaturan = page
 			data.Timezone = page.Timezone
 		}
+	}
+	if data.Pengaturan != nil {
+		data.Pengaturan.Tab = tab
 	}
 	s.render(w, status, "pengaturan", "layout", data)
 }

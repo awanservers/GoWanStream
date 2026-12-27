@@ -8,7 +8,7 @@ import (
 
 // Rombak UI sesuai panel acuan (audit 2026-12-26): shell topbar +
 // sidebar Kecilkan, segmented File Media/Koleksi, tab underline
-// aset, pill tab playlist/pengaturan, login gradasi. Fungsi
+// aset, pill tab playlist, tab pengaturan, login gradasi. Fungsi
 // tidak berubah; tes ini mengunci penanda tampilannya saja.
 func TestUIPanelShellDanHalaman(t *testing.T) {
 	e := newBerandaEnv(t)
@@ -38,7 +38,7 @@ func TestUIPanelShellDanHalaman(t *testing.T) {
 		"/live":       {"menu-live active"},
 		"/jadwal":     {"menu-jadwal active"},
 		"/riwayat":    {"menu-riwayat active"},
-		"/pengaturan": {"pill-tabs", "menu-pengaturan active"},
+		"/pengaturan": {"js-tabs", "menu-pengaturan active"},
 	}
 	for path, mau := range halaman {
 		resp, body := do(t, c, "GET", e.srv.URL+path, nil)

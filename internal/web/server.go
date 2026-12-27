@@ -976,7 +976,7 @@ func (s *Server) changePassword(w http.ResponseWriter, r *http.Request) {
 		data.Title = "Pengaturan"
 		data.Heading = "Pengaturan"
 		data.Description = "Zona waktu aplikasi, batas upload, dan keamanan akun."
-		s.renderPengaturanError(w, data, status, msg)
+		s.renderPengaturanErrorTab(w, data, status, msg, "password")
 	}
 
 	current := r.PostFormValue("current_password")

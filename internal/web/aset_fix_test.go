@@ -36,15 +36,15 @@ func TestAsetLoadMoreOffsetLebihDari600(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Chunk pertama: 60 kartu, load-more ke mulai=60, hitungan jujur.
+	// Chunk pertama: 24 kartu, load-more ke mulai=24, hitungan jujur.
 	resp, body := do(t, c, "GET", e.srv.URL+"/aset?jenis=video&urut=terlama", nil)
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("GET aset = %d", resp.StatusCode)
 	}
-	if n := strings.Count(body, "aset-card"); n < 60 {
-		t.Errorf("chunk pertama kartu=%d, mau >=60", n)
+	if n := strings.Count(body, "aset-card"); n < 24 {
+		t.Errorf("chunk pertama kartu=%d, mau >=24", n)
 	}
-	for _, mau := range []string{"mulai=60", "(60 dari 650)", "file-000.mp4"} {
+	for _, mau := range []string{"mulai=24", "(24 dari 650)", "file-000.mp4"} {
 		if !strings.Contains(body, mau) {
 			t.Errorf("chunk pertama tidak memuat %q", mau)
 		}
@@ -53,16 +53,16 @@ func TestAsetLoadMoreOffsetLebihDari600(t *testing.T) {
 		t.Error("chunk pertama sudah memuat file terakhir (render tidak per chunk)")
 	}
 
-	// Chunk melewati 600: file 601-650 terjangkau, tidak ada
-	// load-more lagi sesudahnya (HasMore jujur false di ekor).
+	// Chunk melewati 600: file 601-650 terjangkau; chunk terakhir
+	// (mulai=648, 2 file) tidak menawarkan load-more lagi.
 	resp, body = do(t, c, "GET",
-		e.srv.URL+"/aset?jenis=video&urut=terlama&mulai=600", nil)
+		e.srv.URL+"/aset?jenis=video&urut=terlama&mulai=648", nil)
 	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("GET mulai=600 = %d", resp.StatusCode)
+		t.Fatalf("GET mulai=648 = %d", resp.StatusCode)
 	}
-	for _, mau := range []string{"file-600.mp4", "file-649.mp4"} {
+	for _, mau := range []string{"file-648.mp4", "file-649.mp4"} {
 		if !strings.Contains(body, mau) {
-			t.Errorf("chunk mulai=600 tidak memuat %q (file 601+ tak terjangkau)", mau)
+			t.Errorf("chunk mulai=648 tidak memuat %q (file 601+ tak terjangkau)", mau)
 		}
 	}
 	if strings.Contains(body, `id="load-more"`) {
@@ -71,19 +71,19 @@ func TestAsetLoadMoreOffsetLebihDari600(t *testing.T) {
 
 	// Fragmen append: hanya kartu + header chunk berikutnya.
 	resp, body = do(t, c, "GET",
-		e.srv.URL+"/aset?jenis=video&urut=terlama&mulai=60&fragmen=1", nil)
+		e.srv.URL+"/aset?jenis=video&urut=terlama&mulai=24&fragmen=1", nil)
 	if resp.StatusCode != http.StatusOK ||
 		resp.Header.Get("X-Aset-Has-More") != "1" ||
-		resp.Header.Get("X-Aset-Next-Mulai") != "120" ||
-		resp.Header.Get("X-Aset-Shown") != "120" ||
+		resp.Header.Get("X-Aset-Next-Mulai") != "48" ||
+		resp.Header.Get("X-Aset-Shown") != "48" ||
 		resp.Header.Get("X-Aset-Total") != "650" {
-		t.Errorf("fragmen mulai=60: status=%d header=%v", resp.StatusCode, resp.Header)
+		t.Errorf("fragmen mulai=24: status=%d header=%v", resp.StatusCode, resp.Header)
 	}
-	if !strings.Contains(body, "file-060.mp4") || strings.Contains(body, "sidebar") {
+	if !strings.Contains(body, "file-024.mp4") || strings.Contains(body, "sidebar") {
 		t.Error("fragmen harus berisi kartu chunk itu saja tanpa layout")
 	}
 	resp, body = do(t, c, "GET",
-		e.srv.URL+"/aset?jenis=video&urut=terlama&mulai=600&fragmen=1", nil)
+		e.srv.URL+"/aset?jenis=video&urut=terlama&mulai=648&fragmen=1", nil)
 	if resp.Header.Get("X-Aset-Has-More") != "0" ||
 		resp.Header.Get("X-Aset-Shown") != "650" ||
 		!strings.Contains(body, "file-649.mp4") {

@@ -3,6 +3,22 @@
 Semua perubahan penting GoWanStream dicatat di sini. Bagian per versi
 (`## vX.Y.Z`) dipakai workflow rilis sebagai GitHub Release notes.
 
+## v0.6.0
+
+- Audit visual semua menu: halaman panjang dipecah ber-tab —
+  Beranda, YouTube API (Kredensial/Channel), Pengaturan
+  (Aplikasi/Password), serta modal Live Manual, Jadwalkan, Edit
+  Jadwal, dan Muxing.
+- Daftar panjang ber-pagination 12 per halaman: Koleksi, Live
+  (Aktif/Terjadwal/Riwayat), detail grup Judul/Thumbnail, Tujuan
+  Tersimpan, dan Channel Tertaut; Aset tampil per chunk 24 dengan
+  tombol muat lagi.
+- Filter dan pencarian otomatis begitu dipilih/diketik, tanpa
+  tombol Cari/Terapkan; fokus dan posisi kursor pulih sesudah
+  halaman dimuat ulang.
+- Tampilan HP dirapikan: tidak ada overflow mendatar, halaman
+  jauh lebih pendek.
+
 ## v0.5.0
 
 - Menu YouTube API: upload JSON `client_secret` tipe Web atau input

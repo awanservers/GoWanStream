@@ -18,7 +18,7 @@
     <input type="hidden" name="tab" value="{{$l.Tab}}">
     {{if $l.FolderID}}<input type="hidden" name="folder" value="{{$l.FolderID}}">{{end}}
     <input type="hidden" name="tampilan" value="{{$l.View}}">
-    <input type="search" name="cari" value="{{$l.Search}}" placeholder="Cari sesi..." aria-label="Cari sesi">
+    <input type="search" name="cari" value="{{$l.Search}}" placeholder="Cari sesi..." aria-label="Cari sesi" data-auto-search>
     <select name="mode" aria-label="Filter mode" data-auto-submit>
       <option value="">Semua Mode</option>
       <option value="loop-urut"{{if eq $l.Mode "loop-urut"}} selected{{end}}>Loop/Urut</option>
@@ -31,7 +31,6 @@
       <option value="nama-az"{{if eq $l.Sort "nama-az"}} selected{{end}}>Nama A-Z</option>
       <option value="nama-za"{{if eq $l.Sort "nama-za"}} selected{{end}}>Nama Z-A</option>
     </select>
-    <button class="btn btn-ghost btn-sm" type="submit">Cari</button>
   </form>
   <div class="live-toolbar-actions">
     <div class="view-toggle" role="group" aria-label="Tampilan">
@@ -71,6 +70,12 @@
 </section>
 
 {{if eq $l.Tab "aktif"}}
+<div data-tab-root data-tab-url-param="sub" data-tab-awal="{{$l.SubTab}}">
+<nav class="js-tabs" role="tablist" aria-label="Bagian sesi aktif">
+  <button type="button" class="pill-tab{{if eq $l.SubTab "sesi"}} active{{end}}" role="tab" aria-selected="{{if eq $l.SubTab "sesi"}}true{{else}}false{{end}}" data-tab-btn="sesi">Sesi</button>
+  <button type="button" class="pill-tab{{if eq $l.SubTab "tujuan"}} active{{end}}" role="tab" aria-selected="{{if eq $l.SubTab "tujuan"}}true{{else}}false{{end}}" data-tab-btn="tujuan">Tujuan Tersimpan <span class="pill-count">{{$l.DestTotal}}</span></button>
+</nav>
+<div data-tab-panel="sesi"{{if ne $l.SubTab "sesi"}} hidden{{end}}>
 {{if $l.Streams}}
 <ul class="session-grid{{if eq $l.View "list"}} session-list{{end}}">
   {{range $l.Streams}}
@@ -179,6 +184,13 @@
   </li>
   {{end}}
 </ul>
+{{if gt $l.TotalPages 1}}
+<div class="pagination">
+  {{if $l.PrevPage}}<a class="btn btn-ghost btn-sm" href="{{$l.PrevPageHref}}">← Sebelumnya</a>{{end}}
+  <span class="asset-meta">Halaman {{$l.Page}} dari {{$l.TotalPages}} ({{$l.TotalItems}} entri)</span>
+  {{if $l.NextPage}}<a class="btn btn-ghost btn-sm" href="{{$l.NextPageHref}}">Berikutnya →</a>{{end}}
+</div>
+{{end}}
 {{else}}
 <div class="empty empty-dashed">
   <p class="t">Belum ada stream</p>
@@ -187,15 +199,17 @@
 </div>
 {{end}}
 
+</div>
+<div data-tab-panel="tujuan"{{if ne $l.SubTab "tujuan"}} hidden{{end}}>
 <section class="card asset-card live-destinations">
   <div class="section-head">
     <h2 class="list-title">Tujuan tersimpan</h2>
     <button type="button" class="btn btn-ghost btn-sm" data-open="modal-tujuan-baru">Tambah tujuan</button>
   </div>
   <p class="hint list-hint">Tujuan lama tetap bisa dipakai di modal Mulai Live Manual dan Jadwalkan Live. Stream key tersimpan terenkripsi dan hanya tampil 4 karakter terakhirnya. Mengubah URL atau stream key tujuan yang sedang live tidak mengganggu siaran; perubahan berlaku saat start atau restart berikutnya.</p>
-  {{if $l.Destinations}}
+  {{if $l.DestinationsPage}}
   <ul class="asset-list">
-    {{range $l.Destinations}}
+    {{range $l.DestinationsPage}}
     <li class="asset-row">
       <div class="asset-main">
         <div class="asset-name" title="{{.Name}}">{{.Name}} <span class="badge badge-platform">{{if eq .Platform "youtube"}}YouTube{{else if eq .Platform "facebook"}}Facebook{{else}}Custom RTMP{{end}}</span></div>
@@ -231,6 +245,13 @@
     </li>
     {{end}}
   </ul>
+  {{if gt $l.DestTotalPages 1}}
+  <div class="pagination">
+    {{if $l.DestPrevHref}}<a class="btn btn-ghost btn-sm" href="{{$l.DestPrevHref}}">← Sebelumnya</a>{{end}}
+    <span class="asset-meta">Halaman {{$l.DestPage}} dari {{$l.DestTotalPages}} ({{$l.DestTotal}} tujuan)</span>
+    {{if $l.DestNextHref}}<a class="btn btn-ghost btn-sm" href="{{$l.DestNextHref}}">Berikutnya →</a>{{end}}
+  </div>
+  {{end}}
   {{else}}
   <div class="empty empty-dashed">
     <p class="t">Belum ada tujuan</p>
@@ -238,6 +259,8 @@
   </div>
   {{end}}
 </section>
+</div>
+</div>
 {{end}}
 
 {{if eq $l.Tab "terjadwal"}}
@@ -245,12 +268,12 @@
 <ul class="session-grid{{if eq $l.View "list"}} session-list{{end}}">
   {{range $l.Schedules}}
   <li class="session-card">
-    <div class="session-thumb">
+    <div class="session-thumb{{if not .ThumbURL}} session-thumb-kosong{{end}}">
       {{if .ThumbURL}}<img src="{{.ThumbURL}}" alt="" loading="lazy">{{else}}<span class="session-thumb-empty" aria-hidden="true">▶</span>{{end}}
       {{if .Paused}}<span class="paused-badge">DIJEDA</span>{{end}}
     </div>
     <div class="session-main">
-      <div class="session-name" title="{{.StreamName}}">{{.StreamName}} <span class="badge {{.StatusClass}}">{{.StatusLabel}}</span>{{if .Paused}} <span class="badge badge-paused">DIJEDA</span>{{end}}</div>
+      <div class="session-name" title="{{.StreamName}}">{{.StreamName}} <span class="badge {{.StatusClass}}">{{.StatusLabel}}</span></div>
       <div class="session-badges">
         <span class="badge badge-platform">{{.PlatformLabel}}</span>
         {{if .YouTube}}<span class="badge badge-yt">YouTube API{{if .YouTubeChannel}} · {{.YouTubeChannel}}{{end}}</span>{{end}}
@@ -293,6 +316,13 @@
   </li>
   {{end}}
 </ul>
+{{if gt $l.TotalPages 1}}
+<div class="pagination">
+  {{if $l.PrevPage}}<a class="btn btn-ghost btn-sm" href="{{$l.PrevPageHref}}">← Sebelumnya</a>{{end}}
+  <span class="asset-meta">Halaman {{$l.Page}} dari {{$l.TotalPages}} ({{$l.TotalItems}} entri)</span>
+  {{if $l.NextPage}}<a class="btn btn-ghost btn-sm" href="{{$l.NextPageHref}}">Berikutnya →</a>{{end}}
+</div>
+{{end}}
 {{else}}
 <div class="empty empty-dashed">
   <p class="t">Belum ada jadwal</p>
@@ -357,6 +387,13 @@
     <input type="hidden" name="csrf_token" value="{{.CSRF}}">
     <div class="modal-head"><h2>Mulai Live Manual</h2><button type="button" class="modal-x" data-close aria-label="Tutup">×</button></div>
     <div class="modal-body">
+<div data-tab-root data-tab-awal="sumber">
+<nav class="js-tabs" role="tablist" aria-label="Bagian form">
+  <button type="button" class="pill-tab active" role="tab" aria-selected="true" data-tab-btn="sumber">Sumber</button>
+  <button type="button" class="pill-tab" role="tab" aria-selected="false" data-tab-btn="tujuan">Tujuan</button>
+  <button type="button" class="pill-tab" role="tab" aria-selected="false" data-tab-btn="youtube">YouTube API</button>
+</nav>
+<div data-tab-panel="sumber">
       <div class="field">
         <label for="manual-nama">Nama Sesi (opsional)</label>
         <input type="text" id="manual-nama" name="nama" maxlength="80" placeholder="Kosongkan untuk nama otomatis">
@@ -415,6 +452,8 @@
           <label class="choice-card"><input type="radio" name="mode_putar" value="tanpa-loop"> <span><strong>Tanpa Loop</strong><small>Selesai saat isi habis, live berhenti sendiri.</small></span></label>
         </div>
       </fieldset>
+</div>
+<div data-tab-panel="tujuan" hidden>
       <div class="field">
         <label for="manual-tujuan">Tujuan tersimpan (opsional)</label>
         <select id="manual-tujuan" name="tujuan_id" data-saved-dest>
@@ -441,6 +480,8 @@
         <input type="password" id="manual-key" name="stream_key" placeholder="Salin dari halaman live platform" autocomplete="off">
         <p class="hint">Tersimpan terenkripsi; sesudah disimpan hanya tampil 4 karakter terakhirnya (••••1234).</p>
       </div>
+</div>
+<div data-tab-panel="youtube" hidden>
       <div class="yt-auto" data-yt-section>
         <div class="field">
           <label class="check"><input type="checkbox" name="yt_enabled" value="1" data-yt-toggle> Buat siaran YouTube otomatis</label>
@@ -536,6 +577,8 @@
           </div>
         </div>
       </div>
+</div>
+</div>
     </div>
     <div class="modal-foot">
       <button type="button" class="btn btn-ghost" data-close>Batal</button>
@@ -549,6 +592,14 @@
     <input type="hidden" name="csrf_token" value="{{.CSRF}}">
     <div class="modal-head"><h2>Jadwalkan Live</h2><button type="button" class="modal-x" data-close aria-label="Tutup">×</button></div>
     <div class="modal-body">
+<div data-tab-root data-tab-awal="sumber">
+<nav class="js-tabs" role="tablist" aria-label="Bagian form">
+  <button type="button" class="pill-tab active" role="tab" aria-selected="true" data-tab-btn="sumber">Sumber</button>
+  <button type="button" class="pill-tab" role="tab" aria-selected="false" data-tab-btn="tujuan">Tujuan</button>
+  <button type="button" class="pill-tab" role="tab" aria-selected="false" data-tab-btn="youtube">YouTube API</button>
+  <button type="button" class="pill-tab" role="tab" aria-selected="false" data-tab-btn="jadwal">Jadwal</button>
+</nav>
+<div data-tab-panel="sumber">
       <div class="field">
         <label for="jadwal-nama">Nama Sesi (opsional)</label>
         <input type="text" id="jadwal-nama" name="nama" maxlength="80" placeholder="Kosongkan untuk nama otomatis">
@@ -569,6 +620,8 @@
         </div>
       </fieldset>
       <p class="hint">Jadwal lama dengan mode Ikut stream tetap jalan seperti sebelumnya; modal ini menyimpan mode Loop/Tanpa Loop secara eksplisit.</p>
+</div>
+<div data-tab-panel="tujuan" hidden>
       <div class="field">
         <label for="jadwal-tujuan">Tujuan tersimpan (opsional)</label>
         <select id="jadwal-tujuan" name="tujuan_id" data-saved-dest>
@@ -594,6 +647,8 @@
         <input type="password" id="jadwal-key" name="stream_key" placeholder="Salin dari halaman live platform" autocomplete="off">
         <p class="hint">Tersimpan terenkripsi; hanya tampil 4 karakter terakhirnya.</p>
       </div>
+</div>
+<div data-tab-panel="youtube" hidden>
       <div class="yt-auto" data-yt-section>
         <div class="field">
           <label class="check"><input type="checkbox" name="yt_enabled" value="1" data-yt-toggle> Buat siaran YouTube otomatis</label>
@@ -674,6 +729,8 @@
           </div>
         </div>
       </div>
+</div>
+<div data-tab-panel="jadwal" hidden>
       <fieldset class="choice-field">
         <legend>Tipe Jadwal</legend>
         <div class="choice-row">
@@ -751,6 +808,8 @@
         </select>
         <p class="hint">Berputar urut per slot/run bila siaran YouTube otomatis aktif, sejajar rotasi judul.</p>
       </div>
+</div>
+</div>
     </div>
     <div class="modal-foot">
       <button type="button" class="btn btn-ghost" data-close>Batal</button>
@@ -863,6 +922,15 @@
     <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
     <div class="modal-head"><h2>Edit Jadwal</h2><button type="button" class="modal-x" data-close aria-label="Tutup">×</button></div>
     <div class="modal-body">
+<div data-tab-root data-tab-awal="sumber">
+<nav class="js-tabs" role="tablist" aria-label="Bagian form">
+  <button type="button" class="pill-tab active" role="tab" aria-selected="true" data-tab-btn="sumber">Sumber</button>
+  <button type="button" class="pill-tab" role="tab" aria-selected="false" data-tab-btn="tujuan">Tujuan</button>
+  <button type="button" class="pill-tab" role="tab" aria-selected="false" data-tab-btn="youtube">YouTube API</button>
+  <button type="button" class="pill-tab" role="tab" aria-selected="false" data-tab-btn="jadwal">Jadwal</button>
+</nav>
+<div data-tab-panel="sumber">
+
       <p class="modal-hint">Tujuan sekarang: {{.EditDestLabel}}. Kosongkan stream key untuk tetap memakai tujuan itu. Perubahan berlaku run berikutnya.</p>
       <div class="field">
         <label>Nama Sesi
@@ -897,6 +965,8 @@
           <label class="choice-card"><input type="radio" name="mode_putar" value="tanpa-loop"{{if eq .EditMode "tanpa-loop"}} checked{{end}}> <span><strong>Tanpa Loop</strong><small>Selesai saat isi habis.</small></span></label>
         </div>
       </fieldset>
+</div>
+<div data-tab-panel="tujuan" hidden>
       <div class="field">
         <label>Tujuan tersimpan (opsional)
           <select name="tujuan_id" data-saved-dest>
@@ -921,6 +991,8 @@
           <input type="password" name="stream_key" placeholder="Kosongkan bila tujuan tidak diganti" autocomplete="off"></label>
         <p class="hint">Mengganti platform/URL wajib isi stream key barunya.</p>
       </div>
+</div>
+<div data-tab-panel="youtube" hidden>
       <div class="yt-auto" data-yt-section>
         <div class="field">
           <label class="check"><input type="checkbox" name="yt_enabled" value="1" data-yt-toggle{{if $card.EditYT.Enabled}} checked{{end}}> Buat siaran YouTube otomatis</label>
@@ -1001,6 +1073,8 @@
           </div>
         </div>
       </div>
+</div>
+<div data-tab-panel="jadwal" hidden>
       <fieldset class="choice-field">
         <legend>Tipe Jadwal</legend>
         <div class="choice-row">
@@ -1064,6 +1138,8 @@
           </select></label>
         <p class="hint">Tidak pakai grup hanya mematikan rotasi untuk jadwal ini; grup sesi tidak dihapus.</p>
       </div>
+</div>
+</div>
     </div>
     <div class="modal-foot">
       <button type="button" class="btn btn-ghost" data-close>Batal</button>
@@ -1103,6 +1179,13 @@
     <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
     <div class="modal-head"><h2>Jadwal Ulang</h2><button type="button" class="modal-x" data-close aria-label="Tutup">×</button></div>
     <div class="modal-body">
+<div data-tab-root data-tab-awal="mode">
+<nav class="js-tabs" role="tablist" aria-label="Bagian form">
+  <button type="button" class="pill-tab active" role="tab" aria-selected="true" data-tab-btn="mode">Mode</button>
+  <button type="button" class="pill-tab" role="tab" aria-selected="false" data-tab-btn="jadwal">Jadwal</button>
+</nav>
+<div data-tab-panel="mode">
+
       <p class="modal-hint">Jadwal baru untuk sesi “{{.StreamName}}” dengan tujuan yang sama ({{.DestLabel}}).</p>
       <fieldset class="choice-field">
         <legend>Mode Pemutaran</legend>
@@ -1112,6 +1195,8 @@
           <label class="choice-card"><input type="radio" name="mode_putar" value="tanpa-loop"{{if eq .ModeVal "tanpa-loop"}} checked{{end}}> <span><strong>Tanpa Loop</strong><small>Selesai saat isi habis.</small></span></label>
         </div>
       </fieldset>
+</div>
+<div data-tab-panel="jadwal" hidden>
       <fieldset class="choice-field">
         <legend>Tipe Jadwal</legend>
         <div class="choice-row">
@@ -1175,6 +1260,8 @@
           </select></label>
         <p class="hint">Tidak pakai grup benar-benar mematikan rotasi thumbnail untuk jadwal ini, walau sesi punya grup.</p>
       </div>
+</div>
+</div>
     </div>
     <div class="modal-foot">
       <button type="button" class="btn btn-ghost" data-close>Batal</button>

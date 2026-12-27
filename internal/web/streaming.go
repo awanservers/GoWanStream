@@ -49,6 +49,21 @@ func validTab(tab string) string {
 	}
 }
 
+// redirectLiveTujuan kembali ke sub-tab Tujuan Tersimpan (aksi
+// tujuan tidak mendarat di sub-tab Sesi).
+func redirectLiveTujuan(w http.ResponseWriter, r *http.Request, pesan, galat string) {
+	q := url.Values{}
+	q.Set("tab", tabAktif)
+	q.Set("sub", "tujuan")
+	if pesan != "" {
+		q.Set("pesan", pesan)
+	}
+	if galat != "" {
+		q.Set("galat", galat)
+	}
+	http.Redirect(w, r, "/live?"+q.Encode(), http.StatusSeeOther)
+}
+
 func redirectLiveTab(w http.ResponseWriter, r *http.Request, tab, pesan, galat string) {
 	q := url.Values{}
 	q.Set("tab", validTab(tab))
@@ -172,12 +187,24 @@ type livePageData struct {
 	Schedules []jadwalCard
 	Runs      []runView
 
-	// Pagination riwayat.
+	// Pagination tab aktif (sesi/terjadwal/riwayat).
 	Page       int
 	TotalPages int
 	TotalRuns  int
+	TotalItems int
 	PrevPage   int
 	NextPage   int
+
+	// SubTab sub-tab tab Aktif: sesi | tujuan (?sub=).
+	SubTab string
+	// Pagination Tujuan Tersimpan (Destinations utuh untuk select
+	// modal/Kelola; yang dirender daftar hanya DestinationsPage).
+	DestinationsPage []destinations.Destination
+	DestPage         int
+	DestTotalPages   int
+	DestTotal        int
+	DestPrevHref     string
+	DestNextHref     string
 
 	Videos       []videoOption
 	VideoFolders []streamOption
@@ -272,6 +299,23 @@ func (s *Server) buildStreamingPage(csrf, tab string, q url.Values) (*livePageDa
 		return nil, err
 	}
 	page.Destinations = dests
+	page.SubTab = "sesi"
+	if q.Get("sub") == "tujuan" {
+		page.SubTab = "tujuan"
+	}
+	page.DestTotal = len(dests)
+	page.DestinationsPage, page.DestPage, page.DestTotalPages =
+		paginateSlice(dests, halamanParamNama(q, "halaman_tujuan"))
+	destHref := func(halaman int) string {
+		return liveURL(tabAktif, page, page.FolderID, page.View, 0) +
+			"&sub=tujuan&halaman_tujuan=" + strconv.Itoa(halaman)
+	}
+	if page.DestPage > 1 {
+		page.DestPrevHref = destHref(page.DestPage - 1)
+	}
+	if page.DestPage < page.DestTotalPages {
+		page.DestNextHref = destHref(page.DestPage + 1)
+	}
 	destByID := map[int64]destinations.Destination{}
 	for _, d := range dests {
 		destByID[d.ID] = d
@@ -485,6 +529,12 @@ func (s *Server) buildStreamingPage(csrf, tab string, q url.Values) (*livePageDa
 		page.Streams = append(page.Streams, view)
 	}
 	sortStreamViews(page.Streams, page.Sort)
+	halaman := halamanParam(q)
+	totalAktif := len(page.Streams)
+	if tab == tabAktif {
+		page.Streams, page.Page, page.TotalPages = paginateSlice(page.Streams, halaman)
+		page.TotalItems = totalAktif
+	}
 
 	// Kartu terjadwal.
 	jadwalPage, err := s.buildJadwalPage(csrf)
@@ -589,36 +639,44 @@ func (s *Server) buildStreamingPage(csrf, tab string, q url.Values) (*livePageDa
 		page.Schedules = append(page.Schedules, card)
 	}
 	sortJadwalCards(page.Schedules, page.Sort)
+	if tab == tabTerjadwal {
+		page.TotalItems = len(page.Schedules)
+		page.Schedules, page.Page, page.TotalPages = paginateSlice(page.Schedules, halaman)
+	}
 
 	// Riwayat berfilter + pagination.
-	page.Page = 1
-	if n, err := strconv.Atoi(q.Get("halaman")); err == nil && n > 0 {
-		page.Page = n
+	riwayatPage := halaman
+	if tab == tabRiwayat {
+		page.Page = riwayatPage
 	}
 	runs, total, err := s.streams.RunsFiltered(streams.RunsQuery{
 		Search: page.Search, PlayMode: page.Mode,
 		FolderID: page.FolderID, Sort: page.Sort,
-		Limit: riwayatPerPage, Offset: (page.Page - 1) * riwayatPerPage,
+		Limit: riwayatPerPage, Offset: (riwayatPage - 1) * riwayatPerPage,
 	})
 	if err != nil {
 		return nil, err
 	}
 	page.TotalRuns = total
-	page.TotalPages = (total + riwayatPerPage - 1) / riwayatPerPage
-	if page.TotalPages < 1 {
-		page.TotalPages = 1
-	}
-	if page.Page > page.TotalPages && total > 0 {
-		page.Page = page.TotalPages
-		runs, total, err = s.streams.RunsFiltered(streams.RunsQuery{
-			Search: page.Search, PlayMode: page.Mode,
-			FolderID: page.FolderID, Sort: page.Sort,
-			Limit: riwayatPerPage, Offset: (page.Page - 1) * riwayatPerPage,
-		})
-		if err != nil {
-			return nil, err
+	if tab == tabRiwayat {
+		page.TotalItems = total
+		page.TotalPages = (total + riwayatPerPage - 1) / riwayatPerPage
+		if page.TotalPages < 1 {
+			page.TotalPages = 1
 		}
-		page.TotalRuns = total
+		if page.Page > page.TotalPages && total > 0 {
+			page.Page = page.TotalPages
+			runs, total, err = s.streams.RunsFiltered(streams.RunsQuery{
+				Search: page.Search, PlayMode: page.Mode,
+				FolderID: page.FolderID, Sort: page.Sort,
+				Limit: riwayatPerPage, Offset: (page.Page - 1) * riwayatPerPage,
+			})
+			if err != nil {
+				return nil, err
+			}
+			page.TotalRuns = total
+			page.TotalItems = total
+		}
 	}
 	if page.Page > 1 {
 		page.PrevPage = page.Page - 1
@@ -637,10 +695,10 @@ func (s *Server) buildStreamingPage(csrf, tab string, q url.Values) (*livePageDa
 	page.ViewListHref = liveURL(tab, page, page.FolderID, "list", 0)
 	page.SemuaFolderHref = liveURL(tab, page, 0, page.View, 0)
 	if page.PrevPage > 0 {
-		page.PrevPageHref = liveURL(tabRiwayat, page, page.FolderID, page.View, page.PrevPage)
+		page.PrevPageHref = liveURL(tab, page, page.FolderID, page.View, page.PrevPage)
 	}
 	if page.NextPage > 0 {
-		page.NextPageHref = liveURL(tabRiwayat, page, page.FolderID, page.View, page.NextPage)
+		page.NextPageHref = liveURL(tab, page, page.FolderID, page.View, page.NextPage)
 	}
 	page.Stats = liveStats{
 		Total: len(streamList), Sedang: liveCount,

@@ -138,6 +138,12 @@ type detailView struct {
 	// Rotasi YouTube API grup ini: item berikutnya + tombol ambil
 	// berikutnya manual. Kosong bila grup belum ada isinya.
 	RotationLabel string
+	// Pagination item detail (judul/thumbnail).
+	Page       int
+	TotalPages int
+	Total      int
+	PrevHref   string
+	NextHref   string
 }
 
 type playlistPageData struct {
@@ -155,6 +161,56 @@ type playlistPageData struct {
 	CreateLabel  string
 	SearchLabel  string
 	OpenModal    string
+	// Pagination daftar koleksi.
+	Page       int
+	TotalPages int
+	Total      int
+	PrevHref   string
+	NextHref   string
+}
+
+// koleksiPerPage batas kartu/item per halaman Koleksi + detail
+// (juga daftar Live/Tujuan/Channel lewat paginateSlice), supaya
+// daftar panjang tidak memanjang di HP.
+const koleksiPerPage = 12
+
+// paginateSlice memotong daftar ke halaman diminta (dijepit ke
+// halaman terakhir bila kelewat) dan mengembalikan potongan,
+// halaman efektif, dan total halaman.
+func paginateSlice[T any](list []T, halaman int) ([]T, int, int) {
+	totalPages := (len(list) + koleksiPerPage - 1) / koleksiPerPage
+	if totalPages < 1 {
+		totalPages = 1
+	}
+	if halaman < 1 {
+		halaman = 1
+	}
+	if halaman > totalPages {
+		halaman = totalPages
+	}
+	start := (halaman - 1) * koleksiPerPage
+	end := start + koleksiPerPage
+	if end > len(list) {
+		end = len(list)
+	}
+	if start > len(list) {
+		start = len(list)
+	}
+	return list[start:end], halaman, totalPages
+}
+
+func halamanParam(q url.Values) int {
+	return halamanParamNama(q, "halaman")
+}
+
+// halamanParamNama membaca parameter halaman bernama lain (mis.
+// halaman_tujuan) supaya pager sub-daftar tidak menimpa pager
+// daftar utama di halaman yang sama.
+func halamanParamNama(q url.Values, nama string) int {
+	if n, err := strconv.Atoi(q.Get(nama)); err == nil && n > 0 {
+		return n
+	}
+	return 1
 }
 
 func kindKoleksiLabel(kind string) string {
@@ -329,7 +385,7 @@ func (s *Server) playlistPage(w http.ResponseWriter, r *http.Request) {
 
 	if detailID, err := strconv.ParseInt(q.Get("detail"), 10, 64); err == nil && detailID > 0 &&
 		(kind == playlists.KindJudul || kind == playlists.KindThumbnail) {
-		detail, err := s.buildDetail(detailID, kind, search, loc)
+		detail, err := s.buildDetail(detailID, kind, search, halamanParam(q), loc)
 		if err != nil {
 			if errors.Is(err, playlists.ErrNotFound) {
 				http.Redirect(w, r, "/playlist?jenis="+kind, http.StatusSeeOther)
@@ -365,8 +421,30 @@ func (s *Server) playlistPage(w http.ResponseWriter, r *http.Request) {
 				return strings.ToLower(filtered[i].Name) < strings.ToLower(filtered[j].Name)
 			}
 		})
-		for _, p := range filtered {
+		page.Total = len(filtered)
+		var potong []playlists.Playlist
+		potong, page.Page, page.TotalPages = paginateSlice(filtered, halamanParam(q))
+		for _, p := range potong {
 			page.Collections = append(page.Collections, toCollectionView(p, loc))
+		}
+		href := func(halaman int) string {
+			v := url.Values{}
+			v.Set("jenis", kind)
+			if search != "" {
+				v.Set("cari", search)
+			}
+			v.Set("urut", sortBy)
+			v.Set("tampilan", view)
+			if halaman > 1 {
+				v.Set("halaman", strconv.Itoa(halaman))
+			}
+			return "/playlist?" + v.Encode()
+		}
+		if page.Page > 1 {
+			page.PrevHref = href(page.Page - 1)
+		}
+		if page.Page < page.TotalPages {
+			page.NextHref = href(page.Page + 1)
 		}
 	}
 
@@ -398,7 +476,7 @@ func (s *Server) playlistPage(w http.ResponseWriter, r *http.Request) {
 	s.render(w, http.StatusOK, "playlist", "layout", data)
 }
 
-func (s *Server) buildDetail(id int64, kind, search string, loc *time.Location) (*detailView, error) {
+func (s *Server) buildDetail(id int64, kind, search string, halaman int, loc *time.Location) (*detailView, error) {
 	p, err := s.playlists.Get(id)
 	if err != nil {
 		return nil, err
@@ -458,6 +536,31 @@ func (s *Server) buildDetail(id int64, kind, search string, loc *time.Location) 
 				d.ImgFiles = append(d.ImgFiles, f)
 			}
 		}
+	}
+	if kind == playlists.KindJudul {
+		d.Total = len(d.Titles)
+		d.Titles, d.Page, d.TotalPages = paginateSlice(d.Titles, halaman)
+	} else {
+		d.Total = len(d.Thumbs)
+		d.Thumbs, d.Page, d.TotalPages = paginateSlice(d.Thumbs, halaman)
+	}
+	href := func(h int) string {
+		v := url.Values{}
+		v.Set("jenis", kind)
+		v.Set("detail", strconv.FormatInt(id, 10))
+		if search != "" {
+			v.Set("cari", search)
+		}
+		if h > 1 {
+			v.Set("halaman", strconv.Itoa(h))
+		}
+		return "/playlist?" + v.Encode()
+	}
+	if d.Page > 1 {
+		d.PrevHref = href(d.Page - 1)
+	}
+	if d.Page < d.TotalPages {
+		d.NextHref = href(d.Page + 1)
 	}
 	return d, nil
 }

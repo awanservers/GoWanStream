@@ -1961,3 +1961,59 @@ Repo lokal saja; TANPA repo GitHub/push/rilis/deploy (Task 12).
 
 ## Rilis v0.5.0 — YouTube API + rotasi (2026-12-27, persetujuan user)
 - ⏳ User menyetujui screenshot tahap 2, rilis v0.5.0 + deploy QA (deploy oleh parent). Bump CHANGELOG + versi default 0.5.0-dev. Push main sekali jalan, pantau CI, tag v0.5.0.
+- ✅ Rilis v0.5.0 terbit 2026-12-27: push main satu commit 50a9059 (62 berkas berubah, CI jalan sekali, nama panel acuan grep 0), tes akhir lokal go vet bersih + go test 13 paket hijau (334 PASS) + JS 20/20. CI main run 52081966850 success 429 dtk. Tag v0.5.0, release run 52082795638 success 376 dtk: binary gowanstream-v0.5.0-linux-amd64 16.367.776 B + SHA256SUMS.txt. Image ghcr.io/awanservers/gowanstream:0.5.0 = latest, manifest publik amd64 saja terverifikasi anonim, digest sama. Deploy QA oleh parent.
+
+## Audit visual semua menu (2026-12-27, perintah user)
+- ✅ Audit dulu dengan data padat (340 aset, 105 koleksi, 130 sesi,
+  60 jadwal, 130 riwayat, 8 channel): screenshot + tinggi halaman
+  desktop 1440/HP 390 tiap menu/tab/folder/detail/modal di
+  docs/audit-visual-2026-12-27.md + docs/screenshots/audit-*.png.
+  Temuan: Koleksi/detail/Live aktif+terjadwal tanpa pagination,
+  Beranda/YouTube API bertumpuk, tab Pengaturan cuma anchor, modal
+  besar bertumpuk, badge terkunci overflow HP 27px, tombol
+  Cari/Terapkan.
+- ✅ Perbaikan: tab tampilan generik shell.js (panel tetap di DOM,
+  form/POST lama utuh, field invalid membuka panelnya), Beranda
+  4 tab + live maks 8, Pengaturan tab nyata, YouTube API tab
+  Kredensial/Channel, Koleksi+detail+Live aktif/terjadwal/riwayat
+  pagination 24, sub-tab Sesi/Tujuan, modal Manual/Jadwalkan/Edit
+  Jadwal/Jadwal Ulang/Muxing ber-tab, folder satu baris geser,
+  badge overflow 0, search auto-apply. Tinggi contoh: Terjadwal
+  21248->8982 desktop, 44347->18398 HP; detail judul 9967->3466 /
+  19215->6347; Beranda 2685->1175 / 3851->1842.
+- ✅ Tes: regresi baru TestAuditVisualTabDanPagination, go vet
+  bersih, go test ./... hijau 13 paket, JS node --test 20/20 +
+  node --check. Click-through tab/modal/auto-search/pager tanpa
+  console error. Commit lokal saja, tanpa push/rilis/deploy.
+- 🔧 Fixer reviewer audit visual (2026-12-27, commit lokal
+  berikutnya, TANPA push/rilis/deploy): 4 mayor + minor murah,
+  tes regresi tiap mayor.
+  - M1 tab YouTube API modal kosong platform Facebook/Custom:
+    tombol tab ikut sembunyi+nonaktif, tab aktif pindah ke
+    Tujuan. Akar sekalian: option[data-platform] tujuan
+    tersimpan membayangi select[data-platform] sehingga platform
+    terbaca ID tujuan dan section API selalu sembunyi bila ada
+    tujuan tersimpan; selector diperbaiki (preset URL ikut pulih).
+  - M2 HP memanjang: pagination Koleksi+Live 24 -> 12, chunk
+    Aset 60 -> 24 (load-more tetap, tes 650 aset disesuaikan),
+    thumb kosong Terjadwal strip 56px di HP. Tinggi HP:
+    Terjadwal 18398 -> 8423, Aset Video folder 15049 -> 7300,
+    Koleksi 9500 -> 5154, Aktif 9450 -> 5372, Riwayat
+    8547 -> 4931; tabel docs + screenshot sesudah diperbarui.
+  - M3 Tujuan Tersimpan + Channel Tertaut pagination 12
+    (halaman_tujuan/halaman_channel, pager mempertahankan
+    tab/sub-tab, select tujuan modal tetap utuh); sub-tab
+    Sesi/Tujuan parameter ?sub=.
+  - M4 auto-search pulihkan fokus+kursor sesudah reload
+    (sessionStorage penanda form+input+posisi, sekali pakai).
+  - Minor: pill tab HP rapat (4 tab modal muat 390px, 316=316),
+    aksi tujuan redirect sub-tab Tujuan, sukses JSON kredensial
+    ke tab Channel (peringatan redirect URI tetap Kredensial),
+    badge DIJEDA satu, ARIA tab aria-controls/tabpanel.
+  - Tes: gofmt/vet bersih, go test ./... -count=1 13 paket
+    hijau 312 PASS 0 FAIL 0 SKIP, JS node --test 24/24 (shell
+    baru 4) + node --check semua static; click-through modal
+    Facebook/Custom, fokus auto-search, pager halaman 2.
+
+## Rilis v0.6.0 — audit visual semua menu (2026-12-27)
+- ⏳ Bump versi default 0.6.0-dev + CHANGELOG v0.6.0 (audit visual: menu/modal ber-tab, pagination 12, chunk Aset 24, filter auto-apply + fokus pulih, overflow HP 0). Commit lokal saja; push main, pantau CI, dan tag v0.6.0 oleh koordinator.

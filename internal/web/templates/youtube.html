@@ -1,5 +1,10 @@
 {{define "content"}}
-<section class="card">
+<div data-tab-root data-tab-url data-tab-awal="{{.YouTube.Tab}}">
+<nav class="js-tabs" role="tablist" aria-label="Bagian YouTube API">
+  <button type="button" class="pill-tab{{if eq .YouTube.Tab "kredensial"}} active{{end}}" role="tab" aria-selected="{{if eq .YouTube.Tab "kredensial"}}true{{else}}false{{end}}" data-tab-btn="kredensial">Kredensial</button>
+  <button type="button" class="pill-tab{{if eq .YouTube.Tab "channel"}} active{{end}}" role="tab" aria-selected="{{if eq .YouTube.Tab "channel"}}true{{else}}false{{end}}" data-tab-btn="channel">Channel Tertaut <span class="pill-count">{{.YouTube.ChannelTotal}}</span></button>
+</nav>
+<section class="card" data-tab-panel="kredensial"{{if ne .YouTube.Tab "kredensial"}} hidden{{end}}>
   <h2>Kredensial Google</h2>
   <p>Panel memakai OAuth client milikmu sendiri di Google Cloud. Client secret dan refresh token channel tersimpan terenkripsi di server ini dan tidak pernah ditampilkan lagi.</p>
   {{if .YouTube.Config.ClientID}}
@@ -51,7 +56,7 @@
   </div>
 </section>
 
-<section class="card">
+<section class="card" data-tab-panel="channel"{{if ne .YouTube.Tab "channel"}} hidden{{end}}>
   <div class="yt-card-head">
     <h2>Channel tertaut</h2>
     {{if .YouTube.Config.HasSecret}}
@@ -60,9 +65,9 @@
     <span class="btn btn-coral" aria-disabled="true" title="Simpan kredensial Google dulu">Tautkan Channel</span>
     {{end}}
   </div>
-  {{if .YouTube.Channels}}
+  {{if .YouTube.ChannelsPage}}
   <div class="yt-channel-list">
-    {{range .YouTube.Channels}}
+    {{range .YouTube.ChannelsPage}}
     <div class="yt-channel">
       {{if .AvatarURL}}<img class="yt-avatar" src="/youtube-api/channel/{{.ID}}/avatar" alt="" width="48" height="48">{{else}}<span class="yt-avatar yt-avatar-fallback" aria-hidden="true">▶</span>{{end}}
       <div class="yt-channel-main">
@@ -89,10 +94,18 @@
     </div>
     {{end}}
   </div>
+  {{if gt .YouTube.ChannelTotalPages 1}}
+  <div class="pagination">
+    {{if .YouTube.ChannelPrevHref}}<a class="btn btn-ghost btn-sm" href="{{.YouTube.ChannelPrevHref}}">← Sebelumnya</a>{{end}}
+    <span class="asset-meta">Halaman {{.YouTube.ChannelPage}} dari {{.YouTube.ChannelTotalPages}} ({{.YouTube.ChannelTotal}} channel)</span>
+    {{if .YouTube.ChannelNextHref}}<a class="btn btn-ghost btn-sm" href="{{.YouTube.ChannelNextHref}}">Berikutnya →</a>{{end}}
+  </div>
+  {{end}}
   {{else}}
   <p>Belum ada channel tertaut. Sesudah kredensial disimpan, klik Tautkan Channel dan setujui izin YouTube di halaman Google; pilih akun/channel yang mau dipakai live.</p>
   {{end}}
   <p class="hint">Kuota YouTube Data API proyek bawaan 10.000 unit/hari, reset tengah malam Pacific Time. Satu run API memakai kira-kira 5 unit, ditambah 50 unit bila tag/pengungkapan AI diatur dan 50 unit bila thumbnail diupload. Kuota habis membuat run gagal tercatat dengan pesan jelas, tidak dicoba ulang diam-diam.</p>
 </section>
+</div>
 <script src="/static/youtube.js" defer></script>
 {{end}}

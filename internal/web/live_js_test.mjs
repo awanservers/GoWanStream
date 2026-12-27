@@ -250,7 +250,7 @@ test("URL non-preset tidak ditimpa preset saat halaman dibuka", () => {
   const platformForm = el({
     querySelector(sel) {
       return {
-        "[data-platform]": platform,
+        "select[data-platform]": platform,
         "[data-platform-url]": url,
         'input[name="stream_key"]': key,
       }[sel] || null;
@@ -277,16 +277,24 @@ test("blok YouTube API hanya platform YouTube, key manual nonaktif saat API", ()
   const url = el({ value: "rtmp://a.rtmp.youtube.com/live2" });
   const key = el();
   const saved = el({ value: "", options: [], selectedIndex: 0 });
+  const ytTabBtn = el();
+  let tabAktif = "sumber";
+  const tabRoot = el({
+    getAttribute: (n) => (n === "data-tab-aktif" ? tabAktif : null),
+    _activateTab(key) { tabAktif = key; },
+  });
   const ytForm = el({
     querySelector(sel) {
       return {
         "[data-yt-section]": section,
         "[data-yt-toggle]": toggle,
         "[data-yt-block]": block,
-        "[data-platform]": platform,
+        "select[data-platform]": platform,
         "[data-platform-url]": url,
         'input[name="stream_key"]': key,
         "[data-saved-dest]": saved,
+        "[data-tab-root]": tabRoot,
+        '[data-tab-btn="youtube"]': ytTabBtn,
       }[sel] || null;
     },
   });
@@ -302,9 +310,24 @@ test("blok YouTube API hanya platform YouTube, key manual nonaktif saat API", ()
   assert.equal(key.disabled, true);
   assert.equal(platform.disabled, true);
 
+  // Tab YouTube API aktif, lalu platform diganti Facebook:
+  // tombol tab ikut sembunyi+nonaktif dan tab aktif pindah ke
+  // Tujuan (bukan panel kosong).
+  assert.equal(ytTabBtn.hidden, false);
+  tabAktif = "youtube";
   platform.value = "facebook";
   platform.fire("change");
   assert.equal(section.hidden, true);
   assert.equal(toggle.checked, false);
   assert.equal(block.hidden, true);
+  assert.equal(ytTabBtn.hidden, true);
+  assert.equal(ytTabBtn.disabled, true);
+  assert.equal(tabAktif, "tujuan");
+
+  // Kembali YouTube: tombol tab tampil lagi.
+  platform.value = "youtube";
+  platform.fire("change");
+  assert.equal(section.hidden, false);
+  assert.equal(ytTabBtn.hidden, false);
+  assert.equal(ytTabBtn.disabled, false);
 });

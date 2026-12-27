@@ -691,7 +691,7 @@ func TestRiwayatWebLengkap(t *testing.T) {
 	csrf := liveCSRF(t, e, c)
 	id := buatStreamHTTP(t, e, c, csrf, "Ambient", vid, 0, dest)
 
-	// 55 run: pagination 50/halaman. Yang terbaru berjalan.
+	// 55 run: pagination 12/halaman. Yang terbaru berjalan.
 	for i := 0; i < 54; i++ {
 		hasil := []string{"selesai", "dihentikan", "gagal", "dilewati"}[i%4]
 		owner := "manual"
@@ -718,7 +718,7 @@ func TestRiwayatWebLengkap(t *testing.T) {
 	_, body := do(t, c, "GET", e.srv.URL+"/riwayat", nil)
 	for _, mau := range []string{"Ambient Berjalan", "Berjalan", "berjalan 2:",
 		"Selesai", "Dihentikan", "Gagal", "Dilewati", "Manual", "Jadwal",
-		"Asia/Jakarta", "WIB", "Halaman 1 dari 2", "55 catatan", "1:30"} {
+		"Asia/Jakarta", "WIB", "Halaman 1 dari 5", "55 catatan", "1:30"} {
 		if !strings.Contains(body, mau) {
 			t.Errorf("riwayat halaman 1 tidak memuat %q", mau)
 		}
@@ -730,13 +730,13 @@ func TestRiwayatWebLengkap(t *testing.T) {
 	if strings.Index(body, "Ambient Berjalan") > strings.Index(body, "Run-53") {
 		t.Error("riwayat tidak urut terbaru dulu")
 	}
-	_, body = do(t, c, "GET", e.srv.URL+"/riwayat?halaman=2", nil)
-	if !strings.Contains(body, "Halaman 2 dari 2") || !strings.Contains(body, "Run-00") {
-		t.Error("riwayat halaman 2 salah")
+	_, body = do(t, c, "GET", e.srv.URL+"/riwayat?halaman=5", nil)
+	if !strings.Contains(body, "Halaman 5 dari 5") || !strings.Contains(body, "Run-00") {
+		t.Error("riwayat halaman 5 salah")
 	}
 	// Halaman kelewat jauh jatuh ke halaman terakhir, bukan kosong/error.
 	resp, body := do(t, c, "GET", e.srv.URL+"/riwayat?halaman=99", nil)
-	if resp.StatusCode != http.StatusOK || !strings.Contains(body, "Halaman 2 dari 2") {
+	if resp.StatusCode != http.StatusOK || !strings.Contains(body, "Halaman 5 dari 5") {
 		t.Errorf("halaman=99: %d", resp.StatusCode)
 	}
 

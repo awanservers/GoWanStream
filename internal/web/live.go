@@ -625,10 +625,10 @@ func (s *Server) destinationCreate(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		// Key yang barusan diketik tidak pernah dipantulkan balik.
-		redirectLive(w, r, "", userErrorMessage(err))
+		redirectLiveTujuan(w, r, "", userErrorMessage(err))
 		return
 	}
-	redirectLive(w, r, fmt.Sprintf(
+	redirectLiveTujuan(w, r, fmt.Sprintf(
 		"Tujuan “%s” disimpan. Stream key tersimpan terenkripsi dan hanya tampil 4 karakter terakhirnya (%s).",
 		d.Name, d.KeyMasked), "")
 }
@@ -639,7 +639,7 @@ func (s *Server) destinationUpdate(w http.ResponseWriter, r *http.Request) {
 	}
 	id, ok := pathID(r)
 	if !ok {
-		redirectLive(w, r, "", "Tujuan tidak ditemukan.")
+		redirectLiveTujuan(w, r, "", "Tujuan tidak ditemukan.")
 		return
 	}
 	var err error
@@ -653,10 +653,10 @@ func (s *Server) destinationUpdate(w http.ResponseWriter, r *http.Request) {
 			r.PostFormValue("stream_key_baru"))
 	}
 	if err != nil {
-		redirectLive(w, r, "", userErrorMessage(err))
+		redirectLiveTujuan(w, r, "", userErrorMessage(err))
 		return
 	}
-	redirectLive(w, r,
+	redirectLiveTujuan(w, r,
 		"Tujuan disimpan. Stream yang sedang live tetap memakai alamat/key lama; perubahan berlaku saat start atau restart berikutnya.", "")
 }
 
@@ -666,19 +666,19 @@ func (s *Server) destinationDelete(w http.ResponseWriter, r *http.Request) {
 	}
 	id, ok := pathID(r)
 	if !ok {
-		redirectLive(w, r, "", "Tujuan tidak ditemukan.")
+		redirectLiveTujuan(w, r, "", "Tujuan tidak ditemukan.")
 		return
 	}
 	d, err := s.destinations.Get(id)
 	if err != nil {
-		redirectLive(w, r, "", userErrorMessage(err))
+		redirectLiveTujuan(w, r, "", userErrorMessage(err))
 		return
 	}
 	if err := s.destinations.Delete(id); err != nil {
-		redirectLive(w, r, "", userErrorMessage(err))
+		redirectLiveTujuan(w, r, "", userErrorMessage(err))
 		return
 	}
-	redirectLive(w, r, fmt.Sprintf("Tujuan “%s” dihapus.", d.Name), "")
+	redirectLiveTujuan(w, r, fmt.Sprintf("Tujuan “%s” dihapus.", d.Name), "")
 }
 
 // ---------- halaman Riwayat (tab Live) ----------
@@ -711,7 +711,11 @@ type runView struct {
 	YouTubeChannel string
 }
 
-const riwayatPerPage = 50
+// livePerPage batas kartu per halaman tab Live (aktif/terjadwal/
+// riwayat), supaya daftar panjang tidak memanjang di HP.
+const livePerPage = 12
+
+const riwayatPerPage = livePerPage
 
 // formatAppTime "22 Des 2026, 18.45 WIB" di zona aplikasi.
 func formatAppTime(rfc3339 string, loc *time.Location) string {

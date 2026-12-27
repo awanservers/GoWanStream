@@ -329,7 +329,7 @@
 
   // ---------- load-more offset + append ----------
   // Klik Tampilkan Lebih Banyak mengambil chunk berikutnya
-  // (mulai=60, 120, ... tanpa cap total) sebagai fragmen kartu dan
+  // (mulai=24, 48, ... tanpa cap total) sebagai fragmen kartu dan
   // menempelkannya ke daftar; pilihan checkbox yang sudah dicentang
   // tidak hilang. Tanpa JS / fetch gagal, link-nya tetap membuka
   // chunk itu sebagai halaman penuh.

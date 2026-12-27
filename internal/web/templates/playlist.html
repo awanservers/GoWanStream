@@ -33,8 +33,7 @@
     <form method="get" action="/playlist" class="inline-form grow">
       <input type="hidden" name="jenis" value="judul">
       <input type="hidden" name="detail" value="{{$d.ID}}">
-      <label class="search-box"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="text" name="cari" value="{{$d.Search}}" placeholder="Cari judul, deskripsi, atau tag..." aria-label="Cari judul"></label>
-      <button class="btn btn-ghost btn-sm" type="submit">Cari</button>
+      <label class="search-box"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="text" name="cari" value="{{$d.Search}}" placeholder="Cari judul, deskripsi, atau tag..." aria-label="Cari judul" data-auto-search></label>
     </form>
     <button type="button" class="btn btn-indigo btn-sm" data-open-judul-baru>Tambah Manual</button>
     <a class="btn btn-ghost btn-sm" href="/playlist/{{$d.ID}}/judul/template">Unduh Template</a>
@@ -122,20 +121,26 @@
   </div>
   {{end}}
   {{end}}
+  {{if gt $d.TotalPages 1}}
+  <div class="pagination">
+    {{if $d.PrevHref}}<a class="btn btn-ghost btn-sm" href="{{$d.PrevHref}}">← Sebelumnya</a>{{end}}
+    <span class="asset-meta">Halaman {{$d.Page}} dari {{$d.TotalPages}} ({{$d.Total}} item)</span>
+    {{if $d.NextHref}}<a class="btn btn-ghost btn-sm" href="{{$d.NextHref}}">Berikutnya →</a>{{end}}
+  </div>
+  {{end}}
 </section>
 {{else}}
 <div class="toolbar koleksi-toolbar">
   <form method="get" action="/playlist" class="inline-form koleksi-search">
     <input type="hidden" name="jenis" value="{{$p.Kind}}">
     <input type="hidden" name="tampilan" value="{{$p.View}}">
-    <label class="search-box"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="text" name="cari" value="{{$p.Search}}" placeholder="{{$p.SearchLabel}}" aria-label="{{$p.SearchLabel}}"></label>
+    <label class="search-box"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="text" name="cari" value="{{$p.Search}}" placeholder="{{$p.SearchLabel}}" aria-label="{{$p.SearchLabel}}" data-auto-search></label>
     <select name="urut" aria-label="Urutkan koleksi" data-auto-submit>
       <option value="az"{{if eq $p.Sort "az"}} selected{{end}}>Nama A-Z</option>
       <option value="za"{{if eq $p.Sort "za"}} selected{{end}}>Nama Z-A</option>
       <option value="terbaru"{{if eq $p.Sort "terbaru"}} selected{{end}}>Terbaru</option>
       <option value="terlama"{{if eq $p.Sort "terlama"}} selected{{end}}>Terlama</option>
     </select>
-    <button class="btn btn-ghost btn-sm" type="submit">Terapkan</button>
   </form>
   <div class="toolbar-right">
     <button type="button" class="btn btn-indigo" data-open-buat>{{$p.CreateLabel}}</button>
@@ -185,6 +190,13 @@
   </article>
   {{end}}
 </div>
+{{if gt $p.TotalPages 1}}
+<div class="pagination">
+  {{if $p.PrevHref}}<a class="btn btn-ghost btn-sm" href="{{$p.PrevHref}}">← Sebelumnya</a>{{end}}
+  <span class="asset-meta">Halaman {{$p.Page}} dari {{$p.TotalPages}} ({{$p.Total}} koleksi)</span>
+  {{if $p.NextHref}}<a class="btn btn-ghost btn-sm" href="{{$p.NextHref}}">Berikutnya →</a>{{end}}
+</div>
+{{end}}
 {{else}}
 <section class="card empty empty-dashed">
   <p class="t">{{if $p.Search}}Tidak ada koleksi yang cocok{{else}}Belum ada {{if eq $p.Kind "video"}}Video Playlist{{else if eq $p.Kind "muxing"}}Muxing Playlist{{else if eq $p.Kind "judul"}}grup judul{{else}}grup thumbnail{{end}}{{end}}</p>
@@ -210,8 +222,15 @@
         <input type="text" id="koleksi-nama" name="nama" maxlength="80" required placeholder="mis. Ambient Malam">
       </div>
       {{if eq $p.Kind "muxing"}}<p class="hint muxing-note">Video diputar berulang (loop), audio berurutan. Mode putar (Loop/Urut, Loop/Acak, Tanpa Loop) dipilih di stream/jadwal; tanpa loop live selesai saat audio habis.</p>{{end}}
-      <div class="picker-grid{{if eq $p.Kind "muxing"}} picker-two{{end}}">
-        <section class="picker picker-video" data-picker="video">
+      {{if eq $p.Kind "muxing"}}
+      <div data-tab-root data-tab-awal="video">
+      <nav class="js-tabs" role="tablist" aria-label="Bagian muxing">
+        <button type="button" class="pill-tab active" role="tab" aria-selected="true" data-tab-btn="video">Video</button>
+        <button type="button" class="pill-tab" role="tab" aria-selected="false" data-tab-btn="audio">Audio</button>
+      </nav>
+      {{end}}
+      <div class="picker-grid">
+        <section class="picker picker-video" data-picker="video"{{if eq $p.Kind "muxing"}} data-tab-panel="video"{{end}}>
           <h3 class="picker-title title-video">Pilih Video</h3>
           <div class="picker-tools">
             <select data-filter-folder aria-label="Filter folder video">
@@ -254,7 +273,7 @@
           <div data-hidden-inputs></div>
         </section>
         {{if eq $p.Kind "muxing"}}
-        <section class="picker picker-audio" data-picker="audio">
+        <section class="picker picker-audio" data-picker="audio" data-tab-panel="audio" hidden>
           <h3 class="picker-title title-audio">Pilih Audio</h3>
           <div class="picker-tools">
             <select data-filter-folder aria-label="Filter folder audio">
@@ -291,6 +310,7 @@
         </section>
         {{end}}
       </div>
+      {{if eq $p.Kind "muxing"}}</div>{{end}}
     </div>
     <div class="modal-foot">
       <button type="button" class="btn btn-ghost" data-close>Batal</button>

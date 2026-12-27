@@ -1,5 +1,13 @@
 {{define "content"}}
 {{$b := .Beranda}}
+<div data-tab-root data-tab-url data-tab-awal="ringkasan">
+<nav class="js-tabs" role="tablist" aria-label="Bagian beranda">
+  <button type="button" class="pill-tab active" role="tab" aria-selected="true" data-tab-btn="ringkasan">Ringkasan</button>
+  <button type="button" class="pill-tab" role="tab" aria-selected="false" data-tab-btn="jadwal">Jadwal</button>
+  <button type="button" class="pill-tab" role="tab" aria-selected="false" data-tab-btn="aset">Aset &amp; Disk</button>
+  <button type="button" class="pill-tab" role="tab" aria-selected="false" data-tab-btn="riwayat">Riwayat &amp; Server</button>
+</nav>
+<div class="tab-panel-stack" data-tab-panel="ringkasan">
 <section class="card">
   <div class="section-head">
     <h2><span class="sec-icon tint-blue" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></span>Status Stream</h2>
@@ -34,6 +42,7 @@
     </li>
     {{end}}
   </ul>
+  {{if .Beranda.LiveMore}}<p class="empty-line">Dan {{.Beranda.LiveMore}} stream live lainnya. <a href="/live">Lihat semua di Live</a></p>{{end}}
   {{else if .Beranda.StreamCount}}
   <p class="empty-line">Tidak ada stream yang live sekarang. Mulai dari halaman <a href="/live">Live</a> atau buat <a href="/live?tab=terjadwal">jadwal</a> supaya live berjalan otomatis.</p>
   {{else}}
@@ -51,6 +60,8 @@
   </div>
 </section>
 
+</div>
+<div class="tab-panel-stack" data-tab-panel="jadwal" hidden>
 <section class="card">
   <div class="section-head">
     <h2>Jadwal terdekat</h2>
@@ -73,6 +84,8 @@
   {{end}}
 </section>
 
+</div>
+<div class="tab-panel-stack" data-tab-panel="aset" hidden>
 <section class="card">
   <div class="section-head">
     <h2>Aset dan playlist</h2>
@@ -106,6 +119,8 @@
   <div class="kv"><span class="k">Sisa disk folder data</span><span class="v">{{if .Beranda.DiskFree}}{{.Beranda.DiskFree}}{{else}}tidak terbaca{{end}}</span></div>
 </section>
 
+</div>
+<div class="tab-panel-stack" data-tab-panel="riwayat" hidden>
 <section class="card">
   <div class="section-head">
     <h2>Riwayat terakhir</h2>
@@ -134,4 +149,6 @@
   <div class="kv"><span class="k">Zona waktu aplikasi</span><span class="v">{{.Beranda.Timezone}}</span></div>
   <div class="kv"><span class="k">Versi</span><span class="v">v{{.Version}}{{if .Commit}} · {{.Commit}}{{end}}</span></div>
 </section>
+</div>
+</div>
 {{end}}

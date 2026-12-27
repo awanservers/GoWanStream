@@ -98,7 +98,9 @@
     facebook: "rtmps://live-api-s.facebook.com:443/rtmp/",
   };
   document.querySelectorAll("form[data-platform-form]").forEach(function (form) {
-    var platform = form.querySelector("[data-platform]");
+    // select[...] wajib: option tujuan tersimpan juga ber-
+    // data-platform dan mendahului select-nya di DOM.
+    var platform = form.querySelector("select[data-platform]");
     var url = form.querySelector("[data-platform-url]");
     var key = form.querySelector('input[name="stream_key"]');
     var saved = form.querySelector("[data-saved-dest]");
@@ -141,11 +143,16 @@
     var toggle = form.querySelector("[data-yt-toggle]");
     var block = form.querySelector("[data-yt-block]");
     if (!section || !toggle || !block) return;
-    var platform = form.querySelector("[data-platform]");
+    var platform = form.querySelector("select[data-platform]");
     var url = form.querySelector("[data-platform-url]");
     var key = form.querySelector('input[name="stream_key"]');
     var saved = form.querySelector("[data-saved-dest]");
     var required = block.querySelectorAll("[data-yt-required]");
+    // Tombol tab YouTube API modal: ikut sembunyi saat section
+    // disembunyikan (platform Facebook/Custom), supaya tab-nya
+    // tidak membuka panel kosong.
+    var tabRoot = form.querySelector("[data-tab-root]");
+    var ytTabBtn = form.querySelector('[data-tab-btn="youtube"]');
     var adsToggle = block.querySelector("[data-yt-ads-toggle]");
     var adsInterval = block.querySelector("[data-yt-ads-interval]");
     var title = block.querySelector("[data-yt-title]");
@@ -160,6 +167,14 @@
     function applyYT() {
       var show = platformIsYouTube();
       section.hidden = !show;
+      if (ytTabBtn) {
+        ytTabBtn.hidden = !show;
+        ytTabBtn.disabled = !show;
+      }
+      if (!show && tabRoot && tabRoot._activateTab &&
+          tabRoot.getAttribute("data-tab-aktif") === "youtube") {
+        tabRoot._activateTab("tujuan", false);
+      }
       if (!show) toggle.checked = false;
       var on = show && toggle.checked;
       block.hidden = !on;

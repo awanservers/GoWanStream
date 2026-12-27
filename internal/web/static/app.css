@@ -1333,3 +1333,66 @@ a.live-folder { flex-direction: column; align-items: flex-start; gap: 2px; color
 @media (max-width: 640px) {
   .yt-grid { grid-template-columns: 1fr; }
 }
+
+/* ---------- audit visual 2026-12-27: tab + tidak memanjang ---------- */
+/* Bar tab generik (halaman + modal): satu baris, geser horizontal
+   di HP, tidak membungkus ke baris kedua. */
+.js-tabs {
+  display: flex; gap: 10px; flex-wrap: nowrap; overflow-x: auto;
+  padding-bottom: 4px; margin-bottom: 16px; scrollbar-width: thin;
+}
+.js-tabs .pill-tab { flex: 0 0 auto; cursor: pointer; font: inherit; }
+[data-tab-panel][hidden] { display: none !important; }
+.tab-panel-stack { display: flex; flex-direction: column; gap: 18px; }
+.tab-panel-stack > .card { margin: 0; }
+/* Tab di dalam modal menempel di bawah kepala modal saat gulung. */
+.modal .js-tabs {
+  position: sticky; top: 0; z-index: 1;
+  background: #1E2A3D; padding-top: 2px; margin-bottom: 14px;
+}
+/* Tab garis bawah (jenis aset/live) tidak membungkus di HP. */
+.tabs-underline { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; }
+.tabs-underline .tab, .tabs-underline .tab-live { flex: 0 0 auto; white-space: nowrap; }
+/* Badge terkunci tidak meluber keluar kartu sempit di HP. */
+.badge-locked {
+  max-width: calc(100% - 16px); white-space: normal;
+  overflow-wrap: anywhere; line-height: 1.35;
+}
+/* Folder banyak: satu baris geser horizontal, bukan grid memanjang. */
+.folder-grid {
+  display: flex; flex-wrap: nowrap; overflow-x: auto;
+  padding-bottom: 6px; scrollbar-width: thin;
+}
+.folder-grid .folder-card { flex: 0 0 240px; }
+.live-folders {
+  display: flex; flex-wrap: nowrap; overflow-x: auto; gap: 12px;
+  padding-bottom: 16px; scrollbar-width: thin;
+}
+.live-folders .folder-card { flex: 0 0 240px; }
+@media (max-width: 760px) {
+  .folder-grid .folder-card, .live-folders .folder-card { flex-basis: 200px; }
+}
+/* Pager daftar panjang: rapat, satu baris, geser bila sempit. */
+.pagination {
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+  margin-top: 16px;
+}
+
+/* ---------- fixer audit visual: HP tidak memanjang ---------- */
+/* Tombol tab yang disembunyikan JS (mis. YouTube API saat platform
+   bukan YouTube) benar-benar hilang, bukan inline-flex. */
+.pill-tab[hidden] { display: none !important; }
+@media (max-width: 860px) {
+  /* Pill tab rapat di HP: 4 tab modal (Sumber/Tujuan/YouTube API/
+     Jadwal) muat satu baris 390px tanpa geser. */
+  .js-tabs { gap: 4px; }
+  .js-tabs .pill-tab { padding: 6px 8px; min-height: 40px; gap: 6px; }
+}
+@media (max-width: 720px) {
+  /* Thumb kosong kartu terjadwal: strip kecil di HP, bukan kotak
+     16:9 besar; badge DIJEDA overlay tetap terlihat. Desktop
+     tetap 16:9. */
+  .session-thumb-kosong .session-thumb-empty {
+    aspect-ratio: auto; height: 56px; font-size: 18px;
+  }
+}
