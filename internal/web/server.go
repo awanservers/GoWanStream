@@ -378,7 +378,7 @@ type menuItem struct {
 	Path  string
 	Label string
 	// ShortLabel label bottom nav HP bila Label kepanjangan untuk
-	// 8 menu sebaris; kosong = pakai Label.
+	// 6 menu sebaris; kosong = pakai Label.
 	ShortLabel string
 	Icon       template.HTML
 	Active     bool
@@ -406,10 +406,6 @@ var menus = []menuItem{
 		Icon: icon(`<path d="M8 6h13M8 12h13M8 18h13"/><path d="M3.5 6h.01M3.5 12h.01M3.5 18h.01"/>`)},
 	{Key: "live", Path: "/live", Label: "Live",
 		Icon: icon(`<circle cx="12" cy="12" r="2"/><path d="M7.5 7.5a6.4 6.4 0 0 0 0 9M16.5 7.5a6.4 6.4 0 0 1 0 9M5 5a10 10 0 0 0 0 14M19 5a10 10 0 0 1 0 14"/>`)},
-	{Key: "jadwal", Path: "/live?tab=terjadwal", Label: "Jadwal",
-		Icon: icon(`<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>`)},
-	{Key: "riwayat", Path: "/live?tab=riwayat", Label: "Riwayat",
-		Icon: icon(`<path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/><path d="M12 8v4l3 2"/>`)},
 	{Key: "youtube-api", Path: "/youtube-api", Label: "YouTube API", ShortLabel: "YT API",
 		Icon: icon(`<rect x="2.5" y="5" width="19" height="14" rx="4"/><path d="m10 9.5 5 2.5-5 2.5z"/>`)},
 	{Key: "pengaturan", Path: "/pengaturan", Label: "Pengaturan", ShortLabel: "Atur",

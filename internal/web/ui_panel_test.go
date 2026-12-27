@@ -7,7 +7,7 @@ import (
 )
 
 // Rombak UI sesuai panel acuan (audit 2026-12-26): shell topbar +
-// sidebar Kecilkan, segmented File Media/Koleksi, tab underline
+// sidebar Kecilkan + profil bawah, tab underline
 // aset, pill tab playlist, tab pengaturan, login gradasi. Fungsi
 // tidak berubah; tes ini mengunci penanda tampilannya saja.
 func TestUIPanelShellDanHalaman(t *testing.T) {
@@ -23,7 +23,7 @@ func TestUIPanelShellDanHalaman(t *testing.T) {
 			"Penggunaan Disk", "/static/shell.js",
 		},
 		"/aset": {
-			"segmented", "File Media", "Koleksi", "tabs-underline",
+			"tabs-underline",
 			"tab-video active", "tab-audio", "tab-gambar",
 			"data-open-upload", "UPLOAD", "GDRIVE", "Folder Baru",
 			"view-toggle", "File di Luar Folder", "modal-upload", "modal-import",
@@ -32,12 +32,12 @@ func TestUIPanelShellDanHalaman(t *testing.T) {
 		"/aset?jenis=audio":  {"tab-audio active", "kind-audio", "Upload Audio"},
 		"/aset?jenis=gambar": {"tab-gambar active", "kind-gambar", "Upload Gambar"},
 		"/playlist": {
-			"segmented", "seg-indigo active", "pill-tab pill-video active",
+			"pill-tab pill-video active",
 			"Video Playlist", "menu-playlist active",
 		},
 		"/live":       {"menu-live active"},
-		"/jadwal":     {"menu-jadwal active"},
-		"/riwayat":    {"menu-riwayat active"},
+		"/jadwal":     {"menu-live active", "accent-live"},
+		"/riwayat":    {"menu-live active", "accent-live"},
 		"/pengaturan": {"js-tabs", "menu-pengaturan active"},
 	}
 	for path, mau := range halaman {
@@ -48,6 +48,20 @@ func TestUIPanelShellDanHalaman(t *testing.T) {
 		for _, s := range mau {
 			if !strings.Contains(body, s) {
 				t.Errorf("GET %s tidak memuat %q", path, s)
+			}
+		}
+		// Jadwal/Riwayat hanya tab di menu Live, tanpa menu
+		// sidebar/bottom-nav sendiri.
+		for _, s := range []string{"menu-jadwal", "menu-riwayat", "segmented", "logout-btn"} {
+			if strings.Contains(body, s) {
+				t.Errorf("GET %s masih memuat menu sidebar %q", path, s)
+			}
+		}
+		// Profil bawah sidebar: avatar + username + menu
+		// Pengaturan/Keluar; topbar tanpa tombol keluar.
+		for _, s := range []string{"profil-avatar", "profil-menu", "profil-keluar"} {
+			if !strings.Contains(body, s) {
+				t.Errorf("GET %s tidak memuat profil %q", path, s)
 			}
 		}
 		// Tanpa blok profil bawah sidebar gaya lama.
@@ -110,5 +124,26 @@ func TestUploadThumbnailTanpaBMP(t *testing.T) {
 	}
 	if !strings.Contains(html, "JPG/PNG/WEBP/GIF, maksimal") {
 		t.Error("hint upload thumbnail harus menyebut JPG/PNG/WEBP/GIF saja")
+	}
+}
+
+// Bookmark lama segmented File Media/Koleksi tetap mengarah menu
+// yang benar.
+func TestRedirectViewLama(t *testing.T) {
+	e := newBerandaEnv(t)
+	c := newClient(t)
+	e.setupAdmin(t, c)
+	for path, mau := range map[string]string{
+		"/aset?view=koleksi":   "/playlist",
+		"/playlist?view=file":  "/aset",
+		"/playlist?view=media": "/aset",
+	} {
+		resp, _ := do(t, c, "GET", e.srv.URL+path, nil)
+		if resp.StatusCode != http.StatusSeeOther {
+			t.Errorf("GET %s = %d, mau 303", path, resp.StatusCode)
+		}
+		if loc := resp.Header.Get("Location"); loc != mau {
+			t.Errorf("GET %s Location %q, mau %q", path, loc, mau)
+		}
 	}
 }

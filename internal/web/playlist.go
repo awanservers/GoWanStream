@@ -19,8 +19,8 @@ import (
 	"github.com/awanservers/GoWanStream/internal/playlists"
 )
 
-// Halaman Koleksi (fase Playlist paritas panel acuan): segmented
-// File Media/Koleksi di Aset, pill tab 4 jenis (Video/Muxing/
+// Halaman Koleksi (fase Playlist paritas panel acuan): menu
+// Playlist langsung Koleksi, pill tab 4 jenis (Video/Muxing/
 // Judul/Thumbnail Playlist), toolbar search/sort/grid-list, modal
 // buat/edit gaya panel acuan, detail grup judul + thumbnail.
 // Menu Playlist sidebar tetap mengarah ke sini.
@@ -335,6 +335,11 @@ func (s *Server) pickerAssets(kind string, used map[int64]bool) ([]pickerAsset, 
 }
 
 func (s *Server) playlistPage(w http.ResponseWriter, r *http.Request) {
+	// Bookmark lama segmented: ?view=file/media membuka menu Aset.
+	if v := r.URL.Query().Get("view"); v == "file" || v == "media" || v == "file-media" {
+		http.Redirect(w, r, "/aset", http.StatusSeeOther)
+		return
+	}
 	sess := sessionFrom(r)
 	q := r.URL.Query()
 	kind := q.Get("jenis")

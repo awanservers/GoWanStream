@@ -21,7 +21,7 @@ Tech stack: Go (server-rendered, tanpa framework JS), SQLite murni Go
 - Lonceng notifikasi: kegagalan 24 jam terakhir, stream yang live,
   jadwal terdekat.
 
-### Aset — File Media
+### Aset
 
 - Tab Video / Audio / Images, masing-masing dengan folder sendiri
   (buat, rename, hapus, breadcrumb, drag file masuk/keluar folder).
@@ -35,7 +35,7 @@ Tech stack: Go (server-rendered, tanpa framework JS), SQLite murni Go
   streaming ke disk, perlindungan SSRF ketat. Link harus publik
   (anyone-with-link); lihat Batas saat ini.
 
-### Aset — Koleksi
+### Playlist (Koleksi)
 
 Empat jenis playlist, dengan pencarian, pengurutan, dan tampilan
 grid/list. Playlist/grup yang sedang dipakai live atau jadwal terkunci
@@ -58,8 +58,9 @@ secara manual.
 
 Tiga tab — **Sesi Aktif**, **Terjadwal**, **Riwayat** — dengan statistik
 Total / Sedang Live / Terjadwal / Riwayat, pencarian, filter mode,
-pengurutan, dan tampilan grid/list persisten. Menu Jadwal dan Riwayat di
-sidebar membuka tab yang sama.
+pengurutan, dan tampilan grid/list persisten. Jadwal dan Riwayat
+adalah tab di menu ini, tanpa menu sidebar sendiri; alamat lama
+`/jadwal` dan `/riwayat` tetap membuka tab terkait.
 
 - **Folder live**: kelompokkan sesi aktif, jadwal, dan riwayat ke folder
   (buat/rename/hapus; folder berisi tidak bisa dihapus, entri dipindah

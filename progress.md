@@ -2016,4 +2016,14 @@ Repo lokal saja; TANPA repo GitHub/push/rilis/deploy (Task 12).
     Facebook/Custom, fokus auto-search, pager halaman 2.
 
 ## Rilis v0.6.0 — audit visual semua menu (2026-12-27)
-- ⏳ Bump versi default 0.6.0-dev + CHANGELOG v0.6.0 (audit visual: menu/modal ber-tab, pagination 12, chunk Aset 24, filter auto-apply + fokus pulih, overflow HP 0). Commit lokal saja; push main, pantau CI, dan tag v0.6.0 oleh koordinator.
+- ✅ Bump versi default 0.6.0-dev + CHANGELOG v0.6.0 (audit visual: menu/modal ber-tab, pagination 12, chunk Aset 24, filter auto-apply + fokus pulih, overflow HP 0). Tes akhir lokal gofmt/vet bersih, 312 PASS 0 FAIL 0 SKIP 13 paket, JS 24/24. Push main satu commit 5ee8a1d (146 berkas, CI jalan sekali), CI hijau run 52102637559 durasi 386 dtk (v0.5.0: 429 dtk), tag v0.6.0, Release hijau run 52103401383 durasi 418 dtk: binary linux/amd64 16.404.640 B + SHA256SUMS.txt, image ghcr.io/awanservers/gowanstream:0.6.0 = latest amd64 saja digest sama terverifikasi anonim. Deploy QA oleh parent.
+
+## Rampingkan shell: menu dobel + profil (2026-12-27, perintah user)
+- Menu Jadwal/Riwayat dihapus dari sidebar + bottom nav (sudah tab di Live); sidebar tinggal 6 menu. Route lama /jadwal + /riwayat tetap membuka tab terkait dengan aksen Live.
+- Segmented File Media/Koleksi dihapus dari Aset + Playlist; Aset langsung tab Video/Audio/Images, Playlist langsung Koleksi 4 jenis. Bookmark lama ?view=koleksi -> /playlist, ?view=file/media -> /aset (303, tes TestRedirectViewLama).
+- Tombol Keluar merah dihapus dari topbar; profil bawah sidebar (avatar inisial + username + versi) diklik membuka menu Pengaturan + Keluar, sidebar kecil avatar saja, HP avatar di topbar mobile. Menu profil tanpa box-shadow (aturan anti-slop, tes TestHeaderKeamanan).
+- README judul menu Aset/Playlist (Koleksi) + CHANGELOG Belum rilis. Screenshot beranda/live/aset/koleksi/profil-menu/sidebar-kecil desktop + beranda HP diperbarui, overflowX 0, nav terbukti 6 menu.
+- Tes: gofmt/vet bersih, go test ./... 313 PASS 0 FAIL 0 SKIP 13 paket (web diulang sesudah fix shadow: 85 PASS), JS 24/24. Commit lokal saja, belum push/rilis/deploy.
+
+## Rilis v0.6.1 — perampingan shell (2026-12-27)
+- ⏳ Bump versi default 0.6.1-dev + CHANGELOG v0.6.1. Tes akhir, push main sekali, CI, tag v0.6.1.

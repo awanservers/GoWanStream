@@ -178,6 +178,11 @@ func humanDuration(sec float64) string {
 const asetPageSize = 24
 
 func (s *Server) assetPage(w http.ResponseWriter, r *http.Request) {
+	// Bookmark lama segmented: ?view=koleksi membuka menu Playlist.
+	if r.URL.Query().Get("view") == "koleksi" {
+		http.Redirect(w, r, "/playlist", http.StatusSeeOther)
+		return
+	}
 	sess := sessionFrom(r)
 	q := r.URL.Query()
 	kind := q.Get("jenis")

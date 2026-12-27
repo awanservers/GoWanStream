@@ -3,6 +3,17 @@
 Semua perubahan penting GoWanStream dicatat di sini. Bagian per versi
 (`## vX.Y.Z`) dipakai workflow rilis sebagai GitHub Release notes.
 
+## v0.6.1
+
+- Menu Jadwal dan Riwayat dihapus dari sidebar (sudah jadi tab di
+  menu Live); alamat lama `/jadwal` dan `/riwayat` tetap membuka
+  tab terkait dengan aksen Live.
+- Tombol segmented File Media/Koleksi dihapus: menu Aset langsung
+  file media, menu Playlist langsung koleksi; alamat lama
+  `?view=koleksi`/`?view=file` tetap mengarah menu yang benar.
+- Tombol Keluar pindah dari topbar ke profil bawah sidebar
+  (avatar + username + versi, klik untuk Pengaturan/Keluar).
+
 ## v0.6.0
 
 - Audit visual semua menu: halaman panjang dipecah ber-tab —

@@ -27,9 +27,9 @@ import (
 //
 // Model lama dipertahankan: sesi = stream, terjadwal = schedule,
 // riwayat = runs, tujuan = destinations (platform preset + key
-// terenkripsi tampil ••••+4). Menu Jadwal/Riwayat sidebar mengarah
-// ke tab terkait; route lama /jadwal dan /riwayat tetap membuka
-// tab yang sama. Keputusan perilaku §12 tidak diubah: stop manual
+// terenkripsi tampil ••••+4). Jadwal/Riwayat hanya tab di menu
+// Live (tanpa menu sidebar sendiri); route lama /jadwal dan
+// /riwayat tetap membuka tab yang sama dengan aksen Live. Keputusan perilaku §12 tidak diubah: stop manual
 // menang, start manual tidak diambil alih, failed tidak dihidupkan
 // scheduler, edit saat live berlaku berikutnya, satu tujuan satu
 // live, jadwal terlewat >10 menit dilewati tercatat.

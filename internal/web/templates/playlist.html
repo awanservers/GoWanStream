@@ -1,11 +1,5 @@
 {{define "content"}}
 {{$p := .Playlist}}
-<div class="page-tools">
-  <nav class="segmented" aria-label="File media atau koleksi">
-    <a href="/aset" class="seg seg-green">File Media</a>
-    <a href="/playlist" class="seg seg-indigo active" aria-current="page">Koleksi</a>
-  </nav>
-</div>
 <nav class="pill-tabs" aria-label="Jenis playlist">
   {{range $p.Tabs}}<a href="/playlist?jenis={{.Kind}}" class="pill-tab pill-{{.Kind}}{{if .Active}} active{{end}}"{{if .Active}} aria-current="page"{{end}}>{{.Label}} <span class="pill-count">{{.Count}}</span></a>
   {{end}}
@@ -262,7 +256,7 @@
               </label>
             </li>
             {{else}}
-            <li class="picker-empty">Belum ada video. Upload dulu di <a href="/aset?jenis=video">File Media</a>.</li>
+            <li class="picker-empty">Belum ada video. Upload dulu di <a href="/aset?jenis=video">Aset</a>.</li>
             {{end}}
           </ul>
           <div class="order-panel">
@@ -298,7 +292,7 @@
               </label>
             </li>
             {{else}}
-            <li class="picker-empty">Belum ada audio. Upload dulu di <a href="/aset?jenis=audio">File Media</a>.</li>
+            <li class="picker-empty">Belum ada audio. Upload dulu di <a href="/aset?jenis=audio">Aset</a>.</li>
             {{end}}
           </ul>
           <div class="order-panel">

@@ -1,11 +1,5 @@
 {{define "content"}}
 {{$a := .Aset}}
-<div class="page-tools">
-  <nav class="segmented" aria-label="File media atau koleksi">
-    <a href="/aset" class="seg seg-green active" aria-current="page">File Media</a>
-    <a href="/playlist" class="seg seg-indigo">Koleksi</a>
-  </nav>
-</div>
 <nav class="tabs tabs-underline" aria-label="Jenis aset">
   {{range $a.Tabs}}<a href="/aset?jenis={{.Kind}}&urut={{$a.Sort}}&tampilan={{$a.View}}" class="tab tab-{{.Kind}}{{if .Active}} active{{end}}"{{if .Active}} aria-current="page"{{end}}>{{.Label}} <span class="tab-count">{{.Count}}</span></a>
   {{end}}
