@@ -24,7 +24,7 @@ func (s *Store) enqueueProbe(assetID int64) {
 	}
 	s.probeQueued[assetID] = true
 	s.probeMu.Unlock()
-	s.wg.Add(1)
+	s.probePending.Add(1)
 	select {
 	case s.queue <- assetID:
 	default:
@@ -33,7 +33,7 @@ func (s *Store) enqueueProbe(assetID int64) {
 			case s.queue <- assetID:
 			case <-s.ctx.Done():
 				s.unqueueProbe(assetID)
-				s.wg.Done()
+				s.probePending.Add(-1)
 			}
 		}()
 	}
@@ -70,7 +70,7 @@ func (s *Store) probeWorker() {
 		case assetID := <-s.queue:
 			s.processProbe(assetID)
 			s.unqueueProbe(assetID)
-			s.wg.Done()
+			s.probePending.Add(-1)
 		}
 	}
 }

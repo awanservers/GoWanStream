@@ -24,9 +24,9 @@ const MaxDirectImageBytes = 20 << 20 // 20 MiB
 func (s *Store) CreateGambarUpload(filename string, r io.Reader) (Asset, error) {
 	name := cleanDisplayName(filename)
 	ext := strings.ToLower(strings.TrimPrefix(filepath.Ext(name), "."))
-	if !extByKind[KindGambar][ext] {
+	if !uploadExtByKind[KindGambar][ext] {
 		return Asset{}, &ErrValidation{fmt.Sprintf(
-			"“%s” bukan file gambar. Pakai JPG, PNG, WEBP, GIF, atau BMP.", name)}
+			"“%s” bukan file gambar. Pakai JPG, JPEG, PNG, WEBP, atau GIF.", name)}
 	}
 	diskID, err := randomID()
 	if err != nil {

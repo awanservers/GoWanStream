@@ -25,7 +25,8 @@ func TestUIStreamHibShellDanHalaman(t *testing.T) {
 		"/aset": {
 			"segmented", "File Media", "Koleksi", "tabs-underline",
 			"tab-video active", "tab-audio", "tab-gambar",
-			`id="upload-btn"`, "Folder Baru", "folder-grid",
+			"data-open-upload", "UPLOAD", "GDRIVE", "Folder Baru",
+			"view-toggle", "File di Luar Folder", "modal-upload", "modal-import",
 			`id="aset-cari"`, `id="aset-urut"`, "menu-aset active",
 		},
 		"/aset?jenis=audio":  {"tab-audio active", "kind-audio", "Upload Audio"},

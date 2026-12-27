@@ -62,7 +62,7 @@ func TestAsetHalamanDanUploadAuthCSRF(t *testing.T) {
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("GET /aset = %d", resp.StatusCode)
 	}
-	for _, mau := range []string{"Video", "Audio", "Gambar", "Seret file"} {
+	for _, mau := range []string{"Video", "Audio", "Images", "Seret file", "UPLOAD", "GDRIVE", "Folder Baru"} {
 		if !strings.Contains(body, mau) {
 			t.Errorf("halaman aset tidak memuat %q", mau)
 		}

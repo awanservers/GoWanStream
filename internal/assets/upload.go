@@ -135,7 +135,7 @@ func (s *Store) InitUpload(userID int64, kind string, folderID *int64, filename 
 		return UploadSession{}, &ErrValidation{"Nama file kosong."}
 	}
 	ext := strings.ToLower(strings.TrimPrefix(filepath.Ext(name), "."))
-	if !extByKind[kind][ext] {
+	if !uploadExtByKind[kind][ext] {
 		return UploadSession{}, &ErrValidation{fmt.Sprintf(
 			"File .%s tidak cocok untuk tab %s. Ekstensi yang diterima: %s.",
 			ext, kindLabel(kind), strings.Join(sortedExts(kind), ", "))}
@@ -210,15 +210,10 @@ func kindLabel(kind string) string {
 }
 
 func sortedExts(kind string) []string {
-	var out []string
-	for ext := range extByKind[kind] {
-		out = append(out, "."+ext)
-	}
-	// Urutan tetap untuk pesan yang stabil.
-	for i := 1; i < len(out); i++ {
-		for j := i; j > 0 && out[j] < out[j-1]; j-- {
-			out[j], out[j-1] = out[j-1], out[j]
-		}
+	exts := UploadExts(kind)
+	out := make([]string, len(exts))
+	for i, ext := range exts {
+		out[i] = "." + ext
 	}
 	return out
 }

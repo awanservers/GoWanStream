@@ -526,22 +526,30 @@ func TestFolderCRUDDanPindahAset(t *testing.T) {
 		t.Errorf("RenameAsset: %v", err)
 	}
 	got, _ := ts.store.GetAsset(asset.ID)
-	if got.Name != "Judul Baru" {
-		t.Errorf("nama aset %q", got.Name)
+	if got.Name != "Judul Baru.mp4" {
+		t.Errorf("nama aset %q, mau ekstensi tetap Judul Baru.mp4", got.Name)
 	}
 	if err := ts.store.RenameAsset(asset.ID, " "); err == nil {
 		t.Errorf("rename aset kosong diterima")
 	}
-	// Hapus folder berisi aset: aset pindah ke tanpa folder, tidak ikut terhapus.
-	if err := ts.store.DeleteFolder(folder.ID); err != nil {
-		t.Fatalf("DeleteFolder: %v", err)
+	// Hapus folder berisi aset: DITOLAK pesan jelas, aset + folder utuh.
+	if err := ts.store.DeleteFolder(folder.ID); err == nil ||
+		!strings.Contains(err.Error(), "masih berisi 1 file") {
+		t.Fatalf("DeleteFolder berisi err=%v, mau ditolak masih berisi", err)
 	}
 	got, err = ts.store.GetAsset(asset.ID)
 	if err != nil {
 		t.Fatalf("aset ikut terhapus bersama folder: %v", err)
 	}
-	if got.FolderID != nil {
-		t.Errorf("folder aset sesudah folder dihapus: %v, mau nil", *got.FolderID)
+	if got.FolderID == nil || *got.FolderID != folder.ID {
+		t.Errorf("folder aset berubah sesudah hapus folder ditolak: %v", got.FolderID)
+	}
+	// Keluarkan aset, folder kosong baru bisa dihapus.
+	if err := ts.store.MoveAsset(asset.ID, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := ts.store.DeleteFolder(folder.ID); err != nil {
+		t.Fatalf("DeleteFolder kosong: %v", err)
 	}
 }
 
@@ -776,12 +784,12 @@ func TestProbeTSOffsetDanEkorKesiapan(t *testing.T) {
 		}
 		return isi
 	}
-	offset := ts.uploadUtuh(t, "video", "offset.ts", gen("offset.ts",
+	offset := ts.uploadUtuh(t, "video", "offset.mkv", gen("offset.ts",
 		"-f", "lavfi", "-i", "testsrc=duration=10:size=320x240:rate=25",
 		"-f", "lavfi", "-i", "sine=frequency=440:duration=10",
 		"-c:v", "libx264", "-g", "50", "-keyint_min", "50", "-sc_threshold", "0",
 		"-c:a", "aac", "-shortest", "-output_ts_offset", "10"), 8192)
-	ekor := ts.uploadUtuh(t, "video", "ekor.ts", gen("ekor.ts",
+	ekor := ts.uploadUtuh(t, "video", "ekor.mkv", gen("ekor.ts",
 		"-f", "lavfi", "-i", "testsrc=duration=3.4:size=320x240:rate=25",
 		"-f", "lavfi", "-i", "sine=frequency=440:duration=3.4",
 		"-c:v", "libx264", "-g", "250", "-keyint_min", "250", "-sc_threshold", "0",

@@ -3,6 +3,20 @@
 Semua perubahan penting GoWanStream dicatat di sini. Bagian per versi
 (`## vX.Y.Z`) dipakai workflow rilis sebagai GitHub Release notes.
 
+## v0.3.0
+
+- File Media mengikuti StreamHib: tab Video/Audio/Images dengan aksen
+  warna per jenis, pencarian, pengurutan, tampilan grid/list/detail
+  yang persisten, dan toolbar GDRIVE/Folder Baru/UPLOAD.
+- Folder kartu dengan breadcrumb, drag file masuk/keluar folder,
+  load-more tanpa batas, kartu file badge resolusi/ukuran/bitrate +
+  READY/BELUM READY + TERKUNCI SEDANG DIPAKAI, aksi massal
+  hapus/pindah, preview player, rename, dan download.
+- Upload modal bulk per jenis (chunked resume tetap) dan import
+  Google Drive/link langsung: file/folder rekursif terbatas, status
+  antre/jalan/selesai/gagal yang persisten, streaming ke disk, dan
+  perlindungan SSRF ketat.
+
 ## v0.2.0
 
 - Koleksi di dalam Aset mengikuti StreamHib: empat jenis playlist

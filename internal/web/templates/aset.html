@@ -7,7 +7,7 @@
   </nav>
 </div>
 <nav class="tabs tabs-underline" aria-label="Jenis aset">
-  {{range $a.Tabs}}<a href="/aset?jenis={{.Kind}}" class="tab tab-{{.Kind}}{{if .Active}} active{{end}}"{{if .Active}} aria-current="page"{{end}}>{{.Label}} <span class="tab-count">{{.Count}}</span></a>
+  {{range $a.Tabs}}<a href="/aset?jenis={{.Kind}}&urut={{$a.Sort}}&tampilan={{$a.View}}" class="tab tab-{{.Kind}}{{if .Active}} active{{end}}"{{if .Active}} aria-current="page"{{end}}>{{.Label}} <span class="tab-count">{{.Count}}</span></a>
   {{end}}
 </nav>
 
@@ -20,135 +20,336 @@
     <form method="post" action="/aset/pemberitahuan/{{.ID}}/tutup">
       <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
       <input type="hidden" name="jenis" value="{{$a.Kind}}">
-      <button class="btn btn-ghost" type="submit">Tutup</button>
+      <button class="btn btn-ghost btn-sm" type="submit">Tutup</button>
     </form>
   </div>
   {{end}}
 </section>
 {{end}}
 
-<section class="card kind-{{$a.Kind}}">
-  <h2>Upload {{if eq $a.Kind "video"}}video{{else if eq $a.Kind "audio"}}audio{{else}}gambar{{end}}</h2>
-  <p>Seret file ke kotak di bawah, atau klik untuk memilih. Bisa banyak file sekaligus, maksimal {{$a.MaxUploadText}} per file. Kalau koneksi putus di tengah, seret file yang sama lagi dan upload dilanjutkan dari titik terakhir. Sesudah upload, isi file diperiksa otomatis; file yang isinya tidak cocok akan ditolak dan alasannya tampil di halaman ini.</p>
-  <div id="dropzone" class="dropzone" tabindex="0" role="button" aria-label="Pilih atau seret file untuk diupload">
-    <p class="dz-title">Seret file ke sini</p>
-    <p class="dz-sub">atau klik untuk memilih file</p>
-  </div>
-  <input type="file" id="file-input" multiple accept="{{$a.Accept}}" hidden>
-  <div class="toolbar">
-    <button type="button" id="upload-btn" class="btn btn-upload">Upload {{if eq $a.Kind "video"}}Video{{else if eq $a.Kind "audio"}}Audio{{else}}Gambar{{end}}</button>
-  </div>
-  <div class="upload-target">
-    <label for="upload-folder">Simpan ke folder</label>
-    <select id="upload-folder">
-      <option value="">Tanpa folder</option>
-      {{range $a.Folders}}<option value="{{.ID}}"{{if .Active}} selected{{end}}>{{.Name}}</option>{{end}}
-    </select>
-  </div>
-  <ul id="upload-list" class="upload-list"></ul>
-</section>
-
-<section class="card kind-{{$a.Kind}}">
-  <h2>Folder</h2>
-  <div class="folder-bar folder-grid">
-    <a href="/aset?jenis={{$a.Kind}}" class="chip folder-card{{if eq $a.FolderFilter ""}} active{{end}}"><span class="folder-icon" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></span><span class="folder-name">Semua</span></a>
-    <a href="/aset?jenis={{$a.Kind}}&folder=0" class="chip folder-card{{if eq $a.FolderFilter "0"}} active{{end}}"><span class="folder-icon" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></span><span class="folder-name">Tanpa folder</span></a>
-    {{range $a.Folders}}<a href="/aset?jenis={{$a.Kind}}&folder={{.ID}}" class="chip folder-card{{if .Active}} active{{end}}"><span class="folder-icon" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></span><span class="folder-name">{{.Name}}</span> <span class="tab-count">{{.Count}}</span></a>
-    {{end}}
-  </div>
-  <form method="post" action="/aset/folder" class="inline-form">
-    <input type="hidden" name="csrf_token" value="{{.CSRF}}">
-    <input type="hidden" name="jenis" value="{{$a.Kind}}">
-    <input type="text" name="nama" placeholder="Nama folder baru" maxlength="80" required aria-label="Nama folder baru">
-    <button class="btn btn-slate" type="submit">Folder Baru</button>
-  </form>
-  {{if $a.SelectedID}}
-  <div class="folder-actions">
-    <form method="post" action="/aset/folder/{{$a.SelectedID}}/rename" class="inline-form">
-      <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+{{if $a.Imports}}
+<section class="card import-status" id="import-status" data-active="{{if $a.HasActiveImport}}1{{else}}0{{end}}" aria-label="Status import">
+  <h2>Import</h2>
+  {{range $a.Imports}}
+  <div class="notice-row import-row">
+    <span class="badge {{.BadgeClass}}">{{.StatusLabel}}</span>
+    <p class="import-text"><span class="import-url" title="{{.URL}}">{{.URL}}</span>{{if .Message}} — {{.Message}}{{end}} <span class="notice-date">{{.Date}}</span></p>
+    {{if not .Active}}<form method="post" action="/aset/import/{{.ID}}/tutup">
+      <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
       <input type="hidden" name="jenis" value="{{$a.Kind}}">
-      <input type="text" name="nama" value="{{$a.FolderName}}" maxlength="80" required aria-label="Nama folder">
-      <button class="btn btn-ghost" type="submit">Ganti nama folder</button>
-    </form>
-    <form method="post" action="/aset/folder/{{$a.SelectedID}}/hapus" data-confirm="Hapus folder ini? Aset di dalamnya pindah ke tanpa folder, tidak ikut terhapus.">
-      <input type="hidden" name="csrf_token" value="{{.CSRF}}">
-      <input type="hidden" name="jenis" value="{{$a.Kind}}">
-      <button class="btn btn-danger" type="submit">Hapus folder</button>
-    </form>
+      <input type="hidden" name="folder" value="{{$a.FolderFilter}}">
+      <input type="hidden" name="urut" value="{{$a.Sort}}">
+      <input type="hidden" name="tampilan" value="{{$a.View}}">
+      <button class="btn btn-ghost btn-sm" type="submit">Tutup</button>
+    </form>{{end}}
   </div>
   {{end}}
 </section>
+{{end}}
 
-<section class="card asset-card kind-{{$a.Kind}}">
-  <div class="toolbar toolbar-list">
-    <label class="search-box"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="text" id="aset-cari" placeholder="Cari nama file…" aria-label="Cari nama file"></label>
-    <select id="aset-urut" aria-label="Urutkan daftar">
-      <option value="">Urutan bawaan</option>
-      <option value="az">Nama A–Z</option>
-      <option value="za">Nama Z–A</option>
+<div class="aset-toolbar kind-{{$a.Kind}}">
+  <form method="get" action="/aset" class="aset-toolbar-left" id="aset-filter-form">
+    <input type="hidden" name="jenis" value="{{$a.Kind}}">
+    {{if $a.FolderFilter}}<input type="hidden" name="folder" value="{{$a.FolderFilter}}">{{end}}
+    <input type="hidden" name="tampilan" value="{{$a.View}}">
+    <label class="search-box"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="text" name="cari" id="aset-cari" value="{{$a.Search}}" placeholder="Cari nama file…" aria-label="Cari nama file"></label>
+    <select name="urut" id="aset-urut" aria-label="Urutkan daftar">
+      <option value="terbaru"{{if eq $a.Sort "terbaru"}} selected{{end}}>Terbaru</option>
+      <option value="terlama"{{if eq $a.Sort "terlama"}} selected{{end}}>Terlama</option>
+      <option value="nama-az"{{if eq $a.Sort "nama-az"}} selected{{end}}>Nama A–Z</option>
+      <option value="nama-za"{{if eq $a.Sort "nama-za"}} selected{{end}}>Nama Z–A</option>
     </select>
+  </form>
+  <div class="aset-toolbar-right">
+    <button type="button" class="btn btn-gdrive" data-open-import>GDRIVE</button>
+    <button type="button" class="btn btn-slate" data-open-folder-baru>Folder Baru</button>
+    <button type="button" class="btn btn-upload" data-open-upload>UPLOAD</button>
+    <nav class="view-toggle" aria-label="Tampilan daftar">
+      <a class="view-btn{{if eq $a.View "grid"}} active{{end}}" data-view-link="grid" href="/aset?jenis={{$a.Kind}}{{if $a.FolderFilter}}&folder={{$a.FolderFilter}}{{end}}{{if $a.Search}}&cari={{$a.Search}}{{end}}&urut={{$a.Sort}}&tampilan=grid" title="Grid" aria-label="Tampilan grid"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg></a>
+      <a class="view-btn{{if eq $a.View "list"}} active{{end}}" data-view-link="list" href="/aset?jenis={{$a.Kind}}{{if $a.FolderFilter}}&folder={{$a.FolderFilter}}{{end}}{{if $a.Search}}&cari={{$a.Search}}{{end}}&urut={{$a.Sort}}&tampilan=list" title="List" aria-label="Tampilan list"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></svg></a>
+      {{if ne $a.Kind "audio"}}<a class="view-btn{{if eq $a.View "detail"}} active{{end}}" data-view-link="detail" href="/aset?jenis={{$a.Kind}}{{if $a.FolderFilter}}&folder={{$a.FolderFilter}}{{end}}{{if $a.Search}}&cari={{$a.Search}}{{end}}&urut={{$a.Sort}}&tampilan=detail" title="Detail" aria-label="Tampilan detail"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 14h18M7 17.5h6"/></svg></a>{{end}}
+    </nav>
   </div>
-  {{if $a.Assets}}
-  <ul class="asset-list" id="aset-list">
-    {{range $a.Assets}}
-    <li class="asset-row" data-name="{{.Name}}">
-      {{if .ThumbURL}}<img class="asset-thumb" src="{{.ThumbURL}}" alt="" loading="lazy">
-      {{else}}<div class="asset-thumb asset-thumb-empty" aria-hidden="true">{{if eq $a.Kind "audio"}}♪{{else if eq $a.Kind "gambar"}}▦{{else}}▶{{end}}</div>{{end}}
-      <div class="asset-main">
-        <div class="asset-name" title="{{.Name}}">{{.Name}}</div>
-        <div class="asset-meta">{{.Meta}}</div>
-        {{if .Reason}}<div class="asset-reason">{{.Reason}}</div>{{end}}
+</div>
+
+{{if eq $a.Mode "root"}}
+{{if $a.Folders}}
+<div class="folder-grid kind-{{$a.Kind}}">
+  {{range $a.Folders}}
+  <div class="folder-card" data-drop-folder="{{.ID}}">
+    <a class="folder-main" href="/aset?jenis={{$a.Kind}}&folder={{.ID}}&urut={{$a.Sort}}&tampilan={{$a.View}}">
+      <span class="folder-icon" aria-hidden="true"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></span>
+      <span class="folder-text">
+        <span class="folder-name" title="{{.Name}}">{{.Name}}</span>
+        <span class="folder-meta">{{.Count}} File · {{.SizeText}} · {{.DateText}}</span>
+      </span>
+    </a>
+    <span class="folder-hover">
+      <button type="button" class="icon-btn" data-rename-folder data-id="{{.ID}}" data-nama="{{.Name}}" title="Ganti nama folder" aria-label="Ganti nama folder {{.Name}}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 3a2.8 2.8 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5z"/></svg></button>
+      <form method="post" action="/aset/folder/{{.ID}}/hapus" data-confirm="Hapus folder “{{.Name}}”? Folder yang masih berisi file akan ditolak.">
+        <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+        <input type="hidden" name="jenis" value="{{$a.Kind}}">
+        <input type="hidden" name="urut" value="{{$a.Sort}}">
+        <input type="hidden" name="tampilan" value="{{$a.View}}">
+        <button class="icon-btn icon-danger" type="submit" title="Hapus folder" aria-label="Hapus folder {{.Name}}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2m3 0-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg></button>
+      </form>
+    </span>
+  </div>
+  {{end}}
+</div>
+{{end}}
+<h2 class="section-title" data-drop-folder="0">File di Luar Folder</h2>
+{{else if eq $a.Mode "folder"}}
+<div class="breadcrumb" data-drop-folder="0">
+  <a class="btn btn-ghost btn-sm" href="/aset?jenis={{$a.Kind}}&urut={{$a.Sort}}&tampilan={{$a.View}}">← Kembali</a>
+  <span class="breadcrumb-folder"><span class="folder-icon" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></span> {{$a.FolderName}}</span>
+  <span class="breadcrumb-hint">Tarik file ke sini untuk mengeluarkan dari folder</span>
+</div>
+{{else if eq $a.Mode "luar"}}
+<div class="breadcrumb">
+  <a class="btn btn-ghost btn-sm" href="/aset?jenis={{$a.Kind}}&urut={{$a.Sort}}&tampilan={{$a.View}}">← Kembali</a>
+  <span class="breadcrumb-folder">File di Luar Folder</span>
+</div>
+{{else}}
+<h2 class="section-title">Hasil pencarian “{{$a.Search}}” <span class="tab-count">{{$a.Total}}</span></h2>
+{{end}}
+
+<form method="post" action="/aset/bulk" id="bulk-form" class="bulk-bar" hidden>
+  <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+  <input type="hidden" name="jenis" value="{{$a.Kind}}">
+  <input type="hidden" name="folder" value="{{$a.FolderFilter}}">
+  <input type="hidden" name="cari" value="{{$a.Search}}">
+  <input type="hidden" name="urut" value="{{$a.Sort}}">
+  <input type="hidden" name="tampilan" value="{{$a.View}}">
+  <span id="bulk-count" class="bulk-count">0 terpilih</span>
+  <select name="folder_id" aria-label="Folder tujuan pindah massal">
+    <option value="0">Tanpa folder</option>
+    {{range $a.Folders}}<option value="{{.ID}}">{{.Name}}</option>{{end}}
+  </select>
+  <button class="btn btn-ghost btn-sm" type="submit" name="aksi" value="pindah">Pindah Terpilih</button>
+  <button class="btn btn-danger btn-sm" type="submit" name="aksi" value="hapus" data-confirm-submit="Hapus file terpilih permanen beserta filenya? Yang terkunci sedang dipakai akan dilewati.">Hapus Terpilih</button>
+  <button class="btn btn-ghost btn-sm" type="button" id="bulk-clear">Batal Pilih</button>
+  <span id="bulk-ids"></span>
+</form>
+
+{{if $a.Assets}}
+<div class="aset-collection view-{{$a.View}} kind-{{$a.Kind}}" id="aset-list">
+{{template "aset-cards" .}}
+</div>
+{{if $a.HasMore}}<a class="btn btn-slate btn-block load-more" id="load-more" href="{{$a.MoreURL}}">Tampilkan Lebih Banyak <span class="load-more-count">({{$a.Shown}} dari {{$a.Total}})</span></a>{{end}}
+{{else}}
+<div class="empty empty-dashed">
+  <span class="empty-icon" aria-hidden="true"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 9h18M7 5v14M17 5v14"/></svg></span>
+  <p class="t">{{if $a.Search}}Tidak ada file yang cocok{{else if eq $a.Mode "folder"}}Folder ini masih kosong{{else}}Belum ada file di sini{{end}}</p>
+  <p>{{if $a.Search}}Coba kata pencarian lain.{{else}}Upload lewat tombol UPLOAD, atau import dari Google Drive / link langsung lewat tombol GDRIVE.{{end}}</p>
+</div>
+{{end}}
+
+<dialog id="modal-upload" class="modal kind-{{$a.Kind}}">
+  <div class="modal-head"><h2>Upload {{$a.KindLabel}}</h2><button type="button" class="modal-x" data-close aria-label="Tutup">×</button></div>
+  <div class="modal-body">
+    <p class="hint modal-hint">Format: {{$a.FormatsText}}. Maksimal {{$a.MaxUploadText}} per file. Bisa banyak file sekaligus; kalau koneksi putus, seret file yang sama lagi dan upload dilanjutkan dari titik terakhir.</p>
+    <div id="dropzone" class="dropzone" tabindex="0" role="button" aria-label="Pilih atau seret file untuk diupload">
+      <p class="dz-title">Seret file ke sini</p>
+      <p class="dz-sub">atau klik untuk memilih file</p>
+    </div>
+    <input type="file" id="file-input" multiple accept="{{$a.Accept}}" hidden>
+    <div class="field modal-field">
+      <label for="upload-folder">Tujuan Folder <span class="hint">(opsional)</span></label>
+      <select id="upload-folder">
+        <option value="">Tanpa folder</option>
+        {{range $a.Folders}}<option value="{{.ID}}"{{if eq .ID $a.SelectedID}} selected{{end}}>{{.Name}}</option>{{end}}
+      </select>
+    </div>
+    <ul id="upload-list" class="upload-list"></ul>
+  </div>
+  <div class="modal-foot">
+    <button type="button" class="btn btn-ghost" data-close>Batal</button>
+    <button type="button" class="btn btn-upload" id="mulai-upload">MULAI UPLOAD</button>
+  </div>
+</dialog>
+
+<dialog id="modal-import" class="modal kind-{{$a.Kind}}">
+  <form method="post" action="/aset/import">
+    <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+    <input type="hidden" name="jenis" value="{{$a.Kind}}">
+    <input type="hidden" name="folder" value="{{$a.FolderFilter}}">
+    <input type="hidden" name="urut" value="{{$a.Sort}}">
+    <input type="hidden" name="tampilan" value="{{$a.View}}">
+    <div class="modal-head"><h2>Import dari Google Drive / Link</h2><button type="button" class="modal-x" data-close aria-label="Tutup">×</button></div>
+    <div class="modal-body">
+      <div class="field">
+        <label for="import-link">Link File/Folder Google Drive atau Link Langsung</label>
+        <input type="text" id="import-link" name="link" placeholder="https://drive.google.com/file/d/… atau https://…/video.mp4" required>
+        <p class="hint">Jenis file terdeteksi otomatis dari isinya dan masuk ke tab Video/Audio/Images sesuai jenisnya. Link Drive harus publik: sharing “Anyone with the link”, tanpa login. Folder Drive diimport rekursif terbatas (maksimal 3 tingkat, 100 file). Link langsung harus https publik.</p>
+        <p class="hint">Perhatian: Google Drive punya kuota unduh harian per file. File yang kuotanya habis akan gagal diimport hari itu; coba lagi besok atau upload manual.</p>
       </div>
-      <span class="badge {{.BadgeClass}}">{{.Badge}}</span>
+      <div class="field">
+        <label for="import-folder">Tujuan Folder <span class="hint">(opsional, folder {{$a.KindLabel}})</span></label>
+        <select id="import-folder" name="folder_id">
+          <option value="">Tanpa folder</option>
+          {{range $a.Folders}}<option value="{{.ID}}"{{if eq .ID $a.SelectedID}} selected{{end}}>{{.Name}}</option>{{end}}
+        </select>
+        <p class="hint">Bila file terdeteksi beda jenis dengan folder tujuan, file masuk tanpa folder dan dicatat di status import.</p>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button type="button" class="btn btn-ghost" data-close>Batal</button>
+      <button type="submit" class="btn btn-gdrive">Mulai Import</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="modal-folder-baru" class="modal kind-{{$a.Kind}}">
+  <form method="post" action="/aset/folder">
+    <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+    <input type="hidden" name="jenis" value="{{$a.Kind}}">
+    <input type="hidden" name="urut" value="{{$a.Sort}}">
+    <input type="hidden" name="tampilan" value="{{$a.View}}">
+    <div class="modal-head"><h2>Folder Baru</h2><button type="button" class="modal-x" data-close aria-label="Tutup">×</button></div>
+    <div class="modal-body">
+      <div class="field">
+        <label for="folder-baru-nama">Nama Folder</label>
+        <input type="text" id="folder-baru-nama" name="nama" maxlength="80" required placeholder="Nama folder">
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button type="button" class="btn btn-ghost" data-close>Batal</button>
+      <button type="submit" class="btn btn-upload">Buat Folder</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="modal-folder-rename" class="modal kind-{{$a.Kind}}">
+  <form method="post" id="folder-rename-form" action="">
+    <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+    <input type="hidden" name="jenis" value="{{$a.Kind}}">
+    <input type="hidden" name="urut" value="{{$a.Sort}}">
+    <input type="hidden" name="tampilan" value="{{$a.View}}">
+    <div class="modal-head"><h2>Ganti Nama Folder</h2><button type="button" class="modal-x" data-close aria-label="Tutup">×</button></div>
+    <div class="modal-body">
+      <div class="field">
+        <label for="folder-rename-nama">Nama Folder</label>
+        <input type="text" id="folder-rename-nama" name="nama" maxlength="80" required>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button type="button" class="btn btn-ghost" data-close>Batal</button>
+      <button type="submit" class="btn btn-upload">Simpan</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="modal-preview" class="modal modal-wide kind-{{$a.Kind}}">
+  <div class="modal-head"><h2 id="preview-title">Preview</h2><button type="button" class="modal-x" data-close aria-label="Tutup">×</button></div>
+  <div class="modal-body preview-body" id="preview-body"></div>
+  <div class="modal-foot">
+    <a class="btn btn-ghost" id="preview-download" href="#">Download</a>
+    <button type="button" class="btn btn-upload" data-close>Tutup</button>
+  </div>
+</dialog>
+
+<dialog id="modal-rename" class="modal kind-{{$a.Kind}}">
+  <form method="post" id="rename-form" action="">
+    <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+    <input type="hidden" name="jenis" value="{{$a.Kind}}">
+    <input type="hidden" name="folder" value="{{$a.FolderFilter}}">
+    <input type="hidden" name="cari" value="{{$a.Search}}">
+    <input type="hidden" name="urut" value="{{$a.Sort}}">
+    <input type="hidden" name="tampilan" value="{{$a.View}}">
+    <div class="modal-head"><h2>Ubah Nama File</h2><button type="button" class="modal-x" data-close aria-label="Tutup">×</button></div>
+    <div class="modal-body">
+      <div class="field">
+        <label for="rename-nama">Nama Baru</label>
+        <div class="rename-row">
+          <input type="text" id="rename-nama" name="nama" maxlength="180" required>
+          <span class="rename-ext" id="rename-ext">.mp4</span>
+        </div>
+        <p class="hint">Ekstensi file tetap, tidak bisa diganti.</p>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button type="button" class="btn btn-ghost" data-close>Batal</button>
+      <button type="submit" class="btn btn-upload">Simpan</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="modal-pindah" class="modal kind-{{$a.Kind}}">
+  <form method="post" id="pindah-form" action="">
+    <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+    <input type="hidden" name="jenis" value="{{$a.Kind}}">
+    <input type="hidden" name="folder" value="{{$a.FolderFilter}}">
+    <input type="hidden" name="cari" value="{{$a.Search}}">
+    <input type="hidden" name="urut" value="{{$a.Sort}}">
+    <input type="hidden" name="tampilan" value="{{$a.View}}">
+    <div class="modal-head"><h2>Pindah File</h2><button type="button" class="modal-x" data-close aria-label="Tutup">×</button></div>
+    <div class="modal-body">
+      <p class="hint modal-hint" id="pindah-nama"></p>
+      <div class="field">
+        <label for="pindah-folder">Folder Tujuan</label>
+        <select id="pindah-folder" name="folder_id">
+          <option value="0">Tanpa folder</option>
+          {{range $a.Folders}}<option value="{{.ID}}">{{.Name}}</option>{{end}}
+        </select>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button type="button" class="btn btn-ghost" data-close>Batal</button>
+      <button type="submit" class="btn btn-upload">Pindah</button>
+    </div>
+  </form>
+</dialog>
+
+<script src="/static/aset.js" data-csrf="{{.CSRF}}" data-jenis="{{$a.Kind}}" data-view="{{$a.View}}" data-sort="{{$a.Sort}}" data-formats="{{$a.Accept}}" defer></script>
+{{end}}
+
+{{define "aset-cards"}}{{$a := .Aset}}
+{{range $a.Assets}}
+  <article class="aset-card{{if .Used}} is-used{{end}}" draggable="{{if .Used}}false{{else}}true{{end}}" data-asset-id="{{.ID}}" data-folder-id="{{.FolderID}}" data-name="{{.Name}}">
+    <label class="aset-check"><input type="checkbox" class="aset-check-input" value="{{.ID}}" aria-label="Pilih {{.Name}}"></label>
+    <div class="aset-thumb-wrap">
+      {{if .ThumbURL}}<img class="aset-thumb" src="{{.ThumbURL}}" alt="" loading="lazy">
+      {{else if eq $a.Kind "audio"}}<div class="aset-thumb aset-thumb-audio" aria-hidden="true"><svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></div>
+      {{else}}<div class="aset-thumb aset-thumb-empty" aria-hidden="true">{{if eq $a.Kind "gambar"}}▦{{else}}▶{{end}}</div>{{end}}
+      {{if .Used}}<span class="badge badge-locked">TERKUNCI SEDANG DIPAKAI</span>{{end}}
+    </div>
+    <div class="aset-main">
+      <div class="aset-name" title="{{.Name}}">{{.Name}}</div>
+      <div class="aset-badges">
+        <span class="badge {{.BadgeClass}}">{{.Badge}}</span>
+        {{if eq $a.Kind "video"}}{{if .ResText}}<span class="badge badge-meta">{{.ResText}}</span>{{end}}<span class="badge badge-meta">{{.SizeText}}</span>{{if .BitrateText}}<span class="badge badge-meta">{{.BitrateText}}</span>{{end}}
+        {{else if eq $a.Kind "gambar"}}{{if .DimText}}<span class="badge badge-meta">{{.DimText}}</span>{{end}}<span class="badge badge-meta">{{.SizeText}}</span>
+        {{else}}<span class="badge badge-meta">{{.SizeText}}</span>{{end}}
+      </div>
+      <div class="aset-meta">{{.Meta}}</div>
+      {{if .Reason}}<div class="asset-reason">{{.Reason}}</div>{{end}}
+    </div>
+    <div class="aset-actions">
+      <button type="button" class="btn btn-ghost btn-sm aset-act" data-preview data-id="{{.ID}}" data-nama="{{.Name}}" title="{{if eq $a.Kind "audio"}}Dengar{{else}}Lihat{{end}}" aria-label="{{if eq $a.Kind "audio"}}Dengar{{else}}Lihat{{end}} {{.Name}}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{{if eq $a.Kind "audio"}}<path d="M6 4l14 8-14 8z"/>{{else}}<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/>{{end}}</svg><span class="act-label">{{if eq $a.Kind "audio"}}Dengar{{else}}Lihat{{end}}</span></button>
+      <a class="btn btn-ghost btn-sm aset-act" href="/aset/{{.ID}}/file?unduh=1" title="Download" aria-label="Download {{.Name}}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4M4 19h16"/></svg><span class="act-label">Download</span></a>
+      <button type="button" class="btn btn-ghost btn-sm aset-act" data-rename-asset data-id="{{.ID}}" data-base="{{.BaseName}}" data-ext="{{.Ext}}"{{if .Used}} disabled title="Terkunci: sedang dipakai"{{else}} title="Ubah Nama"{{end}} aria-label="Ubah nama {{.Name}}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 3a2.8 2.8 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5z"/></svg><span class="act-label">Ubah Nama</span></button>
+      <button type="button" class="btn btn-ghost btn-sm aset-act" data-pindah-asset data-id="{{.ID}}" data-nama="{{.Name}}" data-folder-id="{{.FolderID}}"{{if .Used}} disabled title="Terkunci: sedang dipakai, tidak bisa dipindah"{{else}} title="Pindah folder"{{end}} aria-label="Pindah {{.Name}} ke folder"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span class="act-label">Pindah</span></button>
       {{if .ProbeUlang}}
       <form method="post" action="/aset/{{.ID}}/probe-ulang">
         <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
         <input type="hidden" name="jenis" value="{{$a.Kind}}">
         <input type="hidden" name="folder" value="{{$a.FolderFilter}}">
-        <button class="btn btn-ghost" type="submit">Periksa ulang</button>
+        <input type="hidden" name="urut" value="{{$a.Sort}}">
+        <input type="hidden" name="tampilan" value="{{$a.View}}">
+        <button class="btn btn-ghost btn-sm" type="submit">Periksa ulang</button>
       </form>
       {{end}}
-      <div class="asset-actions">
-        <details>
-          <summary class="summary-tint">Kelola</summary>
-          <form method="post" action="/aset/{{.ID}}/rename" class="inline-form">
-            <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
-            <input type="hidden" name="jenis" value="{{$a.Kind}}">
-            <input type="hidden" name="folder" value="{{$a.FolderFilter}}">
-            <input type="text" name="nama" value="{{.Name}}" maxlength="200" required aria-label="Nama aset">
-            <button class="btn btn-ghost" type="submit">Ganti nama</button>
-          </form>
-          <form method="post" action="/aset/{{.ID}}/pindah" class="inline-form">
-            <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
-            <input type="hidden" name="jenis" value="{{$a.Kind}}">
-            <input type="hidden" name="folder" value="{{$a.FolderFilter}}">
-            <select name="folder_id" aria-label="Pindah ke folder">
-              <option value="0"{{if eq .FolderID 0}} selected{{end}}>Tanpa folder</option>
-              {{$fid := .FolderID}}
-              {{range $a.Folders}}<option value="{{.ID}}"{{if eq .ID $fid}} selected{{end}}>{{.Name}}</option>{{end}}
-            </select>
-            <button class="btn btn-ghost" type="submit">Pindah</button>
-          </form>
-          <form method="post" action="/aset/{{.ID}}/hapus" data-confirm="Hapus aset ini permanen beserta filenya?">
-            <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
-            <input type="hidden" name="jenis" value="{{$a.Kind}}">
-            <input type="hidden" name="folder" value="{{$a.FolderFilter}}">
-            <button class="btn btn-danger" type="submit">Hapus aset</button>
-          </form>
-        </details>
-      </div>
-    </li>
-    {{end}}
-  </ul>
-  <p id="aset-kosong" class="empty-line" hidden>Tidak ada aset yang cocok dengan pencarian.</p>
-  {{else}}
-  <div class="empty empty-dashed">
-    <span class="empty-icon" aria-hidden="true"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 9h18M7 5v14M17 5v14"/></svg></span>
-    <p class="t">Belum ada aset di sini</p>
-    <p>Upload file lewat kotak di atas, nanti daftarnya tampil di sini.</p>
-  </div>
+      <form method="post" action="/aset/{{.ID}}/hapus" data-confirm="Hapus “{{.Name}}” permanen beserta filenya?">
+        <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+        <input type="hidden" name="jenis" value="{{$a.Kind}}">
+        <input type="hidden" name="folder" value="{{$a.FolderFilter}}">
+        <input type="hidden" name="cari" value="{{$a.Search}}">
+        <input type="hidden" name="urut" value="{{$a.Sort}}">
+        <input type="hidden" name="tampilan" value="{{$a.View}}">
+        <button class="btn btn-danger btn-sm aset-act" type="submit" title="Hapus" aria-label="Hapus {{.Name}}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2m3 0-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg><span class="act-label">Hapus</span></button>
+      </form>
+    </div>
+  </article>
   {{end}}
-</section>
-
-<script src="/static/aset.js" data-csrf="{{.CSRF}}" data-jenis="{{$a.Kind}}" defer></script>
 {{end}}
