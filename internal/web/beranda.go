@@ -111,7 +111,7 @@ func (s *Server) buildNotifications() notifData {
 			Detail: fmt.Sprintf("%s · durasi %s",
 				formatAppTimeT(*next.NextRunAt, loc),
 				scheduler.DurationLabel(next.DurationMinutes)),
-			Href: "/jadwal",
+			Href: "/live?tab=terjadwal",
 		}
 	}
 
@@ -129,7 +129,7 @@ func runNotifItem(run streams.Run, loc *time.Location) notifItem {
 	if run.Reason != "" {
 		detail += " · " + run.Reason
 	}
-	return notifItem{Title: name, Detail: detail, Href: "/riwayat"}
+	return notifItem{Title: name, Detail: detail, Href: "/live?tab=riwayat"}
 }
 
 // nextSchedule jadwal aktif dengan run berikutnya terdekat, atau
@@ -220,7 +220,7 @@ type berandaPageData struct {
 	Runs          []berandaRun
 	DiskFree      string // kosong bila tidak terbaca
 	Uptime        string
-	// Statistik tile + kartu disk gaya Dashboard StreamHib,
+	// Statistik tile + kartu disk gaya Dashboard panel acuan,
 	// semua dari data yang sudah dibaca halaman ini.
 	LiveCount   int
 	AsetTotal   int

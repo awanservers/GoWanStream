@@ -1,4 +1,4 @@
--- Fase Playlist paritas StreamHib: Koleksi 4 jenis (video, muxing,
+-- Fase Playlist paritas panel acuan: Koleksi 4 jenis (video, muxing,
 -- judul, thumbnail) di dalam Aset.
 --
 -- playlists.kind: playlist lama semuanya 'video' (default), data dan

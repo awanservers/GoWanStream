@@ -442,6 +442,13 @@ func (s *supervisor) startRun(cfg *runConfig) error {
 		return fmt.Errorf("catat run stream: %w", err)
 	}
 	s.runID = runID
+	// Run baru: waktu stop yang diubah untuk run lama tidak
+	// berlaku lagi (Ubah Stop terikat run persisnya).
+	if _, err := s.mgr.db.Exec(`UPDATE streams
+		SET stop_at = NULL, stop_run_id = NULL WHERE id = ?`,
+		s.streamID); err != nil {
+		log.Printf("engine: bersihkan stop_at stream %d: %v", s.streamID, err)
+	}
 	s.logs.add("engine", fmt.Sprintf("Mulai live dari %s ke tujuan “%s” (pemilik %s).",
 		cfg.sourceLabel, cfg.destName, cfg.owner))
 	s.spawnAttempt()
@@ -1127,12 +1134,20 @@ func (s *supervisor) insertRun(cfg *runConfig) (int64, error) {
 	}
 	// stream_name snapshot nama saat run dibuat: riwayat tetap
 	// terbaca sesudah stream diganti nama / dihapus (migrasi 0003).
+	// folder/platform/mode/sumber ikut disnapshot (migrasi 0008)
+	// untuk badge kartu riwayat.
+	var folderID any
+	if cfg.folderID > 0 {
+		folderID = cfg.folderID
+	}
 	res, err := s.mgr.db.Exec(`INSERT INTO runs
-		(stream_id, stream_name, schedule_id, owner, started_at, warning)
-		VALUES (?, ?, ?, ?, ?, ?)`,
+		(stream_id, stream_name, schedule_id, owner, started_at, warning,
+		 folder_id, platform, play_mode, source_label)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		s.streamID, cfg.streamName, scheduleID, cfg.owner,
 		s.startedAt.UTC().Format(time.RFC3339),
-		redactString(cfg.warning, cfg.fullURL, cfg.streamKey))
+		redactString(cfg.warning, cfg.fullURL, cfg.streamKey),
+		folderID, cfg.platform, cfg.playMode, cfg.sourceLabel)
 	if err != nil {
 		return 0, err
 	}

@@ -15,7 +15,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/awanservers/GoWanStream/internal/assets"
 	"github.com/awanservers/GoWanStream/internal/destinations"
 	"github.com/awanservers/GoWanStream/internal/engine"
 	"github.com/awanservers/GoWanStream/internal/streams"
@@ -58,6 +57,20 @@ func (s *Server) registerLiveRoutes(mux *http.ServeMux) {
 	mux.Handle("POST /live/tujuan/{id}/ubah", auth(s.destinationUpdate))
 	mux.Handle("POST /live/tujuan/{id}/hapus", auth(s.destinationDelete))
 	mux.Handle("GET /riwayat", auth(s.riwayatPage))
+	// Fase Streaming tahap 1: modal manual/jadwalkan, folder live,
+	// ubah stop, edit/duplikat jadwal sesi, aksi riwayat.
+	mux.Handle("POST /live/manual", auth(s.manualCreate))
+	mux.Handle("POST /live/jadwalkan", auth(s.jadwalkanCreate))
+	mux.Handle("POST /live/folder", auth(s.liveFolderCreate))
+	mux.Handle("POST /live/folder/{id}/rename", auth(s.liveFolderRename))
+	mux.Handle("POST /live/folder/{id}/hapus", auth(s.liveFolderDelete))
+	mux.Handle("POST /live/folder/pindah", auth(s.liveFolderMove))
+	mux.Handle("POST /live/stream/{id}/ubah-stop", auth(s.streamUbahStop))
+	mux.Handle("POST /live/jadwal/{id}/ubah", auth(s.jadwalSesiUpdate))
+	mux.Handle("POST /live/jadwal/{id}/duplikat", auth(s.jadwalDuplikat))
+	mux.Handle("POST /live/riwayat/{id}/reaktivasi", auth(s.riwayatReaktivasi))
+	mux.Handle("POST /live/riwayat/{id}/jadwal-ulang", auth(s.riwayatJadwalUlang))
+	mux.Handle("POST /live/riwayat/{id}/hapus", auth(s.riwayatHapus))
 }
 
 // streamLock kunci operasi panel per stream (edit/start/stop/
@@ -95,13 +108,14 @@ type streamView struct {
 	AssetIDVal   int64 // 0 bila sumber playlist (untuk select edit)
 	PlaylistVal  int64
 	ThumbURL     string // thumbnail sumber (video tunggal / item pertama playlist)
-}
-
-type livePageData struct {
-	Streams      []streamView
-	Videos       []streamOption
-	Playlists    []streamOption
-	Destinations []destinations.Destination
+	// Fase Streaming: badge platform + key masked, timer, stop.
+	PlatformLabel string
+	KeyMasked     string
+	HasSchedule   bool
+	OwnerLabel    string
+	StartedLabel  string
+	StopLabel     string
+	TimerSeconds  int64
 }
 
 // warningsHash sidik stabil daftar peringatan persis seperti yang
@@ -189,118 +203,9 @@ func logTail(snap engine.Snapshot) []string {
 	return out
 }
 
+// livePage halaman Live tab Sesi Aktif (tab dari query ?tab=).
 func (s *Server) livePage(w http.ResponseWriter, r *http.Request) {
-	sess := sessionFrom(r)
-	page, err := s.buildLivePage()
-	if err != nil {
-		s.serverError(w, err)
-		return
-	}
-	data := s.baseData("live", sess)
-	data.Title = "Live"
-	data.Heading = "Live"
-	data.Description = "Stream memutar satu video atau playlist ke tujuan RTMP. Statusnya diperbarui langsung tanpa muat ulang."
-	data.Live = page
-	if msg := r.URL.Query().Get("pesan"); msg != "" {
-		data.Notice = truncateRunes(msg, 900)
-	}
-	if msg := r.URL.Query().Get("galat"); msg != "" {
-		data.Error = truncateRunes(msg, 900)
-	}
-	s.render(w, http.StatusOK, "live", "layout", data)
-}
-
-func (s *Server) buildLivePage() (*livePageData, error) {
-	list, err := s.streams.List()
-	if err != nil {
-		return nil, err
-	}
-	dests, err := s.destinations.List()
-	if err != nil {
-		return nil, err
-	}
-	videos, err := s.assets.ListAssets(assets.KindVideo, nil, false)
-	if err != nil {
-		return nil, err
-	}
-	playlists, err := s.playlists.List()
-	if err != nil {
-		return nil, err
-	}
-	page := &livePageData{Destinations: dests}
-	thumbByAsset := map[int64]string{}
-	for _, a := range videos {
-		if a.ThumbnailPath != "" {
-			thumbByAsset[a.ID] = fmt.Sprintf("/aset/%d/thumbnail", a.ID)
-		}
-	}
-	thumbByPlaylist := map[int64]string{}
-	for _, p := range playlists {
-		for _, it := range p.Items {
-			if it.ThumbnailPath != "" {
-				thumbByPlaylist[p.ID] = fmt.Sprintf("/aset/%d/thumbnail", it.AssetID)
-				break
-			}
-		}
-	}
-	for _, a := range videos {
-		label := a.Name
-		switch {
-		case a.ProbeStatus == "memproses":
-			label += " (MEMPROSES)"
-		case a.Readiness != "ready":
-			label += " (BELUM READY)"
-		}
-		page.Videos = append(page.Videos, streamOption{ID: a.ID, Label: label})
-	}
-	for _, p := range playlists {
-		if p.Kind != "video" && p.Kind != "muxing" {
-			continue
-		}
-		kindLabel := "Video"
-		isi := fmt.Sprintf("%d video", len(p.Items))
-		if p.Kind == "muxing" {
-			kindLabel = "Muxing"
-			isi = fmt.Sprintf("%d Video • %d Audio", len(p.Items), len(p.AudioItems))
-		}
-		page.Playlists = append(page.Playlists, streamOption{
-			ID:    p.ID,
-			Label: fmt.Sprintf("%s (%s) — %s", p.Name, kindLabel, isi),
-		})
-	}
-	for _, st := range list {
-		snap, err := s.engine.Snapshot(st.ID)
-		if err != nil && !errors.Is(err, engine.ErrNotFound) {
-			return nil, err
-		}
-		label, class := statusLabel(snap.Status)
-		view := streamView{
-			Stream:      st,
-			Status:      string(snap.Status),
-			StatusLabel: label,
-			StatusClass: class,
-			Active:      snap.Status.Active(),
-			Meta:        snapshotMeta(snap),
-			LastError:   snap.LastError,
-			Log:         logTail(snap),
-		}
-		if st.AssetID != nil {
-			view.AssetIDVal = *st.AssetID
-			view.ThumbURL = thumbByAsset[*st.AssetID]
-		}
-		if st.PlaylistID != nil {
-			view.PlaylistVal = *st.PlaylistID
-			view.ThumbURL = thumbByPlaylist[*st.PlaylistID]
-		}
-		warnings, err := s.streams.Warnings(st.ID)
-		if err != nil {
-			return nil, err
-		}
-		view.Warnings = warnings
-		view.WarningsHash = warningsHash(warnings)
-		page.Streams = append(page.Streams, view)
-	}
-	return page, nil
+	s.streamingPage(w, r, tabAktif, "live", "Live")
 }
 
 func redirectLive(w http.ResponseWriter, r *http.Request, pesan, galat string) {
@@ -690,9 +595,17 @@ func (s *Server) destinationCreate(w http.ResponseWriter, r *http.Request) {
 	if !s.formPanel(w, r) {
 		return
 	}
-	d, err := s.destinations.Create(
-		r.PostFormValue("nama"), r.PostFormValue("url"),
-		r.PostFormValue("stream_key"))
+	var d destinations.Destination
+	var err error
+	if platform := r.PostFormValue("platform"); platform != "" {
+		d, err = s.destinations.CreateWithPlatform(
+			r.PostFormValue("nama"), platform, r.PostFormValue("url"),
+			r.PostFormValue("stream_key"))
+	} else {
+		d, err = s.destinations.Create(
+			r.PostFormValue("nama"), r.PostFormValue("url"),
+			r.PostFormValue("stream_key"))
+	}
 	if err != nil {
 		// Key yang barusan diketik tidak pernah dipantulkan balik.
 		redirectLive(w, r, "", userErrorMessage(err))
@@ -712,9 +625,17 @@ func (s *Server) destinationUpdate(w http.ResponseWriter, r *http.Request) {
 		redirectLive(w, r, "", "Tujuan tidak ditemukan.")
 		return
 	}
-	if err := s.destinations.Update(id,
-		r.PostFormValue("nama"), r.PostFormValue("url"),
-		r.PostFormValue("stream_key_baru")); err != nil {
+	var err error
+	if platform := r.PostFormValue("platform"); platform != "" {
+		err = s.destinations.UpdateWithPlatform(id,
+			r.PostFormValue("nama"), platform, r.PostFormValue("url"),
+			r.PostFormValue("stream_key_baru"))
+	} else {
+		err = s.destinations.Update(id,
+			r.PostFormValue("nama"), r.PostFormValue("url"),
+			r.PostFormValue("stream_key_baru"))
+	}
+	if err != nil {
 		redirectLive(w, r, "", userErrorMessage(err))
 		return
 	}
@@ -743,30 +664,31 @@ func (s *Server) destinationDelete(w http.ResponseWriter, r *http.Request) {
 	redirectLive(w, r, fmt.Sprintf("Tujuan “%s” dihapus.", d.Name), "")
 }
 
-// ---------- halaman Riwayat ----------
+// ---------- halaman Riwayat (tab Live) ----------
 
 type runView struct {
-	StreamName  string
-	Deleted     bool
-	Started     string
-	Finished    string
-	Duration    string
-	Result      string
-	ResultLabel string
-	ResultClass string
-	OwnerLabel  string
-	Reason      string
-	Warning     string
-}
-
-type riwayatPageData struct {
-	Runs       []runView
-	Timezone   string
-	Page       int
-	TotalPages int
-	Total      int
-	PrevPage   int // 0 = tidak ada
-	NextPage   int
+	ID            int64
+	StreamIDVal   int64
+	StreamName    string
+	Deleted       bool
+	Started       string
+	Finished      string
+	Duration      string
+	Result        string
+	ResultLabel   string
+	ResultClass   string
+	OwnerLabel    string
+	Reason        string
+	Warning       string
+	FolderID      int64
+	PlatformLabel string
+	ModeLabel     string
+	ModeVal       string // mode putar stream sekarang (Jadwal Ulang)
+	SourceLabel   string
+	CanReactivate bool
+	DestLabel     string
+	Warnings      []string
+	WarningsHash  string
 }
 
 const riwayatPerPage = 50
@@ -783,101 +705,7 @@ func formatAppTime(rfc3339 string, loc *time.Location) string {
 		t.Format("MST"))
 }
 
+// riwayatPage route lama /riwayat membuka tab Riwayat halaman Live.
 func (s *Server) riwayatPage(w http.ResponseWriter, r *http.Request) {
-	sess := sessionFrom(r)
-	tz, err := s.settings.Timezone()
-	if err != nil {
-		s.serverError(w, err)
-		return
-	}
-	loc, err := time.LoadLocation(tz)
-	if err != nil {
-		s.serverError(w, err)
-		return
-	}
-	page := 1
-	if n, err := strconv.Atoi(r.URL.Query().Get("halaman")); err == nil && n > 0 {
-		page = n
-	}
-	runs, total, err := s.streams.Runs(riwayatPerPage, (page-1)*riwayatPerPage)
-	if err != nil {
-		s.serverError(w, err)
-		return
-	}
-	totalPages := (total + riwayatPerPage - 1) / riwayatPerPage
-	if totalPages < 1 {
-		totalPages = 1
-	}
-	if page > totalPages && total > 0 {
-		// Halaman kelewat jauh: tampilkan halaman terakhir.
-		page = totalPages
-		runs, total, err = s.streams.Runs(riwayatPerPage, (page-1)*riwayatPerPage)
-		if err != nil {
-			s.serverError(w, err)
-			return
-		}
-	}
-	data := s.baseData("riwayat", sess)
-	data.Title = "Riwayat"
-	data.Heading = "Riwayat"
-	data.Description = fmt.Sprintf(
-		"Catatan tiap live: kapan mulai, selesai, dan hasilnya. Semua jam dalam zona waktu aplikasi %s.", tz)
-	pageData := &riwayatPageData{
-		Timezone: tz, Page: page, TotalPages: totalPages, Total: total,
-	}
-	if page > 1 {
-		pageData.PrevPage = page - 1
-	}
-	if page < totalPages {
-		pageData.NextPage = page + 1
-	}
-	now := time.Now()
-	for _, run := range runs {
-		view := runView{
-			StreamName: run.StreamName,
-			Deleted:    run.StreamID == nil,
-			Started:    formatAppTime(run.StartedAt, loc),
-			Reason:     run.Reason,
-			Warning:    run.Warning,
-		}
-		if view.StreamName == "" {
-			view.StreamName = "(tanpa nama)"
-		}
-		if run.Owner == engine.OwnerJadwal {
-			view.OwnerLabel = "Jadwal"
-		} else {
-			view.OwnerLabel = "Manual"
-		}
-		started, _ := time.Parse(time.RFC3339, run.StartedAt)
-		switch run.Result {
-		case "":
-			view.ResultLabel = "Berjalan"
-			view.ResultClass = "badge-ready"
-			view.Finished = "—"
-			view.Duration = "berjalan " + humanClock(now.Sub(started))
-		case "selesai":
-			view.ResultLabel = "Selesai"
-			view.ResultClass = "badge-ready"
-		case "dihentikan":
-			view.ResultLabel = "Dihentikan"
-		case "gagal":
-			view.ResultLabel = "Gagal"
-			view.ResultClass = "badge-belum"
-		case "dilewati":
-			view.ResultLabel = "Dilewati"
-			view.ResultClass = "badge-proses"
-		default:
-			view.ResultLabel = run.Result
-		}
-		view.Result = run.Result
-		if run.FinishedAt != "" {
-			view.Finished = formatAppTime(run.FinishedAt, loc)
-			if finished, err := time.Parse(time.RFC3339, run.FinishedAt); err == nil {
-				view.Duration = humanClock(finished.Sub(started))
-			}
-		}
-		pageData.Runs = append(pageData.Runs, view)
-	}
-	data.Riwayat = pageData
-	s.render(w, http.StatusOK, "riwayat", "layout", data)
+	s.streamingPage(w, r, tabRiwayat, "riwayat", "Riwayat")
 }

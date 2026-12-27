@@ -1,4 +1,4 @@
-// GoWanStream shell gaya StreamHib: tombol Kecilkan melipat
+// GoWanStream shell gaya panel acuan: tombol Kecilkan melipat
 // sidebar jadi ikon saja (persisten localStorage) dan pill jam
 // topbar berdetak tiap detik di zona waktu aplikasi.
 (function () {

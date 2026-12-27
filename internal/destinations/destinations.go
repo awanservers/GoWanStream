@@ -54,11 +54,93 @@ const (
 	gcmAAD   = "gowanstream/destination-stream-key/v1"
 )
 
+// Platform preset tujuan (paritas panel acuan): YouTube dan
+// Facebook URL RTMP-nya terisi otomatis dari preset, Custom RTMP
+// URL bebas. Tujuan lama platform-nya diturunkan dari host URL
+// (migrasi 0008) dan tetap terpakai apa adanya.
+const (
+	PlatformYouTube  = "youtube"
+	PlatformFacebook = "facebook"
+	PlatformCustom   = "custom"
+)
+
+// PresetURL URL RTMP bawaan platform preset; kosong untuk custom.
+func PresetURL(platform string) string {
+	switch platform {
+	case PlatformYouTube:
+		return "rtmp://a.rtmp.youtube.com/live2"
+	case PlatformFacebook:
+		return "rtmps://live-api-s.facebook.com:443/rtmp/"
+	}
+	return ""
+}
+
+// PlatformLabel label tampil platform.
+func PlatformLabel(platform string) string {
+	switch platform {
+	case PlatformYouTube:
+		return "YouTube"
+	case PlatformFacebook:
+		return "Facebook"
+	default:
+		return "Custom RTMP"
+	}
+}
+
+// ValidPlatform true bila platform dikenal.
+func ValidPlatform(platform string) bool {
+	switch platform {
+	case PlatformYouTube, PlatformFacebook, PlatformCustom:
+		return true
+	}
+	return false
+}
+
+// PlatformForURL menurunkan platform dari URL RTMP (tujuan lama /
+// form tanpa pilihan platform). Ketat: hanya URL persis preset
+// yang jadi preset. Host yang sekadar mengandung teks platform
+// (notyoutube.com, youtube.com.evil), teks platform di path, dan
+// URL platform non-preset (mis. server cadangan
+// b.rtmp.youtube.com) semuanya Custom RTMP, supaya URL lama tidak
+// pernah ditimpa URL preset diam-diam saat tujuan di-rename.
+// Skema/host tidak peka huruf; path harus persis preset.
+func PlatformForURL(rtmpURL string) string {
+	u, err := url.Parse(strings.TrimSpace(rtmpURL))
+	if err != nil || u.Host == "" || u.User != nil ||
+		u.RawQuery != "" || u.Fragment != "" {
+		return PlatformCustom
+	}
+	normal := strings.ToLower(u.Scheme) + "://" +
+		strings.ToLower(u.Host) + u.Path
+	switch normal {
+	case PresetURL(PlatformYouTube):
+		return PlatformYouTube
+	case PresetURL(PlatformFacebook):
+		return PlatformFacebook
+	default:
+		return PlatformCustom
+	}
+}
+
+// ResolvePlatformURL memvalidasi pasangan platform + URL: preset
+// memaksa URL presetnya (URL kiriman form diabaikan supaya tidak
+// bisa menyamar), custom memvalidasi URL bebasnya.
+func ResolvePlatformURL(platform, rtmpURL string) (string, error) {
+	if !ValidPlatform(platform) {
+		return "", &ErrValidation{"Platform harus YouTube, Facebook, atau Custom RTMP."}
+	}
+	if preset := PresetURL(platform); preset != "" {
+		return preset, nil
+	}
+	return ValidateRTMP(rtmpURL)
+}
+
 // Destination satu tujuan RTMP. Tidak ada field key plaintext:
 // hanya KeyMasked untuk tampilan.
 type Destination struct {
 	ID          int64
 	Name        string
+	Platform    string // youtube | facebook | custom
 	RTMPURL     string
 	KeyMasked   string
 	KeyReadable bool // false = ciphertext tidak terbaca kunci saat ini
@@ -332,13 +414,24 @@ func NewStore(database *sql.DB, cipher *Cipher) *Store {
 func now() string { return time.Now().UTC().Format(time.RFC3339) }
 
 // Create membuat tujuan baru; stream key wajib dan langsung
-// terenkripsi, plaintext tidak disimpan di mana pun.
+// terenkripsi, plaintext tidak disimpan di mana pun. Platform
+// diturunkan dari host URL (form lama tanpa pilihan platform).
 func (s *Store) Create(name, rtmpURL, streamKey string) (Destination, error) {
+	rtmpURL, err := ValidateRTMP(rtmpURL)
+	if err != nil {
+		return Destination{}, err
+	}
+	return s.CreateWithPlatform(name, PlatformForURL(rtmpURL), rtmpURL, streamKey)
+}
+
+// CreateWithPlatform membuat tujuan baru dengan platform eksplisit:
+// preset memaksa URL preset, custom memakai URL bebas tervalidasi.
+func (s *Store) CreateWithPlatform(name, platform, rtmpURL, streamKey string) (Destination, error) {
 	name, err := cleanName(name)
 	if err != nil {
 		return Destination{}, err
 	}
-	rtmpURL, err = ValidateRTMP(rtmpURL)
+	rtmpURL, err = ResolvePlatformURL(platform, rtmpURL)
 	if err != nil {
 		return Destination{}, err
 	}
@@ -351,8 +444,8 @@ func (s *Store) Create(name, rtmpURL, streamKey string) (Destination, error) {
 		return Destination{}, err
 	}
 	res, err := s.db.Exec(`INSERT INTO destinations
-		(name, rtmp_url, stream_key_encrypted) VALUES (?, ?, ?)`,
-		name, rtmpURL, blob)
+		(name, platform, rtmp_url, stream_key_encrypted) VALUES (?, ?, ?, ?)`,
+		name, platform, rtmpURL, blob)
 	if err != nil {
 		return Destination{}, err
 	}
@@ -360,21 +453,75 @@ func (s *Store) Create(name, rtmpURL, streamKey string) (Destination, error) {
 	return s.Get(id)
 }
 
+// FindOrCreate mengembalikan tujuan yang sudah ada dengan platform,
+// URL efektif, dan stream key yang sama persis (modal live/jadwal
+// mengisi key yang sama berulang kali tidak menumpuk baris tujuan
+// dobel), atau membuat baru bernama nameHint. Perbandingan key
+// lewat dekripsi internal; key tidak pernah keluar dari sini.
+func (s *Store) FindOrCreate(nameHint, platform, rtmpURL, streamKey string) (Destination, error) {
+	rtmpURL, err := ResolvePlatformURL(platform, rtmpURL)
+	if err != nil {
+		return Destination{}, err
+	}
+	streamKey, err = cleanStreamKey(streamKey)
+	if err != nil {
+		return Destination{}, err
+	}
+	rows, err := s.db.Query(`SELECT id, stream_key_encrypted FROM destinations
+		WHERE platform = ? AND rtmp_url = ? ORDER BY id`, platform, rtmpURL)
+	if err != nil {
+		return Destination{}, err
+	}
+	var matchID int64
+	for rows.Next() {
+		var id int64
+		var blob []byte
+		if err := rows.Scan(&id, &blob); err != nil {
+			rows.Close()
+			return Destination{}, err
+		}
+		if key, derr := s.cipher.Decrypt(blob); derr == nil && key == streamKey {
+			matchID = id
+			break
+		}
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return Destination{}, err
+	}
+	if matchID > 0 {
+		return s.Get(matchID)
+	}
+	return s.CreateWithPlatform(nameHint, platform, rtmpURL, streamKey)
+}
+
 // Update mengganti nama/URL. newStreamKey kosong = key lama tetap;
-// terisi = ganti key eksplisit (nonce baru).
+// terisi = ganti key eksplisit (nonce baru). Platform diturunkan
+// ulang dari host URL baru (form lama tanpa pilihan platform).
 func (s *Store) Update(id int64, name, rtmpURL, newStreamKey string) error {
+	rtmpURL, err := ValidateRTMP(rtmpURL)
+	if err != nil {
+		return err
+	}
+	return s.UpdateWithPlatform(id, name, PlatformForURL(rtmpURL), rtmpURL, newStreamKey)
+}
+
+// UpdateWithPlatform seperti Update, dengan platform eksplisit:
+// preset memaksa URL preset, custom memakai URL bebas tervalidasi.
+func (s *Store) UpdateWithPlatform(id int64, name, platform, rtmpURL, newStreamKey string) error {
 	name, err := cleanName(name)
 	if err != nil {
 		return err
 	}
-	rtmpURL, err = ValidateRTMP(rtmpURL)
+	rtmpURL, err = ResolvePlatformURL(platform, rtmpURL)
 	if err != nil {
 		return err
 	}
 	if strings.TrimSpace(newStreamKey) == "" {
 		res, err := s.db.Exec(`UPDATE destinations
-			SET name = ?, rtmp_url = ?, updated_at = ? WHERE id = ?`,
-			name, rtmpURL, now(), id)
+			SET name = ?, platform = ?, rtmp_url = ?, updated_at = ?
+			WHERE id = ?`,
+			name, platform, rtmpURL, now(), id)
 		if err != nil {
 			return err
 		}
@@ -392,8 +539,9 @@ func (s *Store) Update(id int64, name, rtmpURL, newStreamKey string) error {
 		return err
 	}
 	res, err := s.db.Exec(`UPDATE destinations
-		SET name = ?, rtmp_url = ?, stream_key_encrypted = ?, updated_at = ?
-		WHERE id = ?`, name, rtmpURL, blob, now(), id)
+		SET name = ?, platform = ?, rtmp_url = ?,
+			stream_key_encrypted = ?, updated_at = ?
+		WHERE id = ?`, name, platform, rtmpURL, blob, now(), id)
 	if err != nil {
 		return err
 	}
@@ -452,8 +600,8 @@ func (s *Store) inUse(id int64) (string, error) {
 func (s *Store) Get(id int64) (Destination, error) {
 	var d Destination
 	var blob []byte
-	err := s.db.QueryRow(`SELECT id, name, rtmp_url, stream_key_encrypted
-		FROM destinations WHERE id = ?`, id).Scan(&d.ID, &d.Name, &d.RTMPURL, &blob)
+	err := s.db.QueryRow(`SELECT id, name, platform, rtmp_url, stream_key_encrypted
+		FROM destinations WHERE id = ?`, id).Scan(&d.ID, &d.Name, &d.Platform, &d.RTMPURL, &blob)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Destination{}, ErrNotFound
 	}
@@ -466,7 +614,7 @@ func (s *Store) Get(id int64) (Destination, error) {
 
 // List semua tujuan urut nama (key hanya bentuk masked).
 func (s *Store) List() ([]Destination, error) {
-	rows, err := s.db.Query(`SELECT id, name, rtmp_url, stream_key_encrypted
+	rows, err := s.db.Query(`SELECT id, name, platform, rtmp_url, stream_key_encrypted
 		FROM destinations ORDER BY name COLLATE NOCASE, id`)
 	if err != nil {
 		return nil, err
@@ -476,7 +624,7 @@ func (s *Store) List() ([]Destination, error) {
 	for rows.Next() {
 		var d Destination
 		var blob []byte
-		if err := rows.Scan(&d.ID, &d.Name, &d.RTMPURL, &blob); err != nil {
+		if err := rows.Scan(&d.ID, &d.Name, &d.Platform, &d.RTMPURL, &blob); err != nil {
 			return nil, err
 		}
 		d.fillMask(s.cipher, blob)

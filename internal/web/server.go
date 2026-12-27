@@ -223,8 +223,8 @@ func New(database *sql.DB, dataDir, version, commit, secret string) (*Server, er
 		"aset":       {"templates/layout.html", "templates/aset.html"},
 		"playlist":   {"templates/layout.html", "templates/playlist.html"},
 		"live":       {"templates/layout.html", "templates/live.html"},
-		"jadwal":     {"templates/layout.html", "templates/jadwal.html"},
-		"riwayat":    {"templates/layout.html", "templates/riwayat.html"},
+		"jadwal":     {"templates/layout.html", "templates/live.html"},
+		"riwayat":    {"templates/layout.html", "templates/live.html"},
 		"pengaturan": {"templates/layout.html", "templates/pengaturan.html"},
 		"setup":      {"templates/layout.html", "templates/setup.html"},
 		"login":      {"templates/layout.html", "templates/login.html"},
@@ -376,9 +376,9 @@ var menus = []menuItem{
 		Icon: icon(`<path d="M8 6h13M8 12h13M8 18h13"/><path d="M3.5 6h.01M3.5 12h.01M3.5 18h.01"/>`)},
 	{Key: "live", Path: "/live", Label: "Live",
 		Icon: icon(`<circle cx="12" cy="12" r="2"/><path d="M7.5 7.5a6.4 6.4 0 0 0 0 9M16.5 7.5a6.4 6.4 0 0 1 0 9M5 5a10 10 0 0 0 0 14M19 5a10 10 0 0 1 0 14"/>`)},
-	{Key: "jadwal", Path: "/jadwal", Label: "Jadwal",
+	{Key: "jadwal", Path: "/live?tab=terjadwal", Label: "Jadwal",
 		Icon: icon(`<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>`)},
-	{Key: "riwayat", Path: "/riwayat", Label: "Riwayat",
+	{Key: "riwayat", Path: "/live?tab=riwayat", Label: "Riwayat",
 		Icon: icon(`<path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/><path d="M12 8v4l3 2"/>`)},
 	{Key: "pengaturan", Path: "/pengaturan", Label: "Pengaturan",
 		Icon: icon(`<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.2"/><circle cx="9" cy="17" r="2.2"/>`)},
@@ -388,7 +388,7 @@ type pageData struct {
 	Title       string
 	Heading     string
 	Description string
-	// AccentKey kunci menu aktif (aksen warna halaman StreamHib);
+	// AccentKey kunci menu aktif (aksen warna halaman panel acuan);
 	// HeadingIcon ikon menu aktif ukuran judul.
 	AccentKey   string
 	HeadingIcon template.HTML
@@ -412,7 +412,6 @@ type pageData struct {
 	Playlist   *playlistPageData
 	Live       *livePageData
 	Jadwal     *jadwalPageData
-	Riwayat    *riwayatPageData
 }
 
 func (s *Server) baseData(active string, sess auth.Session) pageData {

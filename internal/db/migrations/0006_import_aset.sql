@@ -1,4 +1,4 @@
--- Fase Aset paritas StreamHib: import GDrive / link langsung.
+-- Fase Aset paritas panel acuan: import GDrive / link langsung.
 --
 -- import_jobs: satu baris per permintaan import, persisten supaya
 -- status (antre/jalan/selesai/gagal) tetap terlihat sesudah halaman

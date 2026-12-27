@@ -502,8 +502,23 @@ func TestValidasiDanTumpangTindih(t *testing.T) {
 		OnceAt: e.at(21, 23, 30), DurationMinutes: 30, Enabled: true}); err == nil {
 		t.Error("sekali menabrak harian harus ditolak")
 	}
-	// Stream lain jam sama: boleh (tujuan bentrok urusan engine).
-	e.createHarian(t, 2, "23:30", 60, senin)
+	// Stream lain satu tujuan jam sama: ditolak menyebut lawannya.
+	if _, err := e.svc.Create(Input{StreamID: 2, Kind: KindHarian,
+		Clock: "23:30", DurationMinutes: 60, Days: senin,
+		Enabled: true}); err == nil ||
+		!strings.Contains(err.Error(), "Ambient") {
+		t.Errorf("overlap satu tujuan stream lain: err = %v", err)
+	}
+	// Stream di tujuan berbeda jam sama: boleh.
+	if _, err := e.db.Exec(`INSERT INTO destinations
+		(id, name, rtmp_url) VALUES (2, 'Lain', 'rtmp://127.0.0.2/live')`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.db.Exec(`INSERT INTO streams
+		(id, name, asset_id, destination_id) VALUES (3, 'Beda', 1, 2)`); err != nil {
+		t.Fatal(err)
+	}
+	e.createHarian(t, 3, "23:30", 60, senin)
 	// Jadwal nonaktif tidak menghalangi; mengaktifkannya yang
 	// bertabrakan ditolak.
 	nonaktif, err := e.svc.Create(Input{StreamID: 1, Kind: KindHarian,

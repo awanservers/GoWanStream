@@ -1,4 +1,4 @@
-/* GoWanStream panel — plek StreamHib (audit 2026-12-26):
+/* GoWanStream panel — sesuai panel acuan (audit 2026-12-26):
    bg #0E1622, sidebar/topbar #141E2C, kartu #1A2637 border
    #2A3A52 radius 14-16 flat, dalam/input #212F45-#263449,
    aksen per menu/tab mewarnai ulang, bar kiri 3px, empty dashed.
@@ -714,7 +714,7 @@ section.card.empty-dashed { margin: 0; }
   .bottom-nav a.menu-pengaturan.active { color: var(--yellow); }
 }
 
-/* ---------- koleksi (fase playlist StreamHib) ---------- */
+/* ---------- koleksi (fase playlist panel acuan) ---------- */
 .pill-tab.pill-muxing.active { background: var(--pink); border-color: var(--pink); }
 .pill-tab.pill-judul.active { background: var(--orange); border-color: var(--orange); color: #1A2637; }
 .pill-tab.pill-thumbnail.active { background: var(--purple); border-color: var(--purple); }
@@ -793,7 +793,7 @@ input[type="file"] { color: var(--muted); font: inherit; max-width: 100%; }
 .thumb-meta { color: var(--muted); font-size: 13px; }
 .thumb-check { margin-top: 2px; }
 
-/* ---------- modal StreamHib ---------- */
+/* ---------- modal panel acuan ---------- */
 .modal {
   border: 1px solid var(--border); border-radius: 12px;
   background: #1E2A3D; color: var(--text);
@@ -898,7 +898,7 @@ textarea:focus { outline: 2px solid var(--accent); border-color: transparent; }
   .picker-main { flex-basis: 150px; }
 }
 
-/* ---------- file media (fase aset StreamHib) ---------- */
+/* ---------- file media (fase aset panel acuan) ---------- */
 .aset-toolbar {
   display: flex; gap: 14px; flex-wrap: wrap; align-items: center;
   justify-content: space-between;
@@ -1067,7 +1067,7 @@ textarea:focus { outline: 2px solid var(--accent); border-color: transparent; }
 }
 
 /* perbaikan dari screenshot fase aset + fixer reviewer:
-   folder grid rapat ala audit StreamHib: track terbatas
+   folder grid rapat ala audit panel acuan: track terbatas
    220-260px, kartu tidak membentang memenuhi baris walau
    foldernya cuma dua, dan nama+meta tetap terbaca. Tombol
    hover folder melayang di atas kartu tanpa padding kanan
@@ -1110,3 +1110,163 @@ textarea:focus { outline: 2px solid var(--accent); border-color: transparent; }
 }
 
 .aset-thumb { -webkit-user-drag: none; user-select: none; }
+
+/* ---------- Live: tab, toolbar, folder, kartu sesi ---------- */
+.live-stats { margin-bottom: 18px; }
+.stat-live { color: var(--coral); }
+.live-tabs { margin-bottom: 16px; }
+.tabs-underline .tab-live {
+  padding: 8px 2px 12px; color: var(--muted);
+  font-size: 17px; font-weight: 600;
+  border-bottom: 3px solid transparent; margin-bottom: -1px;
+  display: inline-flex; align-items: center; gap: 8px;
+  min-height: 44px;
+}
+.tabs-underline .tab-live:hover { color: var(--text); text-decoration: none; }
+.tabs-underline .tab-live.active { color: var(--blue); border-bottom-color: var(--blue); }
+.live-toolbar {
+  display: flex; flex-wrap: wrap; gap: 12px;
+  align-items: center; justify-content: space-between;
+  margin-bottom: 16px;
+}
+.live-filter { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; flex: 1 1 420px; min-width: 0; }
+.live-filter input[type="search"] { flex: 1 1 200px; min-width: 0; }
+.live-toolbar-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.view-toggle { display: inline-flex; gap: 6px; }
+.view-toggle .is-active { background: var(--slate-btn); color: #fff; border-color: var(--border-2); }
+.live-folders {
+  display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 18px;
+}
+.live-folder {
+  display: flex; align-items: center; gap: 12px;
+  min-width: 190px; padding: 14px 16px;
+}
+.live-folder-main { display: flex; flex-direction: column; gap: 2px; color: var(--text); min-width: 0; }
+.live-folder-main:hover { text-decoration: none; }
+a.live-folder { flex-direction: column; align-items: flex-start; gap: 2px; color: var(--text); }
+.folder-name { font-weight: 700; color: #fff; overflow-wrap: anywhere; }
+.folder-count { color: var(--muted); font-size: 13px; }
+.live-folder .folder-hover { display: inline-flex; gap: 6px; align-items: center; margin-left: auto; }
+.session-grid {
+  list-style: none; margin: 0; padding: 0;
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+  gap: 16px;
+}
+.session-grid.session-list { grid-template-columns: 1fr; }
+.session-card {
+  background: var(--card); border: 1px solid var(--border);
+  border-radius: 14px; padding: 16px;
+  display: flex; flex-direction: column; gap: 12px; min-width: 0;
+}
+.session-list .session-card { flex-direction: row; }
+.session-list .session-thumb { flex: 0 0 220px; }
+.session-thumb { position: relative; border-radius: 10px; overflow: hidden; background: var(--inner); }
+.session-thumb img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; }
+.session-thumb-empty {
+  display: flex; align-items: center; justify-content: center;
+  aspect-ratio: 16 / 9; color: var(--muted); font-size: 28px;
+}
+.live-badge {
+  position: absolute; top: 10px; left: 10px;
+  background: var(--coral); color: #fff; font-weight: 800;
+  font-size: 12px; letter-spacing: .06em;
+  border-radius: 6px; padding: 3px 9px;
+}
+.live-timer {
+  position: absolute; top: 10px; right: 10px;
+  background: rgba(14, 22, 34, .85); color: #fff;
+  border-radius: 6px; padding: 3px 9px; font-weight: 700;
+}
+.paused-badge {
+  position: absolute; top: 10px; left: 10px;
+  background: var(--orange); color: #1A2637; font-weight: 800;
+  font-size: 12px; letter-spacing: .06em;
+  border-radius: 6px; padding: 3px 9px;
+}
+.session-main { display: flex; flex-direction: column; gap: 7px; min-width: 0; flex: 1; }
+.session-name { font-weight: 700; color: #fff; overflow-wrap: anywhere; }
+.session-badges { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.badge-platform { color: var(--blue); border-color: rgba(46, 155, 255, .45); background: rgba(46, 155, 255, .1); }
+.badge-paused { color: var(--orange); border-color: rgba(245, 158, 11, .5); background: rgba(245, 158, 11, .12); }
+.session-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 4px; }
+.session-actions form { display: inline-flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.live-destinations { margin-top: 22px; }
+.section-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+
+/* ---------- modal pilihan: radio kartu, chip, hari ---------- */
+.choice-field { border: none; margin: 18px 0 0; padding: 0; }
+.choice-field legend { font-weight: 700; color: #fff; padding: 0; margin-bottom: 10px; }
+.choice-row { display: flex; flex-wrap: wrap; gap: 10px; }
+.choice-card {
+  display: flex; gap: 10px; align-items: flex-start;
+  flex: 1 1 200px; min-height: 44px;
+  background: var(--inner); border: 1px solid var(--border);
+  border-radius: 10px; padding: 12px 14px; cursor: pointer;
+}
+.choice-card:hover { border-color: var(--border-2); }
+.choice-card:has(input:checked) { border-color: var(--blue); background: var(--input); }
+.choice-card input { width: 18px; height: 18px; margin-top: 2px; flex: 0 0 auto; accent-color: var(--blue); }
+.choice-card span { display: flex; flex-direction: column; gap: 2px; }
+.choice-card small { color: var(--muted); font-size: 12.5px; }
+.chip-row, .day-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.durasi-chip, .day-chip {
+  display: inline-flex; align-items: center; gap: 7px;
+  min-height: 44px; padding: 8px 14px;
+  background: var(--inner); border: 1px solid var(--border);
+  border-radius: 999px; cursor: pointer; font-weight: 600;
+}
+.durasi-chip:hover, .day-chip:hover { border-color: var(--border-2); }
+.durasi-chip:has(input:checked), .day-chip:has(input:checked) {
+  border-color: var(--blue); background: var(--input); color: #fff;
+}
+.durasi-chip input, .day-chip input { width: 16px; height: 16px; accent-color: var(--blue); }
+.order-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.order-row {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  background: var(--inner); border: 1px solid var(--border);
+  border-radius: 8px; padding: 8px 12px;
+}
+.order-name { flex: 1 1 180px; min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
+:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+
+@media (max-width: 720px) {
+  .session-grid { grid-template-columns: 1fr; }
+  .session-list .session-card { flex-direction: column; }
+  .session-list .session-thumb { flex: none; }
+  .live-folder { min-width: 0; flex: 1 1 150px; }
+  .live-filter { flex-basis: 100%; }
+  .live-toolbar-actions { width: 100%; }
+  .live-toolbar-actions .btn-coral { flex: 1 1 auto; }
+  .choice-card { flex-basis: 100%; }
+}
+.live-filter input[type="search"] {
+  background: var(--input); border: 1px solid var(--border-2);
+  border-radius: 8px; color: var(--text); font: inherit;
+  min-height: 48px; padding: 0 14px;
+}
+.session-actions form[hidden] { display: none; }
+.session-grid { grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr)); }
+.session-grid.session-list { grid-template-columns: 1fr; }
+.session-thumb { min-width: 0; }
+.session-thumb img { max-width: 100%; }
+.live-folder { position: relative; }
+.live-folder .folder-hover {
+  position: absolute; top: 10px; right: 10px; margin: 0;
+  opacity: 0; transition: opacity .15s;
+}
+.live-folder:hover .folder-hover,
+.live-folder:focus-within .folder-hover { opacity: 1; }
+@media (hover: none) {
+  .live-folder .folder-hover { position: static; opacity: 1; }
+}
+.session-badges .badge { white-space: normal; overflow-wrap: anywhere; text-align: left; }
+.live-folder { min-height: 0; padding: 10px 14px; }
+.source-now {
+  margin: 0 0 10px; padding: 10px 12px; border: 1px solid var(--border);
+  border-radius: 8px; background: var(--inner); color: var(--text);
+  font-weight: 600; overflow-wrap: anywhere;
+}
+@media (hover: none) {
+  .live-folder { gap: 6px; }
+  .live-folder .folder-hover .btn-sm { min-height: 32px; padding: 4px 10px; }
+}

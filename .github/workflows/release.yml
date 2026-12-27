@@ -1,7 +1,7 @@
 name: Release
 
-# Rilis hanya dari tag v* (mis. v0.1.0): binary linux amd64/arm64 +
-# windows amd64, image GHCR semver + latest, GitHub Release dengan
+# Rilis hanya dari tag v* (mis. v0.1.0): binary linux/amd64 saja,
+# image GHCR linux/amd64 semver + latest, GitHub Release dengan
 # notes dari CHANGELOG.md (bagian "## vX.Y.Z") atau notes otomatis
 # bila bagian itu tidak ada.
 on:
@@ -41,7 +41,7 @@ jobs:
           node-version: "22"
 
       - name: JS test
-        run: node --test internal/web/aset_js_test.mjs internal/web/playlist_js_test.mjs internal/web/live_js_test.mjs
+        run: node --test internal/web/aset_js_test.mjs internal/web/playlist_js_test.mjs internal/web/live_js_test.mjs internal/web/jadwal_js_test.mjs
 
   binaries:
     name: Binary ${{ matrix.goos }}/${{ matrix.goarch }}
@@ -54,12 +54,6 @@ jobs:
           - goos: linux
             goarch: amd64
             ext: ""
-          - goos: linux
-            goarch: arm64
-            ext: ""
-          - goos: windows
-            goarch: amd64
-            ext: ".exe"
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -93,7 +87,7 @@ jobs:
           if-no-files-found: error
 
   image:
-    name: Image multi-arch + Trivy
+    name: Image linux/amd64 + Trivy
     needs: test
     runs-on: ubuntu-latest
     permissions:
@@ -108,9 +102,6 @@ jobs:
         run: |
           echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
           echo "commit=$(git rev-parse --short=7 HEAD)" >> "$GITHUB_OUTPUT"
-
-      - name: Setup QEMU
-        uses: docker/setup-qemu-action@v3
 
       - name: Setup Buildx
         uses: docker/setup-buildx-action@v3
@@ -145,11 +136,11 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Build + push multi-arch (semver + latest)
+      - name: Build + push linux/amd64 (semver + latest)
         uses: docker/build-push-action@v6
         with:
           context: .
-          platforms: linux/amd64,linux/arm64
+          platforms: linux/amd64
           push: true
           tags: |
             ghcr.io/awanservers/gowanstream:${{ steps.vars.outputs.version }}

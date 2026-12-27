@@ -387,6 +387,8 @@ type runConfig struct {
 	audioDuration float64
 	destID        int64
 	destName      string
+	platform      string
+	folderID      int64 // folder live snapshot riwayat (jadwal/sesi)
 	// destIdentity hash identitas tujuan efektif (URL
 	// ternormalisasi + stream key) untuk klaim manager; key
 	// plaintext tidak pernah jadi kunci map/log.
@@ -990,11 +992,11 @@ func (m *Manager) loadConfig(streamID int64, so StartOptions) (*runConfig, error
 		m.ffmpegOK = true
 	}
 	var name, streamMode string
-	var assetID, playlistID sql.NullInt64
+	var assetID, playlistID, streamFolder sql.NullInt64
 	var destID int64
-	err := m.db.QueryRow(`SELECT name, asset_id, playlist_id, destination_id, play_mode
+	err := m.db.QueryRow(`SELECT name, asset_id, playlist_id, destination_id, play_mode, folder_id
 		FROM streams WHERE id = ?`, streamID).
-		Scan(&name, &assetID, &playlistID, &destID, &streamMode)
+		Scan(&name, &assetID, &playlistID, &destID, &streamMode, &streamFolder)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -1020,8 +1022,44 @@ func (m *Manager) loadConfig(streamID int64, so StartOptions) (*runConfig, error
 		playMode:   playMode,
 		loop:       playMode != PlayTanpaLoop,
 	}
+	if streamFolder.Valid {
+		cfg.folderID = streamFolder.Int64
+	}
+	if so.ScheduleID != nil {
+		// Riwayat run jadwal masuk folder jadwalnya bila diatur;
+		// kalau tidak, folder sesinya.
+		var schedFolder sql.NullInt64
+		if err := m.db.QueryRow(`SELECT folder_id FROM schedules WHERE id = ?`,
+			*so.ScheduleID).Scan(&schedFolder); err == nil && schedFolder.Valid {
+			cfg.folderID = schedFolder.Int64
+		}
+	}
+
+	// Sumber Manual Video (stream_videos) dibaca segar tiap start,
+	// urutan persis pilihan user; asset_id hanya video pertamanya.
+	manualIDs, err := m.manualVideoIDs(streamID)
+	if err != nil {
+		return nil, err
+	}
 
 	switch {
+	case len(manualIDs) > 0:
+		cfg.isPlaylist = true // concat multi-video seperti Video Playlist
+		for _, id := range manualIDs {
+			file, _, err := m.assetFileKind(id, "video")
+			if err != nil {
+				return nil, err
+			}
+			cfg.files = append(cfg.files, file)
+			cfg.playOrder = append(cfg.playOrder, filepath.Base(file))
+		}
+		cfg.sourceLabel = fmt.Sprintf("Manual Video %d video", len(manualIDs))
+		if cfg.playMode == PlayLoopAcak && len(cfg.files) > 1 {
+			m.opts.Shuffle(len(cfg.files), func(i, j int) {
+				cfg.files[i], cfg.files[j] = cfg.files[j], cfg.files[i]
+				cfg.playOrder[i], cfg.playOrder[j] = cfg.playOrder[j], cfg.playOrder[i]
+			})
+		}
 	case assetID.Valid:
 		file, label, err := m.assetFile(assetID.Int64)
 		if err != nil {
@@ -1170,11 +1208,32 @@ func (m *Manager) loadConfig(streamID int64, so StartOptions) (*runConfig, error
 			"Stream key tujuan “%s” tidak bisa dibaca. Isi ulang stream key tujuan itu.", dest.Name)}
 	}
 	cfg.destName = dest.Name
+	cfg.platform = dest.Platform
 	cfg.rtmpURL = normalizedURL
 	cfg.streamKey = key
 	cfg.fullURL = strings.TrimRight(normalizedURL, "/") + "/" + key
 	cfg.destIdentity = destinationIdentity(normalizedURL, key)
 	return cfg, nil
+}
+
+// manualVideoIDs urutan Manual Video stream ini (kosong = bukan
+// sumber manual).
+func (m *Manager) manualVideoIDs(streamID int64) ([]int64, error) {
+	rows, err := m.db.Query(`SELECT asset_id FROM stream_videos
+		WHERE stream_id = ? ORDER BY position`, streamID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out = append(out, id)
+	}
+	return out, rows.Err()
 }
 
 // assetFile memvalidasi satu aset video sumber.

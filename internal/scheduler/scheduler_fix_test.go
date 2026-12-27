@@ -527,12 +527,27 @@ func TestBuatAktifkanDiJendelaBerjalanDitolak(t *testing.T) {
 	}); err == nil || !strings.Contains(err.Error(), "sedang berjalan") {
 		t.Errorf("buat sekali di jendela berjalan A: err = %v, mau ditolak", err)
 	}
-	// Stream lain di jam yang sama tetap boleh.
+	// Stream lain satu tujuan di jam yang sama juga ditolak.
 	if _, err := e.svc.Create(Input{
 		StreamID: 2, Kind: KindSekali, OnceAt: e.at(21, 20, 30),
 		DurationMinutes: 30, Enabled: true,
+	}); err == nil || !strings.Contains(err.Error(), "Ambient") {
+		t.Errorf("buat stream lain satu tujuan di jendela berjalan: err = %v, mau ditolak menyebut lawan", err)
+	}
+	// Tujuan berbeda di jam yang sama tetap boleh.
+	if _, err := e.db.Exec(`INSERT INTO destinations
+		(id, name, rtmp_url) VALUES (2, 'Lain', 'rtmp://127.0.0.2/live')`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.db.Exec(`INSERT INTO streams
+		(id, name, asset_id, destination_id) VALUES (3, 'Beda', 1, 2)`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.svc.Create(Input{
+		StreamID: 3, Kind: KindSekali, OnceAt: e.at(21, 20, 30),
+		DurationMinutes: 30, Enabled: true,
 	}); err != nil {
-		t.Errorf("buat stream lain di jam sama ditolak: %v", err)
+		t.Errorf("buat stream tujuan beda di jam sama ditolak: %v", err)
 	}
 }
 

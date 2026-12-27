@@ -1,6 +1,6 @@
-# Audit UI StreamHib (read-only, 2026-12-26)
+# Audit UI panel acuan (read-only, 2026-12-26)
 
-Sumber: panel StreamHib user, dilihat saja, tidak ada konfigurasi diubah.
+Sumber: panel acuan user, dilihat saja, tidak ada konfigurasi diubah.
 Catatan jujur: CSS persis tidak terbaca dari browser, hex/px di bawah estimasi visual dekat dari screenshot.
 
 ## Shell global

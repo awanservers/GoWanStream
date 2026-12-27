@@ -6,11 +6,11 @@ import (
 	"testing"
 )
 
-// Rombak UI plek StreamHib (audit 2026-12-26): shell topbar +
+// Rombak UI sesuai panel acuan (audit 2026-12-26): shell topbar +
 // sidebar Kecilkan, segmented File Media/Koleksi, tab underline
 // aset, pill tab playlist/pengaturan, login gradasi. Fungsi
 // tidak berubah; tes ini mengunci penanda tampilannya saja.
-func TestUIStreamHibShellDanHalaman(t *testing.T) {
+func TestUIPanelShellDanHalaman(t *testing.T) {
 	e := newBerandaEnv(t)
 	c := newClient(t)
 	e.setupAdmin(t, c)
@@ -67,7 +67,7 @@ func TestUIStreamHibShellDanHalaman(t *testing.T) {
 		}
 	}
 
-	// Login gaya StreamHib: kartu putih + tombol biru auth.
+	// Login gaya panel acuan: kartu putih + tombol biru auth.
 	anon := newClient(t)
 	resp, body = do(t, anon, "GET", e.srv.URL+"/login", nil)
 	if resp.StatusCode != http.StatusOK {

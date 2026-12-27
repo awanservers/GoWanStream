@@ -3,9 +3,31 @@
 Semua perubahan penting GoWanStream dicatat di sini. Bagian per versi
 (`## vX.Y.Z`) dipakai workflow rilis sebagai GitHub Release notes.
 
+## v0.4.0
+
+- Live tiga tab Sesi Aktif/Terjadwal/Riwayat mengikuti panel acuan:
+  statistik, pencarian, filter mode otomatis, pengurutan, tampilan
+  grid/list persisten, dan folder live untuk sesi/jadwal/riwayat.
+- Modal Mulai Live Manual: sumber Manual Video atau Playlist
+  (Video/Muxing), mode Loop/Urut, Loop/Acak, Tanpa Loop, platform
+  preset YouTube/Facebook/Custom RTMP, stream key tetap terenkripsi
+  dan hanya tampil ter-mask.
+- Modal Jadwalkan Live: playlist, mode Loop/Tanpa Loop, tipe Setiap
+  Hari/Sekali Jalan/Hari Tertentu, durasi chip/Custom dengan estimasi
+  berhenti, multi-slot berurutan anti tumpang tindih satu tujuan,
+  serta pilihan grup judul/thumbnail tersimpan untuk rotasi tahap
+  berikutnya.
+- Kartu sesi: Ubah Stop dan STOP berkonfirmasi; jadwal
+  Jeda/Lanjutkan/Edit/Duplikat; riwayat Reaktivasi wajib konfirmasi
+  dan Jadwal Ulang.
+- README diperbarui mendetail: fitur per menu, cara jalan
+  Docker/binary, konfigurasi, keamanan, dan batas yang belum ada.
+- CI/rilis dikecilkan ke linux/amd64 saja: binary dan image GHCR
+  tidak lagi dibangun untuk arm64/windows (Trivy tetap).
+
 ## v0.3.0
 
-- File Media mengikuti StreamHib: tab Video/Audio/Images dengan aksen
+- File Media mengikuti panel acuan: tab Video/Audio/Images dengan aksen
   warna per jenis, pencarian, pengurutan, tampilan grid/list/detail
   yang persisten, dan toolbar GDRIVE/Folder Baru/UPLOAD.
 - Folder kartu dengan breadcrumb, drag file masuk/keluar folder,
@@ -19,7 +41,7 @@ Semua perubahan penting GoWanStream dicatat di sini. Bagian per versi
 
 ## v0.2.0
 
-- Koleksi di dalam Aset mengikuti StreamHib: empat jenis playlist
+- Koleksi di dalam Aset mengikuti panel acuan: empat jenis playlist
   (Video, Muxing, Judul, Thumbnail) dengan pill tab, pencarian,
   pengurutan, dan tampilan grid/list.
 - Muxing Playlist: modal dua kolom Pilih Video/Pilih Audio dan engine
@@ -35,9 +57,9 @@ Semua perubahan penting GoWanStream dicatat di sini. Bagian per versi
 
 ## v0.1.1
 
-- UI dirombak mengikuti StreamHib: topbar + sidebar bisa dikecilkan,
+- UI dirombak mengikuti panel acuan: topbar + sidebar bisa dikecilkan,
   warna aksen per menu, kartu flat, tab segmented/underline/pill,
-  badge dan modal gaya StreamHib, login/setup gradasi biru-ungu.
+  badge dan modal gaya panel acuan, login/setup gradasi biru-ungu.
   Fungsi tidak berubah.
 - Beranda: tile Status Stream, Akses Cepat, Penggunaan Disk dengan
   total/terpakai/bebas.

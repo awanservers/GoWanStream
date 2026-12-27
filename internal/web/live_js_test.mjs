@@ -27,7 +27,8 @@ function el(extra = {}) {
   );
 }
 
-function makeWorld({ withRow = true } = {}) {
+function makeWorld({ withRow = true, search = "?tab=aktif",
+  savedView = null, platformForm = null } = {}) {
   const badge = el({ className: "badge", textContent: "Berhenti" });
   const meta = el();
   const err = el({ hidden: true });
@@ -75,14 +76,32 @@ function makeWorld({ withRow = true } = {}) {
     }
   }
   const timers = [];
+  const replaced = [];
   const sandbox = {
     document: {
       querySelectorAll(sel) {
         if (sel === "form[data-stream-form]") return [form];
+        if (sel === "form[data-platform-form]") {
+          return platformForm ? [platformForm] : [];
+        }
         if (sel === "[data-stream]") return withRow ? [row] : [];
-        throw new Error("selector tak dikenal: " + sel);
+        // Selector fitur fase streaming (modal/picker/platform/
+        // timer) tidak ada di DOM minimal tes SSE ini.
+        return [];
+      },
+      getElementById() { return null; },
+    },
+    window: {
+      location: {
+        search, pathname: "/live",
+        replace(url) { replaced.push(url); },
+      },
+      localStorage: {
+        getItem: (k) => (k === "gowan-live-view" ? savedView : null),
+        setItem() {},
       },
     },
+    URLSearchParams,
     EventSource: FakeEventSource,
     setTimeout(fn, delay) {
       timers.push({ fn, delay });
@@ -94,7 +113,7 @@ function makeWorld({ withRow = true } = {}) {
   };
   vm.createContext(sandbox);
   vm.runInContext(source, sandbox);
-  return { badge, meta, err, log, byAction, aset, playlist, sources, timers };
+  return { badge, meta, err, log, byAction, aset, playlist, sources, timers, replaced };
 }
 
 test("event status live memperbarui badge, meta, tombol, log", () => {
@@ -207,4 +226,35 @@ test("pilihan sumber video/playlist saling mengosongkan", () => {
 test("tanpa baris stream tidak membuka koneksi SSE", () => {
   const w = makeWorld({ withRow: false });
   assert.equal(w.sources.length, 0);
+});
+
+test("tampilan list tersimpan dibaca tanpa membuang filter", () => {
+  const w = makeWorld({
+    search: "?tab=terjadwal&cari=abc&mode=loop-acak",
+    savedView: "list",
+  });
+  assert.equal(w.replaced.length, 1);
+  assert.match(w.replaced[0], /tampilan=list/);
+  assert.match(w.replaced[0], /cari=abc/);
+  assert.match(w.replaced[0], /mode=loop-acak/);
+  assert.match(w.replaced[0], /tab=terjadwal/);
+});
+
+test("URL non-preset tidak ditimpa preset saat halaman dibuka", () => {
+  const platform = el({ value: "youtube" });
+  const url = el({ value: "rtmp://b.rtmp.youtube.com/live2" });
+  const key = el();
+  const platformForm = el({
+    querySelector(sel) {
+      return {
+        "[data-platform]": platform,
+        "[data-platform-url]": url,
+        'input[name="stream_key"]': key,
+      }[sel] || null;
+    },
+  });
+  makeWorld({ platformForm });
+  assert.equal(platform.value, "custom");
+  assert.equal(url.value, "rtmp://b.rtmp.youtube.com/live2");
+  assert.equal(url.readOnly, false);
 });

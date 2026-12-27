@@ -475,7 +475,7 @@ func TestHeaderKeamanan(t *testing.T) {
 			t.Errorf("%s: Cache-Control = %q, mau no-store", path, h.Get("Cache-Control"))
 		}
 	}
-	// CSS plek StreamHib (audit 2026-12-26): token persis, kartu
+	// CSS sesuai panel acuan (audit 2026-12-26): token persis, kartu
 	// flat tanpa shadow — satu-satunya shadow lembut kartu login
 	// putih di atas gradasi, sesuai audit.
 	resp, body := do(t, c, "GET", e.srv.URL+"/static/app.css", nil)
@@ -488,7 +488,7 @@ func TestHeaderKeamanan(t *testing.T) {
 		"#F59E0B", "#8B5CF6", "#FFC531", "#EC1C6B", "#8CA0B8",
 	} {
 		if !strings.Contains(body, warna) {
-			t.Errorf("CSS tidak memuat warna StreamHib %s", warna)
+			t.Errorf("CSS tidak memuat warna panel acuan %s", warna)
 		}
 	}
 	if n := strings.Count(body, "box-shadow"); n != 1 {

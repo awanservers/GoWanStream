@@ -145,6 +145,7 @@ type Schedule struct {
 	// ini yang mengunci hapus grupnya (DIGUNAKAN).
 	TitlePlaylistID     int64
 	ThumbnailPlaylistID int64
+	FolderID            int64 // folder live, 0 = di luar folder
 }
 
 // Input buat/edit jadwal dari halaman Jadwal. OnceAt hanya untuk
@@ -161,6 +162,17 @@ type Input struct {
 	PlayMode            string // '' ikut stream
 	TitlePlaylistID     int64
 	ThumbnailPlaylistID int64
+	FolderID            int64 // folder live; -1 = pertahankan (form lama)
+	// CheckDestination dipertahankan untuk kompatibilitas pemanggil
+	// lama; pemeriksaan tumpang tindih satu tujuan sekarang selalu
+	// ditegakkan untuk jadwal aktif di semua jalur buat/edit/
+	// lanjutkan, bukan hanya modal Jadwalkan Live.
+	CheckDestination bool
+	// CheckDestinationID tujuan kandidat bila stream-nya akan
+	// dipindah ke tujuan lain pada edit yang sama (0 = tujuan
+	// stream saat ini). Dipakai preflight edit jadwal supaya
+	// penolakan overlap tidak meninggalkan perubahan sebagian.
+	CheckDestinationID int64
 }
 
 var ErrNotFound = errors.New("jadwal tidak ditemukan")
@@ -623,7 +635,7 @@ const scheduleCols = `s.id, s.stream_id, COALESCE(st.name, ''),
 	s.kind, s.start_time, s.duration_minutes, s.days, s.enabled,
 	s.next_run_at, s.window_start_at, s.window_end_at,
 	s.window_stream_id, s.window_run_id, s.window_state,
-	s.play_mode, s.title_playlist_id, s.thumbnail_playlist_id`
+	s.play_mode, s.title_playlist_id, s.thumbnail_playlist_id, s.folder_id`
 
 const scheduleJoins = `FROM schedules s
 	LEFT JOIN streams st ON st.id = s.stream_id`
@@ -632,12 +644,12 @@ func scanSchedule(row interface{ Scan(...any) error }) (Schedule, error) {
 	var sch Schedule
 	var enabled int
 	var nextRun, winStart, winEnd sql.NullString
-	var winStream, winRun, titleID, thumbID sql.NullInt64
+	var winStream, winRun, titleID, thumbID, folderID sql.NullInt64
 	err := row.Scan(&sch.ID, &sch.StreamID, &sch.StreamName,
 		&sch.Kind, &sch.StartTime, &sch.DurationMinutes, &sch.Days,
 		&enabled, &nextRun, &winStart, &winEnd,
 		&winStream, &winRun, &sch.WindowState,
-		&sch.PlayMode, &titleID, &thumbID)
+		&sch.PlayMode, &titleID, &thumbID, &folderID)
 	if err != nil {
 		return Schedule{}, err
 	}
@@ -666,6 +678,9 @@ func scanSchedule(row interface{ Scan(...any) error }) (Schedule, error) {
 	}
 	if thumbID.Valid {
 		sch.ThumbnailPlaylistID = thumbID.Int64
+	}
+	if folderID.Valid {
+		sch.FolderID = folderID.Int64
 	}
 	return sch, nil
 }
@@ -726,7 +741,8 @@ func (s *Service) persist(sch *Schedule) error {
 		days = ?, enabled = ?, next_run_at = ?,
 		window_start_at = ?, window_end_at = ?, window_stream_id = ?,
 		window_run_id = ?, window_state = ?, play_mode = ?,
-		title_playlist_id = ?, thumbnail_playlist_id = ?, updated_at = ?
+		title_playlist_id = ?, thumbnail_playlist_id = ?, folder_id = ?,
+		updated_at = ?
 		WHERE id = ?`,
 		sch.StreamID, sch.Kind, sch.StartTime, sch.DurationMinutes,
 		sch.Days, enabled, formatPtr(sch.NextRunAt),
@@ -734,6 +750,7 @@ func (s *Service) persist(sch *Schedule) error {
 		nullID(sch.WindowStreamID), nullID(sch.WindowRunID),
 		sch.WindowState, sch.PlayMode,
 		nullID(sch.TitlePlaylistID), nullID(sch.ThumbnailPlaylistID),
+		nullID(sch.FolderID),
 		s.nowFn().UTC().Format(time.RFC3339), sch.ID)
 	if err != nil {
 		log.Printf("scheduler: simpan jadwal %d: %v", sch.ID, err)
@@ -941,21 +958,42 @@ func (s *Service) currentRunnableWindow(other Schedule, streamID int64,
 	return &window{*other.WindowStartAt, *other.WindowEndAt}
 }
 
+// destinationIDOf tujuan kandidat: override edit (stream akan
+// dipindah tujuan) atau tujuan stream saat ini.
+func (s *Service) destinationIDOf(streamID, override int64) (int64, error) {
+	if override > 0 {
+		return override, nil
+	}
+	var destID int64
+	err := s.db.QueryRow(`SELECT destination_id FROM streams WHERE id = ?`,
+		streamID).Scan(&destID)
+	return destID, err
+}
+
 // checkOverlap menolak pola aktif yang jendela runnable-nya
-// menabrak jadwal aktif lain untuk stream yang sama. existing
-// jadwal kandidat saat edit/aktifkan (nil saat buat): occurrence
-// kandidat pertama yang akan jalan dihitung seperti next_run-nya,
-// jadi occurrence hari ini yang sudah lewat >10 menit tidak
-// dihitung. Pesan menyebut jadwal lawannya.
+// menabrak jadwal aktif lain untuk stream yang sama atau stream
+// lain di tujuan yang sama. Ditegakkan di semua jalur buat/edit/
+// lanjutkan jadwal aktif; jadwal dijeda tidak menghalangi dan
+// tidak dicek sampai dilanjutkan.
+// existing jadwal kandidat saat edit/aktifkan (nil saat buat):
+// occurrence kandidat pertama yang akan jalan dihitung seperti
+// next_run-nya, jadi occurrence hari ini yang sudah lewat >10
+// menit tidak dihitung. Pesan menyebut jadwal lawannya.
 func (s *Service) checkOverlap(streamID int64, p pattern, excludeID int64,
-	existing *Schedule, loc *time.Location, now time.Time) error {
+	existing *Schedule, loc *time.Location, now time.Time,
+	destinationOverride int64) error {
 	aFirst := computeNextRun(p, existing, loc, now)
 	if aFirst == nil {
 		return nil // kandidat tidak punya jendela yang akan jalan
 	}
+	destID, err := s.destinationIDOf(streamID, destinationOverride)
+	if err != nil {
+		return err
+	}
+	cond := `(s.stream_id = ? OR st.destination_id = ?)`
+	args := []any{excludeID, streamID, destID}
 	rows, err := s.db.Query(`SELECT `+scheduleCols+` `+scheduleJoins+`
-		WHERE s.stream_id = ? AND s.enabled = 1 AND s.id <> ?`,
-		streamID, excludeID)
+		WHERE s.enabled = 1 AND s.id <> ? AND `+cond, args...)
 	if err != nil {
 		return err
 	}
@@ -977,7 +1015,7 @@ func (s *Service) checkOverlap(streamID int64, p pattern, excludeID int64,
 			firstRunnableExisting(other, loc, now), loc) {
 			return &ErrValidation{fmt.Sprintf(
 				"Jadwal ini bertabrakan dengan jadwal stream “%s” yang sudah ada: %s, durasi %s. "+
-					"Satu stream tidak bisa live oleh dua jadwal bersamaan. Ubah jam, durasi, atau harinya supaya tidak tumpang tindih.",
+					"Satu tujuan hanya boleh dipakai satu live bersamaan. Ubah jam, durasi, atau harinya supaya tidak tumpang tindih.",
 				other.StreamName, other.PatternLabel(loc),
 				DurationLabel(other.DurationMinutes))}
 		}
@@ -986,7 +1024,8 @@ func (s *Service) checkOverlap(streamID int64, p pattern, excludeID int64,
 }
 
 // checkRunningWindow menolak pola aktif yang jendela runnable-nya
-// jatuh di dalam jendela jadwal stream sama yang sedang berjalan.
+// jatuh di dalam jendela jadwal stream sama/satu tujuan yang
+// sedang berjalan.
 // Pattern overlap saja tidak cukup: jadwal pemilik jendela bisa
 // sudah diedit menjauh (polanya tidak lagi bertabrakan) padahal
 // jendelanya masih live sampai akhir snapshot-nya. Sebaliknya
@@ -996,14 +1035,21 @@ func (s *Service) checkOverlap(streamID int64, p pattern, excludeID int64,
 // edit sekali di dalam jendela sendiri ditolak terpisah di Update.
 func (s *Service) checkRunningWindow(streamID int64, p pattern,
 	excludeID int64, existing *Schedule, loc *time.Location,
-	now time.Time) error {
+	now time.Time, destinationOverride int64) error {
 	aFirst := computeNextRun(p, existing, loc, now)
 	if aFirst == nil {
 		return nil
 	}
+	destID, err := s.destinationIDOf(streamID, destinationOverride)
+	if err != nil {
+		return err
+	}
+	cond := `(s.window_stream_id = ?
+	       OR s.window_stream_id IN (SELECT id FROM streams
+	           WHERE destination_id = ?))`
+	args := []any{excludeID, streamID, destID}
 	rows, err := s.db.Query(`SELECT `+scheduleCols+` `+scheduleJoins+`
-		WHERE s.window_state = 'berjalan' AND s.window_stream_id = ?
-		  AND s.id <> ?`, streamID, excludeID)
+		WHERE s.window_state = 'berjalan' AND s.id <> ? AND `+cond, args...)
 	if err != nil {
 		return err
 	}
@@ -1021,7 +1067,7 @@ func (s *Service) checkRunningWindow(streamID int64, p pattern,
 		return err
 	}
 	for _, other := range others {
-		current := s.currentRunnableWindow(other, streamID, now)
+		current := s.currentRunnableWindow(other, other.WindowStreamID, now)
 		if current == nil {
 			continue
 		}
@@ -1030,7 +1076,7 @@ func (s *Service) checkRunningWindow(streamID int64, p pattern,
 			if windowsOverlap(w, *current) {
 				return &ErrValidation{fmt.Sprintf(
 					"Jadwal ini jatuh di dalam jendela jadwal stream “%s” yang sedang berjalan sampai %s. "+
-						"Satu stream tidak bisa live oleh dua jadwal bersamaan. Pilih jam sesudah jendela itu berakhir atau tunggu sampai selesai.",
+						"Satu tujuan hanya boleh dipakai satu live bersamaan. Pilih jam sesudah jendela itu berakhir atau tunggu sampai selesai.",
 					other.StreamName, formatZona(current.end, loc))}
 			}
 		}
@@ -1125,6 +1171,42 @@ func repairNextRun(sch *Schedule, loc *time.Location,
 	return nil
 }
 
+// CheckInput preflight buat/edit jadwal tanpa mengubah apa pun:
+// validasi input + anti-overlap satu tujuan (termasuk tujuan
+// kandidat CheckDestinationID). Edit jadwal yang juga mengubah
+// stream-nya memanggil ini dulu supaya penolakan tidak
+// meninggalkan perubahan sebagian. excludeID 0 = jadwal baru.
+func (s *Service) CheckInput(excludeID int64, in Input) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	now := s.nowFn()
+	loc, _, err := s.Location()
+	if err != nil {
+		return err
+	}
+	var existing *Schedule
+	if excludeID > 0 {
+		sch, err := s.Get(excludeID)
+		if err != nil {
+			return err
+		}
+		existing = &sch
+	}
+	p, _, err := s.validateInput(in, existing, now)
+	if err != nil {
+		return err
+	}
+	if !in.Enabled {
+		return nil
+	}
+	if err := s.checkOverlap(in.StreamID, p, excludeID, existing,
+		loc, now, in.CheckDestinationID); err != nil {
+		return err
+	}
+	return s.checkRunningWindow(in.StreamID, p, excludeID, existing,
+		loc, now, in.CheckDestinationID)
+}
+
 // Create membuat jadwal baru dan menghitung run berikutnya.
 func (s *Service) Create(in Input) (Schedule, error) {
 	s.mu.Lock()
@@ -1139,10 +1221,10 @@ func (s *Service) Create(in Input) (Schedule, error) {
 		return Schedule{}, err
 	}
 	if in.Enabled {
-		if err := s.checkOverlap(in.StreamID, p, 0, nil, loc, now); err != nil {
+		if err := s.checkOverlap(in.StreamID, p, 0, nil, loc, now, in.CheckDestinationID); err != nil {
 			return Schedule{}, err
 		}
-		if err := s.checkRunningWindow(in.StreamID, p, 0, nil, loc, now); err != nil {
+		if err := s.checkRunningWindow(in.StreamID, p, 0, nil, loc, now, in.CheckDestinationID); err != nil {
 			return Schedule{}, err
 		}
 	}
@@ -1152,6 +1234,7 @@ func (s *Service) Create(in Input) (Schedule, error) {
 		Enabled: in.Enabled, PlayMode: in.PlayMode,
 		TitlePlaylistID:     in.TitlePlaylistID,
 		ThumbnailPlaylistID: in.ThumbnailPlaylistID,
+		FolderID:            in.FolderID,
 	}
 	if in.Enabled {
 		sch.NextRunAt = computeNextRun(p, nil, loc, now)
@@ -1162,11 +1245,13 @@ func (s *Service) Create(in Input) (Schedule, error) {
 	}
 	res, err := s.db.Exec(`INSERT INTO schedules
 		(stream_id, kind, start_time, duration_minutes, days, enabled,
-		 next_run_at, play_mode, title_playlist_id, thumbnail_playlist_id)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		 next_run_at, play_mode, title_playlist_id, thumbnail_playlist_id,
+		 folder_id)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		sch.StreamID, sch.Kind, sch.StartTime, sch.DurationMinutes,
 		sch.Days, enabled, formatPtr(sch.NextRunAt), sch.PlayMode,
-		nullID(sch.TitlePlaylistID), nullID(sch.ThumbnailPlaylistID))
+		nullID(sch.TitlePlaylistID), nullID(sch.ThumbnailPlaylistID),
+		nullID(sch.FolderID))
 	if err != nil {
 		return Schedule{}, err
 	}
@@ -1195,10 +1280,10 @@ func (s *Service) Update(id int64, in Input) (Schedule, error) {
 		return Schedule{}, err
 	}
 	if in.Enabled {
-		if err := s.checkOverlap(in.StreamID, p, id, &existing, loc, now); err != nil {
+		if err := s.checkOverlap(in.StreamID, p, id, &existing, loc, now, in.CheckDestinationID); err != nil {
 			return Schedule{}, err
 		}
-		if err := s.checkRunningWindow(in.StreamID, p, id, &existing, loc, now); err != nil {
+		if err := s.checkRunningWindow(in.StreamID, p, id, &existing, loc, now, in.CheckDestinationID); err != nil {
 			return Schedule{}, err
 		}
 	}
@@ -1206,6 +1291,9 @@ func (s *Service) Update(id int64, in Input) (Schedule, error) {
 	sch.PlayMode = in.PlayMode
 	sch.TitlePlaylistID = in.TitlePlaylistID
 	sch.ThumbnailPlaylistID = in.ThumbnailPlaylistID
+	if in.FolderID >= 0 {
+		sch.FolderID = in.FolderID
+	}
 	sch.StreamID = in.StreamID
 	sch.StreamName = streamName
 	sch.Kind = p.kind
@@ -1288,10 +1376,10 @@ func (s *Service) SetEnabled(id int64, enabled bool) error {
 		return nil
 	}
 	if enabled {
-		if err := s.checkOverlap(sch.StreamID, sch.pattern(), id, &sch, loc, now); err != nil {
+		if err := s.checkOverlap(sch.StreamID, sch.pattern(), id, &sch, loc, now, 0); err != nil {
 			return err
 		}
-		if err := s.checkRunningWindow(sch.StreamID, sch.pattern(), id, &sch, loc, now); err != nil {
+		if err := s.checkRunningWindow(sch.StreamID, sch.pattern(), id, &sch, loc, now, 0); err != nil {
 			return err
 		}
 		sch.Enabled = true
@@ -1438,9 +1526,13 @@ func (s *Service) recordDilewati(sch *Schedule, streamID int64,
 	start time.Time, reason string, warnings []string) {
 	streamName := sch.StreamName
 	var streamArg any = streamID
-	var name string
-	if err := s.db.QueryRow(`SELECT name FROM streams WHERE id = ?`,
-		streamID).Scan(&name); err == nil {
+	var name, platform, playMode string
+	var streamFolder sql.NullInt64
+	if err := s.db.QueryRow(`SELECT s.name, COALESCE(d.platform, 'custom'),
+		s.play_mode, s.folder_id FROM streams s
+		LEFT JOIN destinations d ON d.id = s.destination_id
+		WHERE s.id = ?`, streamID).
+		Scan(&name, &platform, &playMode, &streamFolder); err == nil {
 		streamName = name
 	} else {
 		// Stream sudah terhapus: catat tanpa stream_id (FK), nama
@@ -1450,14 +1542,25 @@ func (s *Service) recordDilewati(sch *Schedule, streamID int64,
 			streamName = "Stream terhapus"
 		}
 	}
+	if sch.PlayMode != "" {
+		playMode = sch.PlayMode
+	}
+	var folderArg any
+	if sch.FolderID > 0 {
+		folderArg = sch.FolderID
+	} else if streamFolder.Valid {
+		folderArg = streamFolder.Int64
+	}
 	res, err := s.db.Exec(`INSERT INTO runs
 		(stream_id, stream_name, schedule_id, owner, started_at,
-		 finished_at, result, error_message, warning)
-		VALUES (?, ?, ?, 'jadwal', ?, ?, 'dilewati', ?, ?)`,
+		 finished_at, result, error_message, warning,
+		 folder_id, platform, play_mode)
+		VALUES (?, ?, ?, 'jadwal', ?, ?, 'dilewati', ?, ?, ?, ?, ?)`,
 		streamArg, streamName, sch.ID,
 		start.UTC().Format(time.RFC3339),
 		start.UTC().Format(time.RFC3339),
-		reason, strings.Join(warnings, " "))
+		reason, strings.Join(warnings, " "),
+		folderArg, platform, playMode)
 	if err != nil {
 		log.Printf("scheduler: catat dilewati jadwal %d: %v", sch.ID, err)
 		return
@@ -1522,6 +1625,7 @@ func (s *Service) Tick() {
 		log.Printf("scheduler: timezone aplikasi: %v", err)
 		return
 	}
+	s.processStopAt(now)
 	s.closeDisabledZombieRuns(now)
 	rows, err := s.db.Query(`SELECT ` + scheduleCols + ` ` + scheduleJoins + `
 		WHERE s.enabled = 1 ORDER BY s.id`)
@@ -1547,6 +1651,91 @@ func (s *Service) Tick() {
 	for i := range list {
 		s.process(&list[i], now, loc)
 	}
+}
+
+// StopAtReason alasan run berhenti karena Ubah Stop user.
+const StopAtReason = "Berhenti sesuai waktu stop yang diubah"
+
+// processStopAt menghentikan run yang waktu stop-nya diubah user
+// (Ubah Stop) dan sudah tiba. Terikat run persisnya: penanda basi
+// (run sudah berganti/berhenti) dibersihkan tanpa menyentuh run
+// sekarang, jadi restart manual tidak ikut dibunuh waktu stop
+// lama. Stop kondisional per generasi/run/owner/jadwal seperti
+// stop scheduler lain.
+func (s *Service) processStopAt(now time.Time) {
+	rows, err := s.db.Query(`SELECT id, stop_at, stop_run_id FROM streams
+		WHERE stop_at IS NOT NULL AND stop_at <= ?
+		ORDER BY id`, now.UTC().Format(time.RFC3339))
+	if err != nil {
+		log.Printf("scheduler: baca ubah stop: %v", err)
+		return
+	}
+	type due struct {
+		streamID int64
+		runID    int64
+	}
+	var list []due
+	for rows.Next() {
+		var d due
+		var stopAt string
+		var runID sql.NullInt64
+		if err := rows.Scan(&d.streamID, &stopAt, &runID); err != nil {
+			rows.Close()
+			log.Printf("scheduler: baca ubah stop: %v", err)
+			return
+		}
+		if runID.Valid {
+			d.runID = runID.Int64
+		}
+		list = append(list, d)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		log.Printf("scheduler: baca ubah stop: %v", err)
+		return
+	}
+	for _, d := range list {
+		clear := func() {
+			if _, err := s.db.Exec(`UPDATE streams
+				SET stop_at = NULL, stop_run_id = NULL WHERE id = ?`,
+				d.streamID); err != nil {
+				log.Printf("scheduler: bersihkan ubah stop stream %d: %v",
+					d.streamID, err)
+			}
+		}
+		snap, err := s.engine.Snapshot(d.streamID)
+		if err != nil || !snap.Status.Active() || snap.RunID != d.runID {
+			clear() // basi: run pemiliknya sudah tidak jalan
+			continue
+		}
+		err = s.engine.StopIfCurrent(d.streamID, StopAtReason,
+			engine.StopExpectation{
+				Generation: snap.Generation, RunID: snap.RunID,
+				Owner: snap.Owner, ScheduleID: snap.ScheduleID,
+			})
+		if err != nil && !errors.Is(err, engine.ErrRunChanged) {
+			log.Printf("scheduler: ubah stop stream %d: %v", d.streamID, err)
+		}
+		clear()
+	}
+}
+
+// SetWindowEnd menggeser akhir jendela jadwal yang sedang berjalan
+// (Ubah Stop pada run jadwal: memperpanjang melewati durasi asal
+// atau memperpendeknya). Run berikutnya tidak terpengaruh; pola
+// jadwalnya sendiri tidak berubah.
+func (s *Service) SetWindowEnd(id int64, end time.Time) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	sch, err := s.Get(id)
+	if err != nil {
+		return err
+	}
+	if sch.WindowState != WindowBerjalan {
+		return &ErrValidation{"Jadwal ini tidak sedang live, jadi waktu stop-nya tidak bisa diubah."}
+	}
+	sch.WindowEndAt = &end
+	return s.persist(&sch)
 }
 
 // closeDisabledZombieRuns menutup run terbuka milik jadwal
@@ -1928,7 +2117,8 @@ func (s *Service) processWindow(sch *Schedule, now time.Time, loc *time.Location
 		s.resumeWindow(sch, now, loc)
 	case run.result == "dihentikan" &&
 		(strings.HasPrefix(run.reason, "Jadwal ") ||
-			strings.HasPrefix(run.reason, "Durasi jadwal")):
+			strings.HasPrefix(run.reason, "Durasi jadwal") ||
+			strings.HasPrefix(run.reason, StopAtReason)):
 		sch.WindowState = WindowSelesai
 		s.closeZombieRuns(sch, now, 0)
 		s.persist(sch)
@@ -1962,6 +2152,7 @@ func (s *Service) terminalState(sch *Schedule) string {
 	case "dihentikan":
 		if strings.HasPrefix(run.reason, "Jadwal ") ||
 			strings.HasPrefix(run.reason, "Durasi jadwal") ||
+			strings.HasPrefix(run.reason, StopAtReason) ||
 			strings.HasPrefix(run.reason, "Server berhenti") {
 			return WindowSelesai
 		}

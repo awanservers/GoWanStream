@@ -1,94 +1,163 @@
 {{define "content"}}
 {{$l := .Live}}
-<section class="card asset-card">
-  <h2 class="list-title">Stream</h2>
-  <p class="hint list-hint">Stream memutar satu video atau satu playlist ke satu tujuan. Satu tujuan hanya boleh dipakai satu stream yang live bersamaan. Mengubah stream, playlist, atau tujuan saat live tidak mengganggu siaran; perubahan berlaku saat start atau restart berikutnya.</p>
-  {{if $l.Streams}}
-  <ul class="asset-list">
-    {{range $l.Streams}}
-    {{$st := .}}
-    <li class="asset-row stream-row{{if .Active}} is-live{{end}}" data-stream="{{.ID}}">
-      {{if .ThumbURL}}<img class="asset-thumb stream-thumb" src="{{.ThumbURL}}" alt="" loading="lazy">
-      {{else}}<div class="asset-thumb asset-thumb-empty stream-thumb" aria-hidden="true">▶</div>{{end}}
-      <div class="asset-main">
-        <div class="asset-name stream-name" title="{{.Name}}">{{.Name}} <span class="badge {{.StatusClass}}" data-status-badge>{{.StatusLabel}}</span></div>
-        <div class="asset-meta">{{.SourceLabel}} → tujuan “{{.DestinationName}}”</div>
-        <div class="asset-meta" data-meta>{{.Meta}}</div>
-        <div class="asset-reason" data-error{{if not .LastError}} hidden{{end}}>{{.LastError}}</div>
+<section class="stat-grid live-stats" aria-label="Statistik live">
+  <div class="stat-tile" title="Jumlah sesi (stream). Jadwal dan riwayat dihitung di tile sebelahnya."><span class="stat-num">{{$l.Stats.Total}}</span><span class="stat-label">Total Sesi</span></div>
+  <div class="stat-tile"><span class="stat-num stat-live">{{$l.Stats.Sedang}}</span><span class="stat-label">Sedang Live</span></div>
+  <div class="stat-tile" title="Jumlah jadwal (termasuk yang dijeda)."><span class="stat-num">{{$l.Stats.Terjadwal}}</span><span class="stat-label">Terjadwal</span></div>
+  <div class="stat-tile" title="Jumlah catatan riwayat live."><span class="stat-num">{{$l.Stats.Riwayat}}</span><span class="stat-label">Riwayat</span></div>
+</section>
+
+<nav class="tabs-underline live-tabs" aria-label="Tab live">
+  <a class="tab-live{{if eq $l.Tab "aktif"}} active{{end}}" href="{{$l.TabAktifHref}}">Sesi Aktif <span class="tab-count">{{$l.Stats.Sedang}}</span></a>
+  <a class="tab-live{{if eq $l.Tab "terjadwal"}} active{{end}}" href="{{$l.TabTerjadwalHref}}">Terjadwal <span class="tab-count">{{$l.Stats.Terjadwal}}</span></a>
+  <a class="tab-live{{if eq $l.Tab "riwayat"}} active{{end}}" href="{{$l.TabRiwayatHref}}">Riwayat <span class="tab-count">{{$l.Stats.Riwayat}}</span></a>
+</nav>
+
+<div class="live-toolbar">
+  <form method="get" action="/live" class="live-filter" data-live-filter>
+    <input type="hidden" name="tab" value="{{$l.Tab}}">
+    {{if $l.FolderID}}<input type="hidden" name="folder" value="{{$l.FolderID}}">{{end}}
+    <input type="hidden" name="tampilan" value="{{$l.View}}">
+    <input type="search" name="cari" value="{{$l.Search}}" placeholder="Cari sesi..." aria-label="Cari sesi">
+    <select name="mode" aria-label="Filter mode" data-auto-submit>
+      <option value="">Semua Mode</option>
+      <option value="loop-urut"{{if eq $l.Mode "loop-urut"}} selected{{end}}>Loop/Urut</option>
+      <option value="loop-acak"{{if eq $l.Mode "loop-acak"}} selected{{end}}>Loop/Acak</option>
+      <option value="tanpa-loop"{{if eq $l.Mode "tanpa-loop"}} selected{{end}}>Tanpa Loop</option>
+    </select>
+    <select name="urut" aria-label="Urutkan" data-auto-submit>
+      <option value="terbaru"{{if eq $l.Sort "terbaru"}} selected{{end}}>Terbaru</option>
+      <option value="terlama"{{if eq $l.Sort "terlama"}} selected{{end}}>Terlama</option>
+      <option value="nama-az"{{if eq $l.Sort "nama-az"}} selected{{end}}>Nama A-Z</option>
+      <option value="nama-za"{{if eq $l.Sort "nama-za"}} selected{{end}}>Nama Z-A</option>
+    </select>
+    <button class="btn btn-ghost btn-sm" type="submit">Cari</button>
+  </form>
+  <div class="live-toolbar-actions">
+    <div class="view-toggle" role="group" aria-label="Tampilan">
+      <a class="btn btn-ghost btn-sm{{if eq $l.View "grid"}} is-active{{end}}" href="{{$l.ViewGridHref}}" data-view-link="grid" aria-label="Tampilan grid">Grid</a>
+      <a class="btn btn-ghost btn-sm{{if eq $l.View "list"}} is-active{{end}}" href="{{$l.ViewListHref}}" data-view-link="list" aria-label="Tampilan list">List</a>
+    </div>
+    <button type="button" class="btn btn-ghost" data-open="modal-folder-baru">Folder Baru</button>
+    {{if eq $l.Tab "terjadwal"}}
+    <button type="button" class="btn btn-coral" data-open="modal-jadwalkan">JADWALKAN LIVE</button>
+    {{else}}
+    <button type="button" class="btn btn-coral" data-open="modal-manual">MULAI LIVE MANUAL</button>
+    {{end}}
+  </div>
+</div>
+
+<section class="live-folders" aria-label="Folder live">
+  <a class="folder-card live-folder{{if not $l.FolderID}} active{{end}}" href="{{$l.SemuaFolderHref}}" title="Semua entri di dalam dan luar folder: sesi + jadwal + riwayat">
+    <span class="folder-name">Semua Sesi</span>
+    <span class="folder-count">{{$l.TotalSesi}} entri · sesi+jadwal+riwayat</span>
+  </a>
+  {{range $l.Folders}}
+  <div class="folder-card live-folder{{if .Active}} active{{end}}">
+    <a class="live-folder-main" href="{{.Href}}">
+      <span class="folder-name">{{.Name}}</span>
+      <span class="folder-count">{{.CountLabel}}</span>
+    </a>
+    <span class="folder-hover">
+      <button type="button" class="btn btn-ghost btn-sm" data-open="modal-folder-rename-{{.ID}}">Rename</button>
+      <form method="post" action="/live/folder/{{.ID}}/hapus" data-confirm="Hapus folder ini? Folder yang masih berisi sesi, jadwal, atau riwayat tidak bisa dihapus.">
+        <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+        <input type="hidden" name="tab" value="{{$l.Tab}}">
+        <button class="btn btn-danger btn-sm" type="submit">Hapus</button>
+      </form>
+    </span>
+  </div>
+  {{end}}
+</section>
+
+{{if eq $l.Tab "aktif"}}
+{{if $l.Streams}}
+<ul class="session-grid{{if eq $l.View "list"}} session-list{{end}}">
+  {{range $l.Streams}}
+  {{$st := .}}
+  <li class="session-card stream-row{{if .Active}} is-live{{end}}" data-stream="{{.ID}}">
+    <div class="session-thumb">
+      {{if .ThumbURL}}<img src="{{.ThumbURL}}" alt="" loading="lazy">{{else}}<span class="session-thumb-empty" aria-hidden="true">▶</span>{{end}}
+      {{if .Active}}<span class="live-badge">LIVE</span><span class="live-timer mono" data-timer="{{.TimerSeconds}}">0:00</span>{{end}}
+    </div>
+    <div class="session-main">
+      <div class="session-name" title="{{.Name}}">{{.Name}} <span class="badge {{.StatusClass}}" data-status-badge>{{.StatusLabel}}</span></div>
+      <div class="session-badges">
+        <span class="badge badge-platform">{{.PlatformLabel}}</span>
+        <span class="badge">{{if eq .PlayMode "loop-urut"}}Loop/Urut{{else if eq .PlayMode "loop-acak"}}Loop/Acak{{else}}Tanpa Loop{{end}}</span>
+        <span class="mono key-box" title="Stream key tersimpan terenkripsi">{{.KeyMasked}}</span>
       </div>
-      <div class="row-actions stream-actions">
+      <div class="asset-meta">{{.SourceLabel}} → tujuan “{{.DestinationName}}”</div>
+      {{if .Active}}
+      <div class="asset-meta">Mulai {{.StartedLabel}} · {{.StopLabel}} · {{.OwnerLabel}}</div>
+      {{end}}
+      <div class="asset-meta" data-meta>{{.Meta}}</div>
+      <div class="asset-reason" data-error{{if not .LastError}} hidden{{end}}>{{.LastError}}</div>
+      {{if .Warnings}}
+      <div class="warn-box stream-warn" role="alert">
+        <p class="warn-title">Peringatan sebelum live</p>
+        <ul>{{range .Warnings}}<li>{{.}}</li>{{end}}</ul>
+        <p>Live tetap boleh, tapi centang konfirmasi di tombol Start/Restart dulu. Tanpa centang, server menolak menjalankan stream ini.</p>
+      </div>
+      {{end}}
+      <div class="session-actions">
+        {{if .Active}}
+        <button type="button" class="btn btn-ghost btn-sm" data-open="modal-ubah-stop-{{.ID}}">Ubah Stop</button>
+        <button type="button" class="btn btn-stop btn-sm" data-action="stop" data-open="modal-stop-{{.ID}}">STOP</button>
+        {{else}}
         <form method="post" action="/live/stream/{{.ID}}/start" data-start-form>
           <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
           {{if .Warnings}}<input type="hidden" name="peringatan_hash" value="{{.WarningsHash}}"><label class="check confirm-check"><input type="checkbox" name="konfirmasi" value="1" required> Saya paham risikonya, tetap live</label>{{end}}
-          <button class="btn btn-sm btn-start" type="submit" data-action="start"{{if .Active}} disabled{{end}}>Start</button>
+          <button class="btn btn-sm btn-start" type="submit" data-action="start">Start</button>
         </form>
-        <form method="post" action="/live/stream/{{.ID}}/stop">
-          <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
-          <button class="btn btn-sm btn-stop" type="submit" data-action="stop"{{if not .Active}} disabled{{end}}>Stop</button>
-        </form>
+        <button type="button" class="btn btn-stop btn-sm" data-action="stop" disabled>Stop</button>
+        {{end}}
         <form method="post" action="/live/stream/{{.ID}}/restart" data-start-form>
           <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
           {{if .Warnings}}<input type="hidden" name="peringatan_hash" value="{{.WarningsHash}}"><label class="check confirm-check"><input type="checkbox" name="konfirmasi" value="1" required> Saya paham risikonya, tetap live</label>{{end}}
           <button class="btn btn-tint-blue btn-sm" type="submit" data-action="restart"{{if not .Active}} disabled{{end}}>Restart</button>
         </form>
+        {{if .Active}}
+        <form method="post" action="/live/stream/{{.ID}}/start" data-start-form hidden>
+          <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+          <button class="btn btn-sm btn-start" type="submit" data-action="start" disabled>Start</button>
+        </form>
+        {{end}}
+        <button type="button" class="btn btn-ghost btn-sm" data-pindah-folder data-jenis="sesi" data-id="{{.ID}}" data-nama="{{.Name}}">Folder</button>
       </div>
-      {{if .Warnings}}
-      <div class="warn-box stream-warn" role="alert">
-        <p class="warn-title">Peringatan sebelum live</p>
-        <ul>
-          {{range .Warnings}}<li>{{.}}</li>{{end}}
-        </ul>
-        <p>Live tetap boleh, tapi centang konfirmasi di tombol Start/Restart dulu. Tanpa centang, server menolak menjalankan stream ini.</p>
-      </div>
-      {{end}}
       <div class="asset-actions stream-manage">
         <details>
           <summary class="summary-tint">Kelola</summary>
           <form method="post" action="/live/stream/{{.ID}}/ubah" data-stream-form>
             <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
-            <div class="field">
-              <label>Nama stream
-                <input type="text" name="nama" value="{{.Name}}" maxlength="80" required>
-              </label>
-            </div>
-            <div class="field">
-              <label>Sumber video tunggal
-                <select name="aset_id" data-source="aset">
-                  <option value="">— tidak pakai video tunggal —</option>
-                  {{range $l.Videos}}<option value="{{.ID}}"{{if eq $st.AssetIDVal .ID}} selected{{end}}>{{.Label}}</option>{{end}}
-                </select>
-              </label>
-            </div>
-            <div class="field">
-              <label>atau sumber playlist
-                <select name="playlist_id" data-source="playlist">
-                  <option value="">— tidak pakai playlist —</option>
-                  {{range $l.Playlists}}<option value="{{.ID}}"{{if eq $st.PlaylistVal .ID}} selected{{end}}>{{.Label}}</option>{{end}}
-                </select>
-              </label>
-              <p class="hint">Pilih salah satu saja. Isi playlist dibaca terbaru tiap start.</p>
-            </div>
-            <div class="field">
-              <label>Tujuan
-                <select name="tujuan_id" required>
-                  {{range $l.Destinations}}<option value="{{.ID}}"{{if eq $st.DestinationID .ID}} selected{{end}}>{{.Name}} (key {{.KeyMasked}})</option>{{end}}
-                </select>
-              </label>
-            </div>
-            <div class="field">
-              <label>Mode Pemutaran
-                <select name="mode_putar">
-                  <option value="loop-urut"{{if eq .PlayMode "loop-urut"}} selected{{end}}>Loop/Urut</option>
-                  <option value="loop-acak"{{if eq .PlayMode "loop-acak"}} selected{{end}}>Loop/Acak</option>
-                  <option value="tanpa-loop"{{if eq .PlayMode "tanpa-loop"}} selected{{end}}>Tanpa Loop</option>
-                </select>
-              </label>
-              <p class="hint">Muxing: video berputar terus, audio berurutan (acak = urutan audio diacak). Tanpa Loop selesai saat isi/audio habis.</p>
-            </div>
+            <div class="field"><label>Nama stream
+              <input type="text" name="nama" value="{{.Name}}" maxlength="80" required></label></div>
+            <div class="field"><label>Sumber video tunggal
+              <select name="aset_id" data-source="aset">
+                <option value="">— tidak pakai video tunggal —</option>
+                {{range $l.Videos}}<option value="{{.ID}}"{{if eq $st.AssetIDVal .ID}} selected{{end}}>{{.Name}} ({{.Meta}})</option>{{end}}
+              </select></label></div>
+            <div class="field"><label>atau sumber playlist
+              <select name="playlist_id" data-source="playlist">
+                <option value="">— tidak pakai playlist —</option>
+                {{range $l.Playlists}}<option value="{{.ID}}"{{if eq $st.PlaylistVal .ID}} selected{{end}}>{{.Label}}</option>{{end}}
+              </select></label>
+              <p class="hint">Pilih salah satu saja. Isi playlist dibaca terbaru tiap start. Sesi Manual Video banyak video: memilih di sini mengganti sumbernya jadi video tunggal/playlist itu.</p></div>
+            <div class="field"><label>Tujuan
+              <select name="tujuan_id" required>
+                {{range $l.Destinations}}<option value="{{.ID}}"{{if eq $st.DestinationID .ID}} selected{{end}}>{{.Name}} (key {{.KeyMasked}})</option>{{end}}
+              </select></label></div>
+            <div class="field"><label>Mode Pemutaran
+              <select name="mode_putar">
+                <option value="loop-urut"{{if eq .PlayMode "loop-urut"}} selected{{end}}>Loop/Urut</option>
+                <option value="loop-acak"{{if eq .PlayMode "loop-acak"}} selected{{end}}>Loop/Acak</option>
+                <option value="tanpa-loop"{{if eq .PlayMode "tanpa-loop"}} selected{{end}}>Tanpa Loop</option>
+              </select></label>
+              <p class="hint">Muxing: video berputar terus, audio berurutan (acak = urutan audio diacak). Tanpa Loop selesai saat isi/audio habis.</p></div>
             <p class="hint">Perubahan berlaku saat start atau restart berikutnya; yang sedang live tidak berubah.</p>
             <button class="btn btn-ghost" type="submit">Simpan</button>
           </form>
-          <form method="post" action="/live/stream/{{.ID}}/hapus" data-confirm="Hapus stream ini? Riwayat live-nya tetap ada di halaman Riwayat.">
+          <form method="post" action="/live/stream/{{.ID}}/hapus" data-confirm="Hapus stream ini? Riwayat live-nya tetap ada di tab Riwayat.">
             <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
             <button class="btn btn-danger" type="submit">Hapus stream</button>
           </form>
@@ -99,119 +168,51 @@
 {{end}}</pre>
         </details>
       </div>
-    </li>
-    {{end}}
-  </ul>
-  {{else}}
-  <div class="empty empty-dashed">
-    <span class="empty-icon" aria-hidden="true"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="2"/><path d="M7.5 7.5a6.4 6.4 0 0 0 0 9M16.5 7.5a6.4 6.4 0 0 1 0 9M5 5a10 10 0 0 0 0 14M19 5a10 10 0 0 1 0 14"/></svg></span>
-    <p class="t">Belum ada stream</p>
-    <p>Buat stream pertama lewat form di bawah. Siapkan video di <a href="/aset?jenis=video">Aset</a> atau <a href="/playlist">Playlist</a>, dan tujuan RTMP di bagian Tujuan.</p>
-  </div>
+    </div>
+  </li>
   {{end}}
-</section>
+</ul>
+{{else}}
+<div class="empty empty-dashed">
+  <p class="t">Belum ada stream</p>
+  <p>Belum ada sesi di tab ini{{if $l.FolderID}} dalam folder terpilih{{end}}{{if $l.Search}} yang cocok dengan pencarian{{end}}. Buat stream pertama lewat tombol Mulai Live Manual: siapkan video di <a href="/aset?jenis=video">Aset</a> atau <a href="/playlist">Playlist</a>, lalu isi platform dan stream key-nya.</p>
+  <p><button type="button" class="btn btn-coral" data-open="modal-manual">Buat stream</button></p>
+</div>
+{{end}}
 
-<section class="card">
-  <h2>Buat stream</h2>
-  <p>Stream adalah satu siaran: satu sumber (video tunggal, Video Playlist, atau Muxing Playlist) diputar ke satu tujuan dengan mode putar pilihanmu.</p>
-  <form method="post" action="/live/stream" data-stream-form>
-    <input type="hidden" name="csrf_token" value="{{.CSRF}}">
-    <div class="field">
-      <label for="stream-nama">Nama stream</label>
-      <input type="text" id="stream-nama" name="nama" placeholder="mis. Ambient Malam" maxlength="80" required>
-    </div>
-    <div class="field">
-      <label for="stream-aset">Sumber video tunggal</label>
-      <select id="stream-aset" name="aset_id" data-source="aset">
-        <option value="">— tidak pakai video tunggal —</option>
-        {{range $l.Videos}}<option value="{{.ID}}">{{.Label}}</option>{{end}}
-      </select>
-      {{if not $l.Videos}}<p class="hint">Belum ada video. Upload dulu di halaman <a href="/aset?jenis=video">Aset</a>.</p>{{end}}
-    </div>
-    <div class="field">
-      <label for="stream-playlist">atau sumber playlist</label>
-      <select id="stream-playlist" name="playlist_id" data-source="playlist">
-        <option value="">— tidak pakai playlist —</option>
-        {{range $l.Playlists}}<option value="{{.ID}}">{{.Label}}</option>{{end}}
-      </select>
-      <p class="hint">Pilih salah satu saja: video tunggal atau playlist.</p>
-    </div>
-    <div class="field">
-      <label for="stream-tujuan">Tujuan</label>
-      <select id="stream-tujuan" name="tujuan_id" required>
-        <option value="">— pilih tujuan —</option>
-        {{range $l.Destinations}}<option value="{{.ID}}">{{.Name}} (key {{.KeyMasked}})</option>{{end}}
-      </select>
-      {{if not $l.Destinations}}<p class="hint">Belum ada tujuan. Tambahkan dulu di bagian Tujuan di bawah.</p>{{end}}
-    </div>
-    <div class="field">
-      <label for="stream-mode">Mode Pemutaran</label>
-      <select id="stream-mode" name="mode_putar">
-        <option value="loop-urut" selected>Loop/Urut</option>
-        <option value="loop-acak">Loop/Acak</option>
-        <option value="tanpa-loop">Tanpa Loop</option>
-      </select>
-      <p class="hint">Tanpa Loop: live berhenti sendiri sesudah isi selesai (muxing: sesudah audio habis) dan tercatat “selesai” di Riwayat.</p>
-    </div>
-    <button class="btn btn-coral" type="submit">Buat stream</button>
-  </form>
-</section>
-
-<section class="card">
-  <h2>Tambah tujuan</h2>
-  <p>Tujuan adalah alamat server live platform (YouTube, Facebook, Twitch, atau server RTMP sendiri) beserta stream key-nya. URL hanya alamat servernya, contoh <span class="mono">rtmp://a.rtmp.youtube.com/live2</span>; stream key diisi terpisah dan disimpan terenkripsi. Sesudah disimpan, stream key tidak pernah tampil utuh lagi, hanya 4 karakter terakhirnya.</p>
-  <form method="post" action="/live/tujuan">
-    <input type="hidden" name="csrf_token" value="{{.CSRF}}">
-    <div class="field">
-      <label for="tujuan-nama">Nama tujuan</label>
-      <input type="text" id="tujuan-nama" name="nama" placeholder="mis. YouTube Utama" maxlength="80" required>
-    </div>
-    <div class="field">
-      <label for="tujuan-url">URL RTMP</label>
-      <input type="text" id="tujuan-url" name="url" placeholder="rtmp://a.rtmp.youtube.com/live2" required autocomplete="off" spellcheck="false">
-      <p class="hint">Harus diawali rtmp:// atau rtmps://, tanpa username/password dan tanpa tanda tanya (?…). Stream key jangan ditempel di URL.</p>
-    </div>
-    <div class="field">
-      <label for="tujuan-key">Stream key</label>
-      <input type="password" id="tujuan-key" name="stream_key" placeholder="Salin dari halaman live platform" required autocomplete="off">
-    </div>
-    <button class="btn btn-coral" type="submit">Simpan tujuan</button>
-  </form>
-</section>
-
-<section class="card asset-card">
-  <h2 class="list-title">Tujuan tersimpan</h2>
-  <p class="hint list-hint">Mengubah URL atau stream key tujuan yang sedang live tidak mengganggu siaran; perubahan berlaku saat stream di-start atau di-restart berikutnya.</p>
+<section class="card asset-card live-destinations">
+  <div class="section-head">
+    <h2 class="list-title">Tujuan tersimpan</h2>
+    <button type="button" class="btn btn-ghost btn-sm" data-open="modal-tujuan-baru">Tambah tujuan</button>
+  </div>
+  <p class="hint list-hint">Tujuan lama tetap bisa dipakai di modal Mulai Live Manual dan Jadwalkan Live. Stream key tersimpan terenkripsi dan hanya tampil 4 karakter terakhirnya. Mengubah URL atau stream key tujuan yang sedang live tidak mengganggu siaran; perubahan berlaku saat start atau restart berikutnya.</p>
   {{if $l.Destinations}}
   <ul class="asset-list">
     {{range $l.Destinations}}
     <li class="asset-row">
       <div class="asset-main">
-        <div class="asset-name" title="{{.Name}}">{{.Name}}</div>
+        <div class="asset-name" title="{{.Name}}">{{.Name}} <span class="badge badge-platform">{{if eq .Platform "youtube"}}YouTube{{else if eq .Platform "facebook"}}Facebook{{else}}Custom RTMP{{end}}</span></div>
         <div class="asset-meta mono ellipsis" title="{{.RTMPURL}}">{{.RTMPURL}}</div>
         <div class="asset-meta">Stream key <span class="mono key-box">{{.KeyMasked}}</span>{{if not .KeyReadable}} — <span class="asset-reason">tidak bisa dibaca, kunci enkripsi server berubah. Ganti stream key lewat Kelola.</span>{{end}}</div>
       </div>
       <div class="asset-actions">
         <details>
           <summary class="summary-tint">Kelola</summary>
-          <form method="post" action="/live/tujuan/{{.ID}}/ubah">
+          <form method="post" action="/live/tujuan/{{.ID}}/ubah" data-platform-form>
             <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
-            <div class="field">
-              <label>Nama tujuan
-                <input type="text" name="nama" value="{{.Name}}" maxlength="80" required>
-              </label>
-            </div>
-            <div class="field">
-              <label>URL RTMP
-                <input type="text" name="url" value="{{.RTMPURL}}" required autocomplete="off" spellcheck="false">
-              </label>
-            </div>
-            <div class="field">
-              <label>Stream key baru
-                <input type="password" name="stream_key_baru" placeholder="Kosongkan bila tidak diganti (sekarang {{.KeyMasked}})" autocomplete="off">
-              </label>
-              <p class="hint">Kosong berarti stream key lama tetap dipakai. Isi hanya bila mau mengganti key.</p>
-            </div>
+            <div class="field"><label>Nama tujuan
+              <input type="text" name="nama" value="{{.Name}}" maxlength="80" required></label></div>
+            <div class="field"><label>Platform
+              <select name="platform" data-platform>
+                <option value="youtube"{{if eq .Platform "youtube"}} selected{{end}}>YouTube</option>
+                <option value="facebook"{{if eq .Platform "facebook"}} selected{{end}}>Facebook</option>
+                <option value="custom"{{if eq .Platform "custom"}} selected{{end}}>Custom RTMP</option>
+              </select></label></div>
+            <div class="field"><label>URL RTMP
+              <input type="text" name="url" value="{{.RTMPURL}}" data-platform-url required autocomplete="off" spellcheck="false"></label>
+              <p class="hint">YouTube/Facebook URL-nya preset otomatis. Custom bebas, harus rtmp:// atau rtmps:// tanpa stream key di URL.</p></div>
+            <div class="field"><label>Stream key baru
+              <input type="password" name="stream_key_baru" placeholder="Kosongkan bila tidak diganti (sekarang {{.KeyMasked}})" autocomplete="off"></label></div>
             <button class="btn btn-ghost" type="submit">Simpan</button>
           </form>
           <form method="post" action="/live/tujuan/{{.ID}}/hapus" data-confirm="Hapus tujuan ini beserta stream key-nya?">
@@ -226,11 +227,726 @@
   {{else}}
   <div class="empty empty-dashed">
     <p class="t">Belum ada tujuan</p>
-    <p>Tambahkan tujuan pertama lewat form di atas.</p>
+    <p>Tambahkan tujuan pertama lewat tombol Tambah tujuan, atau langsung isi platform dan stream key di modal Mulai Live Manual.</p>
   </div>
   {{end}}
 </section>
+{{end}}
+
+{{if eq $l.Tab "terjadwal"}}
+{{if $l.Schedules}}
+<ul class="session-grid{{if eq $l.View "list"}} session-list{{end}}">
+  {{range $l.Schedules}}
+  <li class="session-card">
+    <div class="session-thumb">
+      {{if .ThumbURL}}<img src="{{.ThumbURL}}" alt="" loading="lazy">{{else}}<span class="session-thumb-empty" aria-hidden="true">▶</span>{{end}}
+      {{if .Paused}}<span class="paused-badge">DIJEDA</span>{{end}}
+    </div>
+    <div class="session-main">
+      <div class="session-name" title="{{.StreamName}}">{{.StreamName}} <span class="badge {{.StatusClass}}">{{.StatusLabel}}</span>{{if .Paused}} <span class="badge badge-paused">DIJEDA</span>{{end}}</div>
+      <div class="session-badges">
+        <span class="badge badge-platform">{{.PlatformLabel}}</span>
+        <span class="badge">{{.ModeLabel}}</span>
+        <span class="badge badge-rekurensi">{{.Recurrence}}</span>
+        <span class="mono key-box">{{.KeyMasked}}</span>
+      </div>
+      <div class="asset-meta">{{.SourceLabel}}</div>
+      <div class="asset-meta">{{.Pattern}} · durasi {{.Duration}} · semua jam {{$l.TZLabel}} ({{$l.Timezone}})</div>
+      <div class="asset-meta">Run berikutnya: {{.NextRun}}</div>
+      {{if .LastLabel}}<div class="asset-meta">{{.LastLabel}}</div>{{end}}
+      {{if .Warnings}}
+      <div class="warn-box stream-warn" role="alert">
+        <p class="warn-title">Peringatan kesiapan</p>
+        <ul>{{range .Warnings}}<li>{{.}}</li>{{end}}</ul>
+        <p>Jadwal tetap jalan tanpa konfirmasi manual; peringatan ini dicatat di Riwayat saat live mulai.</p>
+      </div>
+      {{end}}
+      <div class="session-actions">
+        {{if .ShowToggle}}
+        <form method="post" action="/jadwal/{{.ID}}/aktif">
+          <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+          <input type="hidden" name="aktif" value="{{if .Paused}}1{{else}}0{{end}}">
+          <button class="btn btn-ghost btn-sm" type="submit">{{if .Paused}}Lanjutkan{{else}}Jeda{{end}}</button>
+        </form>
+        {{end}}
+        <button type="button" class="btn btn-ghost btn-sm" data-open="modal-jadwal-edit-{{.ID}}">Edit</button>
+        <form method="post" action="/live/jadwal/{{.ID}}/duplikat">
+          <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+          <button class="btn btn-ghost btn-sm" type="submit">Duplikat</button>
+        </form>
+        <button type="button" class="btn btn-ghost btn-sm" data-pindah-folder data-jenis="jadwal" data-id="{{.ID}}" data-nama="{{.StreamName}}">Folder</button>
+        <form method="post" action="/jadwal/{{.ID}}/hapus" data-confirm="Hapus jadwal ini? Bila sedang live dari jadwal ini, siarannya ikut berhenti.">
+          <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+          <button class="btn btn-danger btn-sm" type="submit">Hapus</button>
+        </form>
+      </div>
+      <p class="hint">Jeda berarti jadwal tidak jalan sampai dilanjutkan; menjeda jadwal yang sedang live menghentikan siaran run itu. Edit berlaku run berikutnya.</p>
+    </div>
+  </li>
+  {{end}}
+</ul>
+{{else}}
+<div class="empty empty-dashed">
+  <p class="t">Belum ada jadwal</p>
+  <p>Belum ada jadwal{{if $l.FolderID}} dalam folder terpilih{{end}}{{if $l.Search}} yang cocok dengan pencarian{{end}}. Jadwalkan playlist Video/Muxing supaya live mulai dan berhenti sendiri. Semua jam dalam zona waktu aplikasi {{$l.Timezone}} ({{$l.TZLabel}}).</p>
+  <p><button type="button" class="btn btn-coral" data-open="modal-jadwalkan">Jadwalkan Live</button></p>
+</div>
+{{end}}
+{{end}}
+
+{{if eq $l.Tab "riwayat"}}
+{{if $l.Runs}}
+<ul class="session-grid{{if eq $l.View "list"}} session-list{{end}}">
+  {{range $l.Runs}}
+  <li class="session-card riwayat-row">
+    <div class="session-main">
+      <div class="session-name" title="{{.StreamName}}">{{.StreamName}}{{if .Deleted}} <span class="asset-meta">(sudah dihapus)</span>{{end}} <span class="badge badge-status {{.ResultClass}}">{{.ResultLabel}}</span> <span class="pill-mono mono">{{.Duration}}</span></div>
+      <div class="session-badges">
+        {{if .PlatformLabel}}<span class="badge badge-platform">{{.PlatformLabel}}</span>{{end}}
+        {{if .ModeLabel}}<span class="badge">{{.ModeLabel}}</span>{{end}}
+        <span class="badge">{{.OwnerLabel}}</span>
+      </div>
+      {{if .SourceLabel}}<div class="asset-meta">{{.SourceLabel}}</div>{{end}}
+      <div class="asset-meta">Mulai {{.Started}} · Selesai {{.Finished}} · {{.OwnerLabel}}</div>
+      {{if .Reason}}<div class="asset-meta">{{.Reason}}</div>{{end}}
+      {{if .Warning}}<div class="asset-reason">Peringatan saat mulai: {{.Warning}}</div>{{end}}
+      <div class="session-actions">
+        {{if .CanReactivate}}
+        <button type="button" class="btn btn-start btn-sm" data-open="modal-reaktivasi-{{.ID}}">Reaktivasi</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-open="modal-jadwal-ulang-{{.ID}}">Jadwal Ulang</button>
+        {{end}}
+        <button type="button" class="btn btn-ghost btn-sm" data-pindah-folder data-jenis="riwayat" data-id="{{.ID}}" data-nama="{{.StreamName}}">Folder</button>
+        {{if .Result}}
+        <form method="post" action="/live/riwayat/{{.ID}}/hapus" data-confirm="Hapus catatan riwayat ini?">
+          <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+          <button class="btn btn-danger btn-sm" type="submit">Hapus</button>
+        </form>
+        {{end}}
+      </div>
+    </div>
+  </li>
+  {{end}}
+</ul>
+{{if gt $l.TotalPages 1}}
+<div class="pagination">
+  {{if $l.PrevPage}}<a class="btn btn-ghost btn-sm" href="{{$l.PrevPageHref}}">← Lebih baru</a>{{end}}
+  <span class="asset-meta">Halaman {{$l.Page}} dari {{$l.TotalPages}} ({{$l.TotalRuns}} catatan)</span>
+  {{if $l.NextPage}}<a class="btn btn-ghost btn-sm" href="{{$l.NextPageHref}}">Lebih lama →</a>{{end}}
+</div>
+{{end}}
+{{else}}
+<div class="empty empty-dashed">
+  <p class="t">Belum ada riwayat</p>
+  <p>Riwayat terisi sesudah ada live yang berjalan, termasuk yang gagal dan jadwal yang dilewati. Semua jam zona waktu aplikasi {{$l.Timezone}}. Stream yang sudah dihapus tetap tercatat namanya di sini.</p>
+</div>
+{{end}}
+{{end}}
+
+<dialog id="modal-manual" class="modal modal-wide">
+  <form method="post" action="/live/manual" data-platform-form data-manual-form>
+    <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+    <div class="modal-head"><h2>Mulai Live Manual</h2><button type="button" class="modal-x" data-close aria-label="Tutup">×</button></div>
+    <div class="modal-body">
+      <div class="field">
+        <label for="manual-nama">Nama Sesi (opsional)</label>
+        <input type="text" id="manual-nama" name="nama" maxlength="80" placeholder="Kosongkan untuk nama otomatis">
+      </div>
+      <fieldset class="choice-field">
+        <legend>Sumber</legend>
+        <div class="choice-row">
+          <label class="choice-card"><input type="radio" name="sumber" value="manual" checked data-sumber> <span><strong>Manual Video</strong><small>Pilih satu atau banyak video, urutannya bisa diatur.</small></span></label>
+          <label class="choice-card"><input type="radio" name="sumber" value="playlist" data-sumber> <span><strong>Gunakan Playlist</strong><small>Video Playlist atau Muxing Playlist dari Koleksi.</small></span></label>
+        </div>
+      </fieldset>
+      <section class="picker picker-video" data-sumber-panel="manual">
+        <h3 class="picker-title">Pilih Video</h3>
+        <div class="picker-tools">
+          <select data-filter-folder aria-label="Filter folder video">
+            <option value="">Semua Folder</option>
+            <option value="0">Tanpa folder</option>
+            {{range $l.VideoFolders}}<option value="{{.ID}}">{{.Label}}</option>{{end}}
+          </select>
+          <input type="text" data-filter-search placeholder="Cari video..." aria-label="Cari video">
+        </div>
+        {{if $l.Videos}}
+        <ul class="picker-list">
+          {{range $l.Videos}}
+          <li class="picker-row" data-id="{{.ID}}" data-name="{{.Name}}" data-folder="{{.FolderID}}">
+            <label class="picker-label">
+              <input type="checkbox" name="video_id" value="{{.ID}}" data-pick-video>
+              {{if .ThumbURL}}<img class="picker-thumb" src="{{.ThumbURL}}" alt="" loading="lazy">{{else}}<span class="picker-thumb picker-thumb-empty" aria-hidden="true">▶</span>{{end}}
+              <span class="picker-main"><span class="picker-name">{{.Name}}</span><span class="picker-meta">{{.Meta}}{{if .FolderName}} · {{.FolderName}}{{end}}{{if .Used}} · SEDANG DIPAKAI{{end}}</span></span>
+            </label>
+          </li>
+          {{end}}
+        </ul>
+        <div class="order-panel" data-order-panel hidden>
+          <h4>Urutan Putar</h4>
+          <ol class="order-list" data-order-list></ol>
+          <p class="hint">Pakai tombol naik/turun untuk mengubah urutan; urutan ini yang dikirim.</p>
+        </div>
+        {{else}}
+        <p class="picker-empty">Belum ada video. Upload dulu di halaman <a href="/aset?jenis=video">Aset</a>.</p>
+        {{end}}
+      </section>
+      <div class="field" data-sumber-panel="playlist" hidden>
+        <label for="manual-playlist">Playlist (Video/Muxing)</label>
+        <select id="manual-playlist" name="playlist_id">
+          <option value="">— pilih playlist —</option>
+          {{range $l.Playlists}}<option value="{{.ID}}">{{.Label}}</option>{{end}}
+        </select>
+        {{if not $l.Playlists}}<p class="hint">Belum ada Video/Muxing Playlist. Buat dulu di <a href="/playlist">Koleksi</a>.</p>{{end}}
+      </div>
+      <fieldset class="choice-field">
+        <legend>Mode Pemutaran</legend>
+        <div class="choice-row">
+          <label class="choice-card"><input type="radio" name="mode_putar" value="loop-urut" checked> <span><strong>Loop/Urut</strong><small>Berputar terus sesuai urutan.</small></span></label>
+          <label class="choice-card"><input type="radio" name="mode_putar" value="loop-acak"> <span><strong>Loop/Acak</strong><small>Berputar terus, urutan diacak.</small></span></label>
+          <label class="choice-card"><input type="radio" name="mode_putar" value="tanpa-loop"> <span><strong>Tanpa Loop</strong><small>Selesai saat isi habis, live berhenti sendiri.</small></span></label>
+        </div>
+      </fieldset>
+      <div class="field">
+        <label for="manual-tujuan">Tujuan tersimpan (opsional)</label>
+        <select id="manual-tujuan" name="tujuan_id" data-saved-dest>
+          <option value="">— isi platform + stream key baru di bawah —</option>
+          {{range $l.Destinations}}<option value="{{.ID}}">{{.Name}} ({{if eq .Platform "youtube"}}YouTube{{else if eq .Platform "facebook"}}Facebook{{else}}Custom RTMP{{end}}, key {{.KeyMasked}})</option>{{end}}
+        </select>
+        <p class="hint">Pilih tujuan lama untuk memakai URL dan stream key-nya lagi tanpa mengetik ulang.</p>
+      </div>
+      <div class="field">
+        <label for="manual-platform">Platform</label>
+        <select id="manual-platform" name="platform" data-platform>
+          <option value="youtube" selected>YouTube</option>
+          <option value="facebook">Facebook</option>
+          <option value="custom">Custom RTMP</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="manual-url">URL RTMP</label>
+        <input type="text" id="manual-url" name="url" value="rtmp://a.rtmp.youtube.com/live2" data-platform-url autocomplete="off" spellcheck="false">
+        <p class="hint">YouTube/Facebook terisi otomatis. Custom RTMP isi bebas (rtmp:// atau rtmps://, tanpa stream key di URL).</p>
+      </div>
+      <div class="field">
+        <label for="manual-key">Stream Key</label>
+        <input type="password" id="manual-key" name="stream_key" placeholder="Salin dari halaman live platform" autocomplete="off">
+        <p class="hint">Tersimpan terenkripsi; sesudah disimpan hanya tampil 4 karakter terakhirnya (••••1234).</p>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button type="button" class="btn btn-ghost" data-close>Batal</button>
+      <button class="btn btn-coral" type="submit">MULAI LIVE</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="modal-jadwalkan" class="modal modal-wide">
+  <form method="post" action="/live/jadwalkan" data-platform-form data-jadwal-form>
+    <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+    <div class="modal-head"><h2>Jadwalkan Live</h2><button type="button" class="modal-x" data-close aria-label="Tutup">×</button></div>
+    <div class="modal-body">
+      <div class="field">
+        <label for="jadwal-nama">Nama Sesi (opsional)</label>
+        <input type="text" id="jadwal-nama" name="nama" maxlength="80" placeholder="Kosongkan untuk nama otomatis">
+      </div>
+      <div class="field">
+        <label for="jadwal-playlist">Playlist (Video/Muxing)</label>
+        <select id="jadwal-playlist" name="playlist_id" required>
+          <option value="">— pilih playlist —</option>
+          {{range $l.Playlists}}<option value="{{.ID}}">{{.Label}}</option>{{end}}
+        </select>
+        <p class="hint">Jadwalkan Live hanya memakai playlist.{{if not $l.Playlists}} Belum ada playlist; buat dulu di <a href="/playlist">Koleksi</a>.{{end}}</p>
+      </div>
+      <fieldset class="choice-field">
+        <legend>Mode Pemutaran</legend>
+        <div class="choice-row">
+          <label class="choice-card"><input type="radio" name="mode_putar" value="loop" checked> <span><strong>Loop</strong><small>Berputar terus sampai durasi jadwal habis.</small></span></label>
+          <label class="choice-card"><input type="radio" name="mode_putar" value="tanpa-loop"> <span><strong>Tanpa Loop</strong><small>Selesai saat isi habis, walau durasi belum habis.</small></span></label>
+        </div>
+      </fieldset>
+      <p class="hint">Jadwal lama dengan mode Ikut stream tetap jalan seperti sebelumnya; modal ini menyimpan mode Loop/Tanpa Loop secara eksplisit.</p>
+      <div class="field">
+        <label for="jadwal-tujuan">Tujuan tersimpan (opsional)</label>
+        <select id="jadwal-tujuan" name="tujuan_id" data-saved-dest>
+          <option value="">— isi platform + stream key baru di bawah —</option>
+          {{range $l.Destinations}}<option value="{{.ID}}">{{.Name}} ({{if eq .Platform "youtube"}}YouTube{{else if eq .Platform "facebook"}}Facebook{{else}}Custom RTMP{{end}}, key {{.KeyMasked}})</option>{{end}}
+        </select>
+      </div>
+      <div class="field">
+        <label for="jadwal-platform">Platform</label>
+        <select id="jadwal-platform" name="platform" data-platform>
+          <option value="youtube" selected>YouTube</option>
+          <option value="facebook">Facebook</option>
+          <option value="custom">Custom RTMP</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="jadwal-url">URL RTMP</label>
+        <input type="text" id="jadwal-url" name="url" value="rtmp://a.rtmp.youtube.com/live2" data-platform-url autocomplete="off" spellcheck="false">
+        <p class="hint">YouTube/Facebook terisi otomatis. Custom RTMP isi bebas.</p>
+      </div>
+      <div class="field">
+        <label for="jadwal-key">Stream Key</label>
+        <input type="password" id="jadwal-key" name="stream_key" placeholder="Salin dari halaman live platform" autocomplete="off">
+        <p class="hint">Tersimpan terenkripsi; hanya tampil 4 karakter terakhirnya.</p>
+      </div>
+      <fieldset class="choice-field">
+        <legend>Tipe Jadwal</legend>
+        <div class="choice-row">
+          <label class="choice-card"><input type="radio" name="tipe" value="setiap-hari" checked data-tipe> <span><strong>Setiap Hari</strong><small>Jalan tiap hari jam yang sama.</small></span></label>
+          <label class="choice-card"><input type="radio" name="tipe" value="sekali" data-tipe> <span><strong>Sekali Jalan</strong><small>Satu tanggal dan jam tertentu.</small></span></label>
+          <label class="choice-card"><input type="radio" name="tipe" value="hari-tertentu" data-tipe> <span><strong>Hari Tertentu</strong><small>Pilih hari Senin sampai Minggu.</small></span></label>
+        </div>
+      </fieldset>
+      <div data-tipe-field="setiap-hari hari-tertentu" data-jenis-field="harian">
+        <div class="field">
+          <label for="jadwal-jam">Waktu Mulai ({{$l.TZLabel}})</label>
+          <input type="time" id="jadwal-jam" name="jam" value="19:00" data-jam-mulai>
+          <p class="hint">Zona waktu aplikasi {{$l.Timezone}} ({{$l.TZLabel}}).</p>
+        </div>
+      </div>
+      <div data-tipe-field="hari-tertentu" hidden>
+        <fieldset class="choice-field">
+          <legend>Hari</legend>
+          <div class="day-row">
+            {{range $l.DaysFull}}<label class="day-chip"><input type="checkbox" name="hari" value="{{.Value}}"> {{.Label}}</label>{{end}}
+          </div>
+        </fieldset>
+      </div>
+      <div data-tipe-field="sekali" data-jenis-field="sekali" hidden>
+        <div class="field">
+          <label for="jadwal-tanggal">Tanggal dan Jam Mulai ({{$l.TZLabel}})</label>
+          <input type="datetime-local" step="1" id="jadwal-tanggal" name="tanggal_jam" value="{{$l.DefaultOnce}}" data-tanggal-mulai>
+          <p class="hint">Zona waktu aplikasi {{$l.Timezone}} ({{$l.TZLabel}}).</p>
+        </div>
+      </div>
+      <fieldset class="choice-field">
+        <legend>Durasi Live</legend>
+        <div class="chip-row" data-durasi-chips>
+          <label class="durasi-chip"><input type="radio" name="durasi_chip" value="60"> 1 Jam</label>
+          <label class="durasi-chip"><input type="radio" name="durasi_chip" value="120" checked> 2 Jam</label>
+          <label class="durasi-chip"><input type="radio" name="durasi_chip" value="180"> 3 Jam</label>
+          <label class="durasi-chip"><input type="radio" name="durasi_chip" value="360"> 6 Jam</label>
+          <label class="durasi-chip"><input type="radio" name="durasi_chip" value="720"> 12 Jam</label>
+          <label class="durasi-chip"><input type="radio" name="durasi_chip" value="1440"> 24 Jam</label>
+          <label class="durasi-chip"><input type="radio" name="durasi_chip" value="custom"> Custom</label>
+        </div>
+        <div class="field" data-durasi-custom hidden>
+          <label>Durasi custom (menit)
+            <input type="number" name="durasi_custom" min="1" max="10080" step="1" placeholder="mis. 90"></label>
+        </div>
+        <p class="hint" data-estimasi-stop data-timezone="{{$l.Timezone}}" data-tz-label="{{$l.TZLabel}}">Estimasi berhenti: —</p>
+      </fieldset>
+      <div class="field">
+        <label class="check"><input type="checkbox" name="multi_slot" value="1" data-multi-toggle> Buat banyak sesi berurutan (multi-slot)</label>
+        <p class="hint">Slot berikutnya mulai sesudah durasi slot sebelumnya + jeda. Slot yang bertabrakan dengan jadwal lain di tujuan yang sama dilaporkan gagal, slot lain tetap dibuat.</p>
+      </div>
+      <div data-multi-fields hidden>
+        <div class="field">
+          <label>Jumlah sesi
+            <input type="number" name="jumlah_sesi" min="2" max="24" step="1" value="3"></label>
+        </div>
+        <div class="field">
+          <label>Jeda antar sesi (menit)
+            <input type="number" name="jeda_menit" min="0" max="1440" step="1" value="30"></label>
+        </div>
+      </div>
+      <div class="field">
+        <label for="jadwal-grup-judul">Judul dari Playlist (grup judul, opsional)</label>
+        <select id="jadwal-grup-judul" name="judul_playlist_id">
+          <option value="">— tidak pakai grup judul —</option>
+          {{range $l.TitleOpts}}<option value="{{.ID}}">{{.Label}}</option>{{end}}
+        </select>
+        <p class="hint">Dipilih dan tersimpan sekarang; rotasi judul YouTube menyusul tahap berikutnya.</p>
+      </div>
+      <div class="field">
+        <label for="jadwal-grup-thumb">Thumbnail dari Playlist (grup thumbnail, opsional)</label>
+        <select id="jadwal-grup-thumb" name="thumbnail_playlist_id">
+          <option value="">— tidak pakai grup thumbnail —</option>
+          {{range $l.ThumbOpts}}<option value="{{.ID}}">{{.Label}}</option>{{end}}
+        </select>
+        <p class="hint">Dipilih dan tersimpan sekarang; rotasi thumbnail YouTube menyusul tahap berikutnya.</p>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button type="button" class="btn btn-ghost" data-close>Batal</button>
+      <button class="btn btn-coral" type="submit">JADWALKAN</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="modal-folder-baru" class="modal">
+  <form method="post" action="/live/folder">
+    <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+    <input type="hidden" name="tab" value="{{$l.Tab}}">
+    <div class="modal-head"><h2>Folder Baru</h2><button type="button" class="modal-x" data-close aria-label="Tutup">×</button></div>
+    <div class="modal-body">
+      <div class="field">
+        <label for="folder-nama">Nama Folder</label>
+        <input type="text" id="folder-nama" name="nama" maxlength="60" required placeholder="mis. Channel Utama">
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button type="button" class="btn btn-ghost" data-close>Batal</button>
+      <button class="btn btn-coral" type="submit">Buat Folder</button>
+    </div>
+  </form>
+</dialog>
+
+{{range $l.Folders}}
+<dialog id="modal-folder-rename-{{.ID}}" class="modal">
+  <form method="post" action="/live/folder/{{.ID}}/rename">
+    <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+    <input type="hidden" name="tab" value="{{$l.Tab}}">
+    <div class="modal-head"><h2>Rename Folder</h2><button type="button" class="modal-x" data-close aria-label="Tutup">×</button></div>
+    <div class="modal-body">
+      <div class="field">
+        <label>Nama Folder
+          <input type="text" name="nama" value="{{.Name}}" maxlength="60" required></label>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button type="button" class="btn btn-ghost" data-close>Batal</button>
+      <button class="btn btn-coral" type="submit">Simpan</button>
+    </div>
+  </form>
+</dialog>
+{{end}}
+
+<dialog id="modal-pindah-folder" class="modal">
+  <form method="post" action="/live/folder/pindah">
+    <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+    <input type="hidden" name="tab" value="{{$l.Tab}}">
+    <input type="hidden" name="jenis" value="" data-pindah-jenis>
+    <input type="hidden" name="id" value="" data-pindah-id>
+    <div class="modal-head"><h2>Masukkan ke Folder</h2><button type="button" class="modal-x" data-close aria-label="Tutup">×</button></div>
+    <div class="modal-body">
+      <p class="modal-hint" data-pindah-nama>Pilih folder tujuan.</p>
+      <div class="field">
+        <label for="pindah-folder-id">Folder</label>
+        <select id="pindah-folder-id" name="folder_id">
+          <option value="0">— keluarkan dari folder —</option>
+          {{range $l.Folders}}<option value="{{.ID}}">{{.Name}} ({{.CountLabel}})</option>{{end}}
+        </select>
+        {{if not $l.Folders}}<p class="hint">Belum ada folder. Buat dulu lewat tombol Folder Baru.</p>{{end}}
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button type="button" class="btn btn-ghost" data-close>Batal</button>
+      <button class="btn btn-coral" type="submit">Pindahkan</button>
+    </div>
+  </form>
+</dialog>
+
+{{range $l.Streams}}{{if .Active}}
+<dialog id="modal-ubah-stop-{{.ID}}" class="modal">
+  <form method="post" action="/live/stream/{{.ID}}/ubah-stop">
+    <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+    <div class="modal-head"><h2>Ubah Stop</h2><button type="button" class="modal-x" data-close aria-label="Tutup">×</button></div>
+    <div class="modal-body">
+      <p class="modal-hint">Sesi “{{.Name}}” sekarang: {{.StopLabel}}. Atur jam berhenti baru; siaran berhenti sendiri pada jam itu.</p>
+      <div class="field">
+        <label>Tanggal dan Jam Stop ({{$l.TZLabel}})
+          <input type="datetime-local" step="1" name="stop_pada" value="{{$l.DefaultStop}}" required></label>
+        <p class="hint">Zona waktu aplikasi {{$l.Timezone}} ({{$l.TZLabel}}). Harus di masa depan.</p>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button type="button" class="btn btn-ghost" data-close>Batal</button>
+      <button class="btn btn-coral" type="submit">Simpan Waktu Stop</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="modal-stop-{{.ID}}" class="modal">
+  <form method="post" action="/live/stream/{{.ID}}/stop">
+    <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+    <div class="modal-head"><h2>Stop Live?</h2><button type="button" class="modal-x" data-close aria-label="Tutup">×</button></div>
+    <div class="modal-body">
+      <p class="modal-hint">Sesi “{{.Name}}” sedang live ke {{.PlatformLabel}} (key {{.KeyMasked}}). Stop sekarang menghentikan siaran ini. Bila sesi ini dari jadwal, jadwalnya tidak akan menghidupkannya lagi pada jendela ini.</p>
+    </div>
+    <div class="modal-foot">
+      <button type="button" class="btn btn-ghost" data-close>Batal</button>
+      <button class="btn btn-stop" type="submit">Ya, STOP Sekarang</button>
+    </div>
+  </form>
+</dialog>
+{{end}}{{end}}
+
+{{range $l.Schedules}}
+{{$card := .}}
+<dialog id="modal-jadwal-edit-{{.ID}}" class="modal modal-wide">
+  <form method="post" action="/live/jadwal/{{.ID}}/ubah" data-platform-form data-jadwal-form>
+    <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+    <div class="modal-head"><h2>Edit Jadwal</h2><button type="button" class="modal-x" data-close aria-label="Tutup">×</button></div>
+    <div class="modal-body">
+      <p class="modal-hint">Tujuan sekarang: {{.EditDestLabel}}. Kosongkan stream key untuk tetap memakai tujuan itu. Perubahan berlaku run berikutnya.</p>
+      <div class="field">
+        <label>Nama Sesi
+          <input type="text" name="nama" value="{{.EditNama}}" maxlength="80" required></label>
+      </div>
+      {{if eq .EditSourceKind "playlist"}}
+      <div class="field">
+        <label>Playlist (Video/Muxing)
+          <select name="playlist_id" required>
+            <option value="">— pilih playlist —</option>
+            {{range $l.Playlists}}<option value="{{.ID}}"{{if eq $card.EditPlaylist .ID}} selected{{end}}>{{.Label}}</option>{{end}}
+          </select></label>
+        <p class="hint">Sumber sekarang: {{.EditSourceLabel}}</p>
+      </div>
+      {{else}}
+      <div class="field">
+        <label>Sumber sekarang</label>
+        <p class="source-now">{{.EditSourceLabel}}</p>
+        <label>Ganti ke Playlist (opsional)
+          <select name="playlist_id">
+            <option value="">— tetap sumber sekarang —</option>
+            {{range $l.Playlists}}<option value="{{.ID}}">{{.Label}}</option>{{end}}
+          </select></label>
+        <p class="hint">Kosongkan untuk mempertahankan sumber sekarang apa adanya; edit jadwal tidak memaksa playlist.</p>
+      </div>
+      {{end}}
+      <fieldset class="choice-field">
+        <legend>Mode Pemutaran</legend>
+        <div class="choice-row">
+          <label class="choice-card"><input type="radio" name="mode_putar" value="loop-urut"{{if eq .EditMode "loop-urut"}} checked{{end}}> <span><strong>Loop/Urut</strong><small>Berputar terus sesuai urutan sampai durasi habis.</small></span></label>
+          <label class="choice-card"><input type="radio" name="mode_putar" value="loop-acak"{{if eq .EditMode "loop-acak"}} checked{{end}}> <span><strong>Loop/Acak</strong><small>Berputar terus, urutan diacak.</small></span></label>
+          <label class="choice-card"><input type="radio" name="mode_putar" value="tanpa-loop"{{if eq .EditMode "tanpa-loop"}} checked{{end}}> <span><strong>Tanpa Loop</strong><small>Selesai saat isi habis.</small></span></label>
+        </div>
+      </fieldset>
+      <div class="field">
+        <label>Tujuan tersimpan (opsional)
+          <select name="tujuan_id" data-saved-dest>
+            <option value="">— tetap tujuan sekarang / isi key baru di bawah —</option>
+            {{range $l.Destinations}}<option value="{{.ID}}">{{.Name}} ({{if eq .Platform "youtube"}}YouTube{{else if eq .Platform "facebook"}}Facebook{{else}}Custom RTMP{{end}}, key {{.KeyMasked}})</option>{{end}}
+          </select></label>
+      </div>
+      <div class="field">
+        <label>Platform
+          <select name="platform" data-platform>
+            <option value="youtube"{{if eq .EditPlatform "youtube"}} selected{{end}}>YouTube</option>
+            <option value="facebook"{{if eq .EditPlatform "facebook"}} selected{{end}}>Facebook</option>
+            <option value="custom"{{if eq .EditPlatform "custom"}} selected{{end}}>Custom RTMP</option>
+          </select></label>
+      </div>
+      <div class="field">
+        <label>URL RTMP
+          <input type="text" name="url" value="{{.EditURL}}" data-platform-url autocomplete="off" spellcheck="false"></label>
+      </div>
+      <div class="field">
+        <label>Stream Key Baru
+          <input type="password" name="stream_key" placeholder="Kosongkan bila tujuan tidak diganti" autocomplete="off"></label>
+        <p class="hint">Mengganti platform/URL wajib isi stream key barunya.</p>
+      </div>
+      <fieldset class="choice-field">
+        <legend>Tipe Jadwal</legend>
+        <div class="choice-row">
+          <label class="choice-card"><input type="radio" name="tipe" value="setiap-hari" data-tipe{{if eq .EditTipe "setiap-hari"}} checked{{end}}> <span><strong>Setiap Hari</strong><small>Jalan tiap hari jam yang sama.</small></span></label>
+          <label class="choice-card"><input type="radio" name="tipe" value="sekali" data-tipe{{if eq .EditTipe "sekali"}} checked{{end}}> <span><strong>Sekali Jalan</strong><small>Satu tanggal dan jam.</small></span></label>
+          <label class="choice-card"><input type="radio" name="tipe" value="hari-tertentu" data-tipe{{if eq .EditTipe "hari-tertentu"}} checked{{end}}> <span><strong>Hari Tertentu</strong><small>Pilih hari Senin-Minggu.</small></span></label>
+        </div>
+      </fieldset>
+      <div data-tipe-field="setiap-hari hari-tertentu" data-jenis-field="harian">
+        <div class="field">
+          <label>Waktu Mulai ({{$l.TZLabel}})
+            <input type="time" name="jam" value="{{.EditClock}}" data-jam-mulai></label>
+        </div>
+      </div>
+      <div data-tipe-field="hari-tertentu" hidden>
+        <fieldset class="choice-field">
+          <legend>Hari</legend>
+          <div class="day-row">
+            {{range .EditDays}}<label class="day-chip"><input type="checkbox" name="hari" value="{{.Value}}"{{if .Checked}} checked{{end}}> {{.Label}}</label>{{end}}
+          </div>
+        </fieldset>
+      </div>
+      <div data-tipe-field="sekali" data-jenis-field="sekali" hidden>
+        <div class="field">
+          <label>Tanggal dan Jam Mulai ({{$l.TZLabel}})
+            <input type="datetime-local" step="1" name="tanggal_jam" value="{{.EditOnce}}" data-tanggal-mulai></label>
+        </div>
+      </div>
+      <fieldset class="choice-field">
+        <legend>Durasi Live</legend>
+        <div class="chip-row" data-durasi-chips>
+          <label class="durasi-chip"><input type="radio" name="durasi_chip" value="60"{{if eq .EditDuration 60}} checked{{end}}> 1 Jam</label>
+          <label class="durasi-chip"><input type="radio" name="durasi_chip" value="120"{{if eq .EditDuration 120}} checked{{end}}> 2 Jam</label>
+          <label class="durasi-chip"><input type="radio" name="durasi_chip" value="180"{{if eq .EditDuration 180}} checked{{end}}> 3 Jam</label>
+          <label class="durasi-chip"><input type="radio" name="durasi_chip" value="360"{{if eq .EditDuration 360}} checked{{end}}> 6 Jam</label>
+          <label class="durasi-chip"><input type="radio" name="durasi_chip" value="720"{{if eq .EditDuration 720}} checked{{end}}> 12 Jam</label>
+          <label class="durasi-chip"><input type="radio" name="durasi_chip" value="1440"{{if eq .EditDuration 1440}} checked{{end}}> 24 Jam</label>
+          <label class="durasi-chip"><input type="radio" name="durasi_chip" value="custom"{{if .EditDurationCustom}} checked{{end}}> Custom</label>
+        </div>
+        <div class="field" data-durasi-custom{{if not .EditDurationCustom}} hidden{{end}}>
+          <label>Durasi custom (menit)
+            <input type="number" name="durasi_custom" min="1" max="10080" step="1" value="{{.EditDuration}}"></label>
+        </div>
+        <p class="hint">Durasi sekarang {{.Duration}}. Pilih Custom untuk menit lain. <span data-estimasi-stop data-timezone="{{$l.Timezone}}" data-tz-label="{{$l.TZLabel}}">Estimasi berhenti: —</span></p>
+      </fieldset>
+      <div class="field">
+        <label>Judul dari Playlist (grup judul, opsional)
+          <select name="judul_playlist_id">
+            <option value="">— tidak pakai grup judul —</option>
+            {{range $l.TitleOpts}}<option value="{{.ID}}"{{if eq $card.EditTitleID .ID}} selected{{end}}>{{.Label}}</option>{{end}}
+          </select></label>
+      </div>
+      <div class="field">
+        <label>Thumbnail dari Playlist (grup thumbnail, opsional)
+          <select name="thumbnail_playlist_id">
+            <option value="">— tidak pakai grup thumbnail —</option>
+            {{range $l.ThumbOpts}}<option value="{{.ID}}"{{if eq $card.EditThumbID .ID}} selected{{end}}>{{.Label}}</option>{{end}}
+          </select></label>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button type="button" class="btn btn-ghost" data-close>Batal</button>
+      <button class="btn btn-coral" type="submit">Simpan Jadwal</button>
+    </div>
+  </form>
+</dialog>
+{{end}}
+
+{{range $l.Runs}}{{if .CanReactivate}}
+<dialog id="modal-reaktivasi-{{.ID}}" class="modal">
+  <form method="post" action="/live/riwayat/{{.ID}}/reaktivasi">
+    <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+    <input type="hidden" name="konfirmasi" value="1">
+    <div class="modal-head"><h2>Reaktivasi Sesi?</h2><button type="button" class="modal-x" data-close aria-label="Tutup">×</button></div>
+    <div class="modal-body">
+      <p class="modal-hint">Sesi “{{.StreamName}}” akan <strong>live sekarang juga</strong> ke tujuan {{.DestLabel}}. Pastikan memang mau jalan sebelum menekan tombol di bawah.</p>
+      {{if .Warnings}}
+      <div class="warn-box stream-warn" role="alert">
+        <p class="warn-title">Peringatan sebelum live</p>
+        <ul>{{range .Warnings}}<li>{{.}}</li>{{end}}</ul>
+      </div>
+      <input type="hidden" name="peringatan_hash" value="{{.WarningsHash}}">
+      <div class="field">
+        <label class="check confirm-check"><input type="checkbox" name="konfirmasi_risiko" value="1" required> Saya paham risikonya, tetap live</label>
+      </div>
+      {{end}}
+    </div>
+    <div class="modal-foot">
+      <button type="button" class="btn btn-ghost" data-close>Batal</button>
+      <button class="btn btn-start" type="submit">Ya, Live Sekarang</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="modal-jadwal-ulang-{{.ID}}" class="modal modal-wide">
+  <form method="post" action="/live/riwayat/{{.ID}}/jadwal-ulang" data-jadwal-form>
+    <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+    <div class="modal-head"><h2>Jadwal Ulang</h2><button type="button" class="modal-x" data-close aria-label="Tutup">×</button></div>
+    <div class="modal-body">
+      <p class="modal-hint">Jadwal baru untuk sesi “{{.StreamName}}” dengan tujuan yang sama ({{.DestLabel}}).</p>
+      <fieldset class="choice-field">
+        <legend>Mode Pemutaran</legend>
+        <div class="choice-row">
+          <label class="choice-card"><input type="radio" name="mode_putar" value="loop-urut"{{if eq .ModeVal "loop-urut"}} checked{{end}}> <span><strong>Loop/Urut</strong><small>Berputar terus sesuai urutan sampai durasi habis.</small></span></label>
+          <label class="choice-card"><input type="radio" name="mode_putar" value="loop-acak"{{if eq .ModeVal "loop-acak"}} checked{{end}}> <span><strong>Loop/Acak</strong><small>Berputar terus, urutan diacak.</small></span></label>
+          <label class="choice-card"><input type="radio" name="mode_putar" value="tanpa-loop"{{if eq .ModeVal "tanpa-loop"}} checked{{end}}> <span><strong>Tanpa Loop</strong><small>Selesai saat isi habis.</small></span></label>
+        </div>
+      </fieldset>
+      <fieldset class="choice-field">
+        <legend>Tipe Jadwal</legend>
+        <div class="choice-row">
+          <label class="choice-card"><input type="radio" name="tipe" value="setiap-hari" checked data-tipe> <span><strong>Setiap Hari</strong><small>Jalan tiap hari jam yang sama.</small></span></label>
+          <label class="choice-card"><input type="radio" name="tipe" value="sekali" data-tipe> <span><strong>Sekali Jalan</strong><small>Satu tanggal dan jam.</small></span></label>
+          <label class="choice-card"><input type="radio" name="tipe" value="hari-tertentu" data-tipe> <span><strong>Hari Tertentu</strong><small>Pilih hari Senin-Minggu.</small></span></label>
+        </div>
+      </fieldset>
+      <div data-tipe-field="setiap-hari hari-tertentu" data-jenis-field="harian">
+        <div class="field">
+          <label>Waktu Mulai ({{$l.TZLabel}})
+            <input type="time" name="jam" value="19:00" data-jam-mulai></label>
+        </div>
+      </div>
+      <div data-tipe-field="hari-tertentu" hidden>
+        <fieldset class="choice-field">
+          <legend>Hari</legend>
+          <div class="day-row">
+            {{range $l.DaysFull}}<label class="day-chip"><input type="checkbox" name="hari" value="{{.Value}}"> {{.Label}}</label>{{end}}
+          </div>
+        </fieldset>
+      </div>
+      <div data-tipe-field="sekali" data-jenis-field="sekali" hidden>
+        <div class="field">
+          <label>Tanggal dan Jam Mulai ({{$l.TZLabel}})
+            <input type="datetime-local" step="1" name="tanggal_jam" value="{{$l.DefaultOnce}}" data-tanggal-mulai></label>
+        </div>
+      </div>
+      <fieldset class="choice-field">
+        <legend>Durasi Live</legend>
+        <div class="chip-row" data-durasi-chips>
+          <label class="durasi-chip"><input type="radio" name="durasi_chip" value="60"> 1 Jam</label>
+          <label class="durasi-chip"><input type="radio" name="durasi_chip" value="120" checked> 2 Jam</label>
+          <label class="durasi-chip"><input type="radio" name="durasi_chip" value="180"> 3 Jam</label>
+          <label class="durasi-chip"><input type="radio" name="durasi_chip" value="360"> 6 Jam</label>
+          <label class="durasi-chip"><input type="radio" name="durasi_chip" value="720"> 12 Jam</label>
+          <label class="durasi-chip"><input type="radio" name="durasi_chip" value="1440"> 24 Jam</label>
+          <label class="durasi-chip"><input type="radio" name="durasi_chip" value="custom"> Custom</label>
+        </div>
+        <div class="field" data-durasi-custom hidden>
+          <label>Durasi custom (menit)
+            <input type="number" name="durasi_custom" min="1" max="10080" step="1" placeholder="mis. 90"></label>
+        </div>
+        <p class="hint" data-estimasi-stop data-timezone="{{$l.Timezone}}" data-tz-label="{{$l.TZLabel}}">Estimasi berhenti: —</p>
+      </fieldset>
+      <div class="field">
+        <label>Judul dari Playlist (grup judul, opsional)
+          <select name="judul_playlist_id">
+            <option value="">— tidak pakai grup judul —</option>
+            {{range $l.TitleOpts}}<option value="{{.ID}}">{{.Label}}</option>{{end}}
+          </select></label>
+      </div>
+      <div class="field">
+        <label>Thumbnail dari Playlist (grup thumbnail, opsional)
+          <select name="thumbnail_playlist_id">
+            <option value="">— tidak pakai grup thumbnail —</option>
+            {{range $l.ThumbOpts}}<option value="{{.ID}}">{{.Label}}</option>{{end}}
+          </select></label>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button type="button" class="btn btn-ghost" data-close>Batal</button>
+      <button class="btn btn-coral" type="submit">Buat Jadwal</button>
+    </div>
+  </form>
+</dialog>
+{{end}}{{end}}
+
+<dialog id="modal-tujuan-baru" class="modal">
+  <form method="post" action="/live/tujuan" data-platform-form>
+    <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+    <div class="modal-head"><h2>Tambah tujuan</h2><button type="button" class="modal-x" data-close aria-label="Tutup">×</button></div>
+    <div class="modal-body">
+      <div class="field">
+        <label for="tujuan-nama">Nama tujuan</label>
+        <input type="text" id="tujuan-nama" name="nama" placeholder="mis. YouTube Utama" maxlength="80" required>
+      </div>
+      <div class="field">
+        <label for="tujuan-platform">Platform</label>
+        <select id="tujuan-platform" name="platform" data-platform>
+          <option value="youtube" selected>YouTube</option>
+          <option value="facebook">Facebook</option>
+          <option value="custom">Custom RTMP</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="tujuan-url">URL RTMP</label>
+        <input type="text" id="tujuan-url" name="url" value="rtmp://a.rtmp.youtube.com/live2" data-platform-url required autocomplete="off" spellcheck="false">
+        <p class="hint">YouTube/Facebook terisi otomatis. Custom bebas, harus rtmp:// atau rtmps://, tanpa username/password dan tanpa stream key di URL.</p>
+      </div>
+      <div class="field">
+        <label for="tujuan-key">Stream key</label>
+        <input type="password" id="tujuan-key" name="stream_key" placeholder="Salin dari halaman live platform" required autocomplete="off">
+        <p class="hint">Tersimpan terenkripsi; sesudah disimpan hanya tampil 4 karakter terakhirnya.</p>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button type="button" class="btn btn-ghost" data-close>Batal</button>
+      <button class="btn btn-coral" type="submit">Simpan tujuan</button>
+    </div>
+  </form>
+</dialog>
 
 <script src="/static/playlist.js" data-csrf="{{.CSRF}}" defer></script>
 <script src="/static/live.js" defer></script>
+<script src="/static/jadwal.js" defer></script>
 {{end}}

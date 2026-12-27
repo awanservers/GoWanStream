@@ -193,7 +193,7 @@ func (s *Server) assetPage(w http.ResponseWriter, r *http.Request) {
 		view = "grid"
 	}
 	if kind == assets.KindAudio && view == "detail" {
-		view = "grid" // audio grid/list saja (audit StreamHib)
+		view = "grid" // audio grid/list saja (audit panel acuan)
 	}
 	search := strings.TrimSpace(q.Get("cari"))
 	if len([]rune(search)) > 100 {

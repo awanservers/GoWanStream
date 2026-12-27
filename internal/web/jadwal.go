@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"log"
 	"net/http"
-	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -332,38 +331,13 @@ func formatAppTimeT(t time.Time, loc *time.Location) string {
 	return formatAppTime(t.UTC().Format(time.RFC3339), loc)
 }
 
+// jadwalPage route lama /jadwal membuka tab Terjadwal halaman Live.
 func (s *Server) jadwalPage(w http.ResponseWriter, r *http.Request) {
-	sess := sessionFrom(r)
-	page, err := s.buildJadwalPage(sess.CSRFToken)
-	if err != nil {
-		s.serverError(w, err)
-		return
-	}
-	data := s.baseData("jadwal", sess)
-	data.Title = "Jadwal"
-	data.Heading = "Jadwal"
-	data.Description = fmt.Sprintf(
-		"Jadwal mulai dan berhenti live secara otomatis. Semua jam dalam zona waktu aplikasi %s.",
-		page.Timezone)
-	data.Jadwal = page
-	if msg := r.URL.Query().Get("pesan"); msg != "" {
-		data.Notice = truncateRunes(msg, 900)
-	}
-	if msg := r.URL.Query().Get("galat"); msg != "" {
-		data.Error = truncateRunes(msg, 900)
-	}
-	s.render(w, http.StatusOK, "jadwal", "layout", data)
+	s.streamingPage(w, r, tabTerjadwal, "jadwal", "Jadwal")
 }
 
 func redirectJadwal(w http.ResponseWriter, r *http.Request, pesan, galat string) {
-	q := url.Values{}
-	if pesan != "" {
-		q.Set("pesan", pesan)
-	}
-	if galat != "" {
-		q.Set("galat", galat)
-	}
-	http.Redirect(w, r, "/jadwal?"+q.Encode(), http.StatusSeeOther)
+	redirectLiveTab(w, r, tabTerjadwal, pesan, galat)
 }
 
 // jadwalErrorMessage pesan error jadwal yang aman tampil.
@@ -402,6 +376,7 @@ func (s *Server) jadwalFormValues(r *http.Request) (scheduler.Input, error) {
 		PlayMode:            r.PostFormValue("mode_putar"),
 		TitlePlaylistID:     parseID("judul_playlist_id"),
 		ThumbnailPlaylistID: parseID("thumbnail_playlist_id"),
+		FolderID:            -1, // form lama tidak mengatur folder live
 	}
 	if n, err := strconv.Atoi(strings.TrimSpace(
 		r.PostFormValue("durasi_menit"))); err == nil {

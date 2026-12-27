@@ -1,4 +1,4 @@
-// File Media (fase aset StreamHib): modal upload/import/folder/
+// File Media (fase aset panel acuan): modal upload/import/folder/
 // preview/rename/pindah, checkbox bulk, drag file ke folder /
 // breadcrumb, pilihan view+sort persisten, polling status import,
 // dan upload chunked dengan resume di balik modal upload.

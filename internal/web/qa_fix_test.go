@@ -125,18 +125,20 @@ func TestQAJadwalSekaliStepDetikDanToggleTerminal(t *testing.T) {
 	if !strings.Contains(body, wantValue) {
 		t.Errorf("nilai form edit kehilangan detik, mau %s", wantValue)
 	}
-	// Nonaktifkan: sekali masa depan aktif + harian + terminal
+	// Fase streaming: toggle jadwal berlabel Jeda/Lanjutkan
+	// (perilaku sama Nonaktifkan/Aktifkan lama).
+	// Jeda: sekali masa depan aktif + harian + terminal
 	// yang diedit ke masa depan aktif = 3.
-	// Aktifkan: sekali masa depan nonaktif + terminal yang
+	// Lanjutkan: sekali masa depan nonaktif + terminal yang
 	// diedit ke masa depan nonaktif = 2.
 	// Terminal murni sekali (2) tidak menyumbang toggle, Hapus 7.
-	if n := strings.Count(body, ">Nonaktifkan<"); n != 3 {
-		t.Errorf("tombol Nonaktifkan = %d, mau 3", n)
+	if n := strings.Count(body, ">Jeda<"); n != 3 {
+		t.Errorf("tombol Jeda = %d, mau 3", n)
 	}
-	if n := strings.Count(body, ">Aktifkan<"); n != 2 {
-		t.Errorf("tombol Aktifkan = %d, mau 2", n)
+	if n := strings.Count(body, ">Lanjutkan<"); n != 2 {
+		t.Errorf("tombol Lanjutkan = %d, mau 2", n)
 	}
-	if n := strings.Count(body, ">Hapus jadwal<"); n != 7 {
+	if n := strings.Count(body, ">Hapus<"); n != 7 {
 		t.Errorf("tombol Hapus jadwal = %d, mau 7", n)
 	}
 }

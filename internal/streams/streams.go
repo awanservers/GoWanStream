@@ -34,7 +34,7 @@ import (
 	"github.com/awanservers/GoWanStream/internal/playlists"
 )
 
-// Mode putar stream/jadwal (paritas StreamHib): loop urut, loop
+// Mode putar stream/jadwal (paritas panel acuan): loop urut, loop
 // acak, tanpa loop. Mode milik stream (jadwal boleh menimpa),
 // bukan lagi milik playlist.
 const (
@@ -75,6 +75,19 @@ type Stream struct {
 	PlayMode        string
 	SourceLabel     string
 	DestinationName string
+	// ManualVideoIDs sumber Manual Video berurutan (stream_videos);
+	// terisi = sumber manual, AssetID adalah video pertamanya.
+	ManualVideoIDs []int64
+	FolderID       int64 // 0 = di luar folder live
+	// Platform/KeyMasked tujuan untuk badge kartu (key tidak pernah
+	// polos, hanya ••••+4 dari destinations).
+	Platform  string
+	KeyMasked string
+	CreatedAt string
+	// StopAt waktu stop yang diubah user untuk run berjalan
+	// (RFC3339 UTC, kosong = tidak ada); StopRunID run pemiliknya.
+	StopAt    string
+	StopRunID int64
 }
 
 var ErrNotFound = errors.New("tidak ditemukan")
@@ -246,11 +259,57 @@ func (s *Store) UpdateMode(id int64, name string, assetID, playlistID, destinati
 	if err != nil {
 		return err
 	}
-	res, err := s.db.Exec(`UPDATE streams SET
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	res, err := tx.Exec(`UPDATE streams SET
 		name = ?, asset_id = ?, playlist_id = ?, destination_id = ?,
 		loop = ?, play_mode = ?, updated_at = ? WHERE id = ?`,
 		name, nullID(assetID), nullID(playlistID), destinationID,
 		boolInt(playMode != PlayTanpaLoop), playMode, now(), id)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	// Sumber diganti lewat form biasa: pilihan Manual Video lama
+	// tidak berlaku lagi.
+	if _, err := tx.Exec(`DELETE FROM stream_videos WHERE stream_id = ?`, id); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// UpdateKeepSource mengubah nama, tujuan, dan mode putar saja;
+// sumbernya (video tunggal, Manual Video berurutan, atau
+// playlist) tidak disentuh sama sekali. Edit jadwal memakai ini
+// supaya sumber Manual Video/video tunggal tidak dipaksa jadi
+// playlist dan stream_videos tidak terhapus.
+func (s *Store) UpdateKeepSource(id int64, name string,
+	destinationID int64, playMode string) error {
+	if !ValidPlayMode(playMode) {
+		return &ErrValidation{"Mode putar harus Loop/Urut, Loop/Acak, atau Tanpa Loop."}
+	}
+	name, err := cleanName(name)
+	if err != nil {
+		return err
+	}
+	var destCount int
+	if err := s.db.QueryRow(`SELECT COUNT(*) FROM destinations WHERE id = ?`,
+		destinationID).Scan(&destCount); err != nil {
+		return err
+	}
+	if destCount == 0 {
+		return &ErrValidation{"Tujuan yang dipilih tidak ditemukan. Muat ulang halaman lalu pilih lagi."}
+	}
+	res, err := s.db.Exec(`UPDATE streams SET
+		name = ?, destination_id = ?, loop = ?, play_mode = ?,
+		updated_at = ? WHERE id = ?`,
+		name, destinationID, boolInt(playMode != PlayTanpaLoop),
+		playMode, now(), id)
 	if err != nil {
 		return err
 	}
@@ -286,7 +345,9 @@ func (s *Store) Delete(id int64) error {
 
 const streamCols = `s.id, s.name, s.asset_id, s.playlist_id,
 	s.destination_id, s.loop, s.play_mode,
-	COALESCE(a.name, ''), COALESCE(p.name, ''), COALESCE(p.kind, ''), COALESCE(d.name, '')`
+	COALESCE(a.name, ''), COALESCE(p.name, ''), COALESCE(p.kind, ''),
+	COALESCE(d.name, ''), COALESCE(d.platform, 'custom'),
+	s.folder_id, s.created_at, s.stop_at, s.stop_run_id`
 
 const streamJoins = `FROM streams s
 	LEFT JOIN assets a ON a.id = s.asset_id
@@ -295,16 +356,27 @@ const streamJoins = `FROM streams s
 
 func scanStream(row interface{ Scan(...any) error }) (Stream, error) {
 	var st Stream
-	var assetID, playlistID sql.NullInt64
+	var assetID, playlistID, folderID, stopRunID sql.NullInt64
+	var stopAt sql.NullString
 	var loop int
 	var assetName, playlistName string
 	err := row.Scan(&st.ID, &st.Name, &assetID, &playlistID,
 		&st.DestinationID, &loop, &st.PlayMode, &assetName, &playlistName,
-		&st.PlaylistKind, &st.DestinationName)
+		&st.PlaylistKind, &st.DestinationName, &st.Platform,
+		&folderID, &st.CreatedAt, &stopAt, &stopRunID)
 	if err != nil {
 		return Stream{}, err
 	}
 	st.Loop = loop == 1
+	if folderID.Valid {
+		st.FolderID = folderID.Int64
+	}
+	if stopAt.Valid {
+		st.StopAt = stopAt.String
+	}
+	if stopRunID.Valid {
+		st.StopRunID = stopRunID.Int64
+	}
 	if assetID.Valid {
 		st.AssetID = &assetID.Int64
 		st.SourceLabel = fmt.Sprintf("Video “%s” · %s", assetName, PlayModeLabel(st.PlayMode))
@@ -321,6 +393,39 @@ func scanStream(row interface{ Scan(...any) error }) (Stream, error) {
 	return st, nil
 }
 
+// fillManual mengisi ManualVideoIDs + label sumber manual untuk
+// stream-stream ini (satu query untuk semua).
+func (s *Store) fillManual(list []Stream) error {
+	if len(list) == 0 {
+		return nil
+	}
+	rows, err := s.db.Query(`SELECT stream_id, asset_id FROM stream_videos
+		ORDER BY stream_id, position`)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	byStream := map[int64][]int64{}
+	for rows.Next() {
+		var streamID, assetID int64
+		if err := rows.Scan(&streamID, &assetID); err != nil {
+			return err
+		}
+		byStream[streamID] = append(byStream[streamID], assetID)
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for i := range list {
+		if ids := byStream[list[i].ID]; len(ids) > 0 {
+			list[i].ManualVideoIDs = ids
+			list[i].SourceLabel = fmt.Sprintf("Manual Video · %d video · %s",
+				len(ids), PlayModeLabel(list[i].PlayMode))
+		}
+	}
+	return nil
+}
+
 // Get satu stream beserta labelnya.
 func (s *Store) Get(id int64) (Stream, error) {
 	st, err := scanStream(s.db.QueryRow(
@@ -328,7 +433,14 @@ func (s *Store) Get(id int64) (Stream, error) {
 	if errors.Is(err, sql.ErrNoRows) {
 		return Stream{}, ErrNotFound
 	}
-	return st, err
+	if err != nil {
+		return Stream{}, err
+	}
+	list := []Stream{st}
+	if err := s.fillManual(list); err != nil {
+		return Stream{}, err
+	}
+	return list[0], nil
 }
 
 // List semua stream urut nama.
@@ -347,7 +459,165 @@ func (s *Store) List() ([]Stream, error) {
 		}
 		out = append(out, st)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if err := s.fillManual(out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// validateManualVideos memeriksa pilihan Manual Video: minimal
+// satu, semua aset video yang ada. Urutan + dobel dipertahankan
+// apa adanya (panel urutan mengikuti centang user).
+func (s *Store) validateManualVideos(videoIDs []int64) error {
+	if len(videoIDs) == 0 {
+		return &ErrValidation{"Pilih minimal satu video untuk sumber Manual Video."}
+	}
+	if len(videoIDs) > 500 {
+		return &ErrValidation{"Manual Video maksimal 500 video dalam satu sesi."}
+	}
+	for _, id := range videoIDs {
+		var kind, name string
+		err := s.db.QueryRow(`SELECT kind, name FROM assets WHERE id = ?`, id).
+			Scan(&kind, &name)
+		if errors.Is(err, sql.ErrNoRows) {
+			return &ErrValidation{"Video yang dipilih tidak ditemukan. Muat ulang halaman lalu pilih lagi."}
+		}
+		if err != nil {
+			return err
+		}
+		if kind != "video" {
+			return &ErrValidation{fmt.Sprintf(
+				"“%s” adalah aset %s, bukan video. Manual Video hanya bisa berisi video.", name, kind)}
+		}
+	}
+	return nil
+}
+
+func (s *Store) setManualVideosTx(tx *sql.Tx, streamID int64, videoIDs []int64) error {
+	if _, err := tx.Exec(`DELETE FROM stream_videos WHERE stream_id = ?`, streamID); err != nil {
+		return err
+	}
+	for i, id := range videoIDs {
+		if _, err := tx.Exec(`INSERT INTO stream_videos
+			(stream_id, asset_id, position) VALUES (?, ?, ?)`,
+			streamID, id, i+1); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// CreateManual membuat stream sumber Manual Video (satu atau
+// banyak video berurutan). asset_id diisi video pertama demi CHECK
+// sumber lama; urutan penuhnya di stream_videos.
+func (s *Store) CreateManual(name string, videoIDs []int64, destinationID int64, playMode string) (Stream, error) {
+	if !ValidPlayMode(playMode) {
+		return Stream{}, &ErrValidation{"Mode putar harus Loop/Urut, Loop/Acak, atau Tanpa Loop."}
+	}
+	if err := s.validateManualVideos(videoIDs); err != nil {
+		return Stream{}, err
+	}
+	name, err := s.validate(name, videoIDs[0], 0, destinationID)
+	if err != nil {
+		return Stream{}, err
+	}
+	tx, err := s.db.Begin()
+	if err != nil {
+		return Stream{}, err
+	}
+	defer tx.Rollback()
+	res, err := tx.Exec(`INSERT INTO streams
+		(name, asset_id, playlist_id, destination_id, loop, play_mode)
+		VALUES (?, ?, NULL, ?, ?, ?)`,
+		name, videoIDs[0], destinationID,
+		boolInt(playMode != PlayTanpaLoop), playMode)
+	if err != nil {
+		return Stream{}, err
+	}
+	id, _ := res.LastInsertId()
+	if err := s.setManualVideosTx(tx, id, videoIDs); err != nil {
+		return Stream{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return Stream{}, err
+	}
+	return s.Get(id)
+}
+
+// UpdateManual mengubah stream menjadi sumber Manual Video
+// berurutan. Berlaku start berikutnya bila sedang live (§12.6).
+func (s *Store) UpdateManual(id int64, name string, videoIDs []int64, destinationID int64, playMode string) error {
+	if !ValidPlayMode(playMode) {
+		return &ErrValidation{"Mode putar harus Loop/Urut, Loop/Acak, atau Tanpa Loop."}
+	}
+	if err := s.validateManualVideos(videoIDs); err != nil {
+		return err
+	}
+	name, err := s.validate(name, videoIDs[0], 0, destinationID)
+	if err != nil {
+		return err
+	}
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	res, err := tx.Exec(`UPDATE streams SET
+		name = ?, asset_id = ?, playlist_id = NULL, destination_id = ?,
+		loop = ?, play_mode = ?, updated_at = ? WHERE id = ?`,
+		name, videoIDs[0], destinationID,
+		boolInt(playMode != PlayTanpaLoop), playMode, now(), id)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	if err := s.setManualVideosTx(tx, id, videoIDs); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// CloneForSchedule menyalin definisi stream (nama baru) untuk
+// slot/duplikat jadwal: sumber, mode, tujuan, dan video manual
+// sama, tapi barisnya sendiri supaya edit satu slot tidak mengubah
+// slot lain. Folder tidak ikut (jadwalnya yang diatur foldernya).
+func (s *Store) CloneForSchedule(id int64, name string) (Stream, error) {
+	src, err := s.Get(id)
+	if err != nil {
+		return Stream{}, err
+	}
+	if len(src.ManualVideoIDs) > 0 {
+		return s.CreateManual(name, src.ManualVideoIDs, src.DestinationID, src.PlayMode)
+	}
+	var assetID, playlistID int64
+	if src.AssetID != nil {
+		assetID = *src.AssetID
+	}
+	if src.PlaylistID != nil {
+		playlistID = *src.PlaylistID
+	}
+	return s.CreateMode(name, assetID, playlistID, src.DestinationID, src.PlayMode)
+}
+
+// SetStopAt mencatat waktu stop yang diubah user untuk run persis
+// runID (Ubah Stop). Scheduler menghentikan run itu saat waktunya
+// tiba; run baru membersihkan penanda ini saat start.
+func (s *Store) SetStopAt(id, runID int64, stopAt time.Time) error {
+	res, err := s.db.Exec(`UPDATE streams SET stop_at = ?, stop_run_id = ?,
+		updated_at = ? WHERE id = ?`,
+		stopAt.UTC().Format(time.RFC3339), runID, now(), id)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	return nil
 }
 
 // Warnings alasan spesifik kenapa live stream ini berisiko: sumber
@@ -378,6 +648,45 @@ func (s *Store) Warnings(id int64) ([]string, error) {
 				"Muxing Playlist “%s” belum punya audio. Isi sisi audionya dulu sebelum live.", pl.Name)}, nil
 		}
 		return pl.Warnings, nil
+	}
+	if len(st.ManualVideoIDs) > 0 {
+		// Manual Video multi: peringatan kompatibilitas yang sama
+		// dengan Video Playlist (concat stream-copy).
+		var items []playlists.Item
+		for i, assetID := range st.ManualVideoIDs {
+			var it playlists.Item
+			it.AssetID = assetID
+			it.Position = i + 1
+			var dur, fps sql.NullFloat64
+			var width, height sql.NullInt64
+			err := s.db.QueryRow(`SELECT name, duration_seconds,
+				video_codec, audio_codec, width, height, fps,
+				probe_status, readiness, readiness_reason
+				FROM assets WHERE id = ?`, assetID).
+				Scan(&it.AssetName, &dur, &it.VideoCodec, &it.AudioCodec,
+					&width, &height, &fps, &it.ProbeStatus,
+					&it.Readiness, &it.ReadinessReason)
+			if errors.Is(err, sql.ErrNoRows) {
+				return []string{"Video Manual Video tidak ditemukan. Pilih video lain sebelum live."}, nil
+			}
+			if err != nil {
+				return nil, err
+			}
+			if dur.Valid {
+				it.DurationSeconds = &dur.Float64
+			}
+			if width.Valid {
+				it.Width = &width.Int64
+			}
+			if height.Valid {
+				it.Height = &height.Int64
+			}
+			if fps.Valid {
+				it.FPS = &fps.Float64
+			}
+			items = append(items, it)
+		}
+		return playlists.Warnings(items), nil
 	}
 	var name, probeStatus, readiness, reason string
 	err = s.db.QueryRow(`SELECT name, probe_status, readiness, readiness_reason
@@ -415,52 +724,161 @@ type Run struct {
 	Result     string // selesai | dihentikan | gagal | dilewati | "" berjalan
 	Reason     string // alasan ringkas tanpa stream key
 	Warning    string // peringatan kesiapan saat run dimulai (jadwal tanpa konfirmasi manual)
+	FolderID   int64  // 0 = di luar folder live
+	// Snapshot badge kartu saat run dibuat (migrasi 0008); kosong
+	// untuk run lama yang stream-nya sudah terhapus.
+	Platform    string
+	PlayMode    string
+	SourceLabel string
 }
 
-// Runs riwayat terbaru dulu, sebanyak limit mulai dari offset, plus
-// total baris untuk pagination.
-func (s *Store) Runs(limit, offset int) ([]Run, int, error) {
-	if limit <= 0 {
-		limit = 50
+const runCols = `r.id, r.stream_id,
+	CASE WHEN r.stream_name <> '' THEN r.stream_name
+	     ELSE COALESCE(s.name, '') END,
+	r.schedule_id, r.owner, r.started_at,
+	COALESCE(r.finished_at, ''), COALESCE(r.result, ''),
+	r.error_message, r.warning, r.folder_id,
+	r.platform, r.play_mode, r.source_label`
+
+func scanRun(row interface{ Scan(...any) error }) (Run, error) {
+	var run Run
+	var streamID, scheduleID, folderID sql.NullInt64
+	err := row.Scan(&run.ID, &streamID, &run.StreamName,
+		&scheduleID, &run.Owner, &run.StartedAt, &run.FinishedAt,
+		&run.Result, &run.Reason, &run.Warning, &folderID,
+		&run.Platform, &run.PlayMode, &run.SourceLabel)
+	if err != nil {
+		return Run{}, err
 	}
-	if offset < 0 {
-		offset = 0
+	if streamID.Valid {
+		run.StreamID = &streamID.Int64
+	}
+	if scheduleID.Valid {
+		run.ScheduleID = &scheduleID.Int64
+	}
+	if folderID.Valid {
+		run.FolderID = folderID.Int64
+	}
+	return run, nil
+}
+
+// RunsQuery filter riwayat tab Live: cari nama, mode putar,
+// folder live, urutan. FolderID -1 = semua, 0 = luar folder.
+type RunsQuery struct {
+	Search   string
+	PlayMode string
+	FolderID int64
+	Sort     string // terbaru | terlama | nama-az | nama-za
+	Limit    int
+	Offset   int
+}
+
+func runSortClause(sort string) string {
+	switch sort {
+	case "terlama":
+		return `r.started_at ASC, r.id ASC`
+	case "nama-az":
+		return `r.stream_name COLLATE NOCASE ASC, r.started_at DESC, r.id DESC`
+	case "nama-za":
+		return `r.stream_name COLLATE NOCASE DESC, r.started_at DESC, r.id DESC`
+	default:
+		return `r.started_at DESC, r.id DESC`
+	}
+}
+
+// RunsFiltered riwayat sesuai filter + total baris hasil filter.
+func (s *Store) RunsFiltered(q RunsQuery) ([]Run, int, error) {
+	if q.Limit <= 0 {
+		q.Limit = 50
+	}
+	if q.Offset < 0 {
+		q.Offset = 0
+	}
+	where := ` WHERE 1 = 1`
+	var args []any
+	if strings.TrimSpace(q.Search) != "" {
+		where += ` AND r.stream_name LIKE ? ESCAPE '\'`
+		esc := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).
+			Replace(strings.TrimSpace(q.Search))
+		args = append(args, "%"+esc+"%")
+	}
+	if ValidPlayMode(q.PlayMode) {
+		where += ` AND r.play_mode = ?`
+		args = append(args, q.PlayMode)
+	}
+	if q.FolderID > 0 {
+		where += ` AND r.folder_id = ?`
+		args = append(args, q.FolderID)
+	} else if q.FolderID == 0 {
+		// 0 di RunsQuery berarti semua (nilai nol struct); filter
+		// luar-folder tidak dipakai UI folder live.
 	}
 	var total int
-	if err := s.db.QueryRow(`SELECT COUNT(*) FROM runs`).Scan(&total); err != nil {
+	if err := s.db.QueryRow(`SELECT COUNT(*) FROM runs r`+where, args...).
+		Scan(&total); err != nil {
 		return nil, 0, err
 	}
-	rows, err := s.db.Query(`SELECT r.id, r.stream_id,
-		CASE WHEN r.stream_name <> '' THEN r.stream_name
-		     ELSE COALESCE(s.name, '') END,
-		r.schedule_id, r.owner, r.started_at,
-		COALESCE(r.finished_at, ''), COALESCE(r.result, ''),
-		r.error_message, r.warning
-		FROM runs r LEFT JOIN streams s ON s.id = r.stream_id
-		ORDER BY r.started_at DESC, r.id DESC
-		LIMIT ? OFFSET ?`, limit, offset)
+	rows, err := s.db.Query(`SELECT `+runCols+`
+		FROM runs r LEFT JOIN streams s ON s.id = r.stream_id`+where+`
+		ORDER BY `+runSortClause(q.Sort)+` LIMIT ? OFFSET ?`,
+		append(args, q.Limit, q.Offset)...)
 	if err != nil {
 		return nil, 0, err
 	}
 	defer rows.Close()
 	var out []Run
 	for rows.Next() {
-		var run Run
-		var streamID, scheduleID sql.NullInt64
-		if err := rows.Scan(&run.ID, &streamID, &run.StreamName,
-			&scheduleID, &run.Owner, &run.StartedAt, &run.FinishedAt,
-			&run.Result, &run.Reason, &run.Warning); err != nil {
+		run, err := scanRun(rows)
+		if err != nil {
 			return nil, 0, err
-		}
-		if streamID.Valid {
-			run.StreamID = &streamID.Int64
-		}
-		if scheduleID.Valid {
-			run.ScheduleID = &scheduleID.Int64
 		}
 		out = append(out, run)
 	}
 	return out, total, rows.Err()
+}
+
+// Runs riwayat terbaru dulu, sebanyak limit mulai dari offset, plus
+// total baris untuk pagination.
+func (s *Store) Runs(limit, offset int) ([]Run, int, error) {
+	return s.RunsFiltered(RunsQuery{Limit: limit, Offset: offset})
+}
+
+// GetRun satu baris riwayat.
+func (s *Store) GetRun(id int64) (Run, error) {
+	run, err := scanRun(s.db.QueryRow(`SELECT `+runCols+`
+		FROM runs r LEFT JOIN streams s ON s.id = r.stream_id
+		WHERE r.id = ?`, id))
+	if errors.Is(err, sql.ErrNoRows) {
+		return Run{}, ErrNotFound
+	}
+	return run, err
+}
+
+// DeleteRun menghapus satu baris riwayat selesai. Run yang masih
+// berjalan tidak bisa dihapus (stop dulu sesinya).
+func (s *Store) DeleteRun(id int64) error {
+	run, err := s.GetRun(id)
+	if err != nil {
+		return err
+	}
+	if run.Result == "" {
+		return &ErrValidation{"Riwayat yang masih berjalan tidak bisa dihapus. Stop dulu sesinya di tab Sesi Aktif."}
+	}
+	// Penanda jendela jadwal yang menunjuk run ini dilepas dulu
+	// (window_run_id FK), riwayatnya sendiri yang dihapus user.
+	if _, err := s.db.Exec(`UPDATE schedules SET window_run_id = NULL
+		WHERE window_run_id = ?`, id); err != nil {
+		return err
+	}
+	_, err = s.db.Exec(`DELETE FROM runs WHERE id = ?`, id)
+	return err
+}
+
+// CountRuns total baris riwayat (statistik tab Live).
+func (s *Store) CountRuns() (int, error) {
+	var n int
+	err := s.db.QueryRow(`SELECT COUNT(*) FROM runs`).Scan(&n)
+	return n, err
 }
 
 // RecentFailures kegagalan dan jadwal dilewati dalam jendela
@@ -499,12 +917,7 @@ func (s *Store) RecentFailures(since, until time.Time, limit int) (
 
 func (s *Store) runsByResultSince(result, sinceStr, untilStr string,
 	limit int) ([]Run, error) {
-	rows, err := s.db.Query(`SELECT r.id, r.stream_id,
-		CASE WHEN r.stream_name <> '' THEN r.stream_name
-		     ELSE COALESCE(s.name, '') END,
-		r.schedule_id, r.owner, r.started_at,
-		COALESCE(r.finished_at, ''), COALESCE(r.result, ''),
-		r.error_message, r.warning
+	rows, err := s.db.Query(`SELECT `+runCols+`
 		FROM runs r LEFT JOIN streams s ON s.id = r.stream_id
 		WHERE r.result = ? AND r.finished_at >= ?
 			AND r.finished_at <= ?
@@ -516,18 +929,9 @@ func (s *Store) runsByResultSince(result, sinceStr, untilStr string,
 	defer rows.Close()
 	var out []Run
 	for rows.Next() {
-		var run Run
-		var streamID, scheduleID sql.NullInt64
-		if err := rows.Scan(&run.ID, &streamID, &run.StreamName,
-			&scheduleID, &run.Owner, &run.StartedAt, &run.FinishedAt,
-			&run.Result, &run.Reason, &run.Warning); err != nil {
+		run, err := scanRun(rows)
+		if err != nil {
 			return nil, err
-		}
-		if streamID.Valid {
-			run.StreamID = &streamID.Int64
-		}
-		if scheduleID.Valid {
-			run.ScheduleID = &scheduleID.Int64
 		}
 		out = append(out, run)
 	}

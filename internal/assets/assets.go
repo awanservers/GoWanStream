@@ -54,7 +54,7 @@ var extByKind = map[string]map[string]bool{
 }
 
 // uploadExtByKind format yang diterima modal Upload per tab
-// (audit StreamHib). InitUpload menegakkannya di server; import
+// (audit panel acuan). InitUpload menegakkannya di server; import
 // link/GDrive memakai extByKind yang lebih luas karena jenisnya
 // terdeteksi dari isi file, bukan dipilih user.
 var uploadExtByKind = map[string]map[string]bool{
@@ -64,7 +64,7 @@ var uploadExtByKind = map[string]map[string]bool{
 }
 
 // UploadExts daftar ekstensi upload satu jenis, urutan audit
-// StreamHib (untuk teks format di modal upload).
+// panel acuan (untuk teks format di modal upload).
 func UploadExts(kind string) []string {
 	switch kind {
 	case KindVideo:
@@ -519,6 +519,7 @@ func (s *Store) UsedAssetIDs() (map[int64]bool, error) {
 	out := map[int64]bool{}
 	rows, err := s.db.Query(
 		`SELECT DISTINCT asset_id FROM playlist_items
+		 UNION SELECT asset_id FROM stream_videos
 		 UNION SELECT asset_id FROM streams WHERE asset_id IS NOT NULL
 		 UNION SELECT st.asset_id FROM schedules sc
 		   JOIN streams st ON st.id = sc.stream_id
@@ -767,8 +768,11 @@ func (s *Store) removeAssetFiles(asset Asset) {
 // assetInUse mengembalikan pesan pemakai, atau "" bila bebas.
 func (s *Store) assetInUse(id int64) (string, error) {
 	var parts []string
-	names := func(query string) ([]string, error) {
-		rows, err := s.db.Query(query, id)
+	names := func(query string, args ...any) ([]string, error) {
+		if len(args) == 0 {
+			args = []any{id}
+		}
+		rows, err := s.db.Query(query, args...)
 		if err != nil {
 			return nil, err
 		}
@@ -794,7 +798,10 @@ func (s *Store) assetInUse(id int64) (string, error) {
 		parts = append(parts, "playlist "+quoteNames(playlists))
 	}
 	streams, err := names(
-		`SELECT name FROM streams WHERE asset_id = ? ORDER BY name`)
+		`SELECT DISTINCT s.name FROM streams s
+		 WHERE s.asset_id = ?
+		    OR s.id IN (SELECT stream_id FROM stream_videos WHERE asset_id = ?)
+		 ORDER BY s.name`, id, id)
 	if err != nil {
 		return "", err
 	}
@@ -822,8 +829,9 @@ func (s *Store) assetInUseSchedules(id int64) ([]string, error) {
 		`SELECT DISTINCT st.name FROM schedules sc
 		 JOIN streams st ON st.id = sc.stream_id
 		 WHERE sc.enabled = 1 AND (st.asset_id = ?
+		    OR st.id IN (SELECT stream_id FROM stream_videos WHERE asset_id = ?)
 		    OR st.playlist_id IN (SELECT playlist_id FROM playlist_items WHERE asset_id = ?))
-		 ORDER BY st.name`, id, id)
+		 ORDER BY st.name`, id, id, id)
 	if err != nil {
 		return nil, err
 	}
@@ -944,7 +952,7 @@ func (s *Store) RenameFolder(id int64, name string) error {
 }
 
 // DeleteFolder menghapus folder KOSONG saja. Folder berisi ditolak
-// dengan pesan jelas (paritas StreamHib): keluarkan / pindahkan
+// dengan pesan jelas (paritas panel acuan): keluarkan / pindahkan
 // dulu file di dalamnya, file tidak ikut terhapus diam-diam dan
 // tidak dipindah diam-diam.
 func (s *Store) DeleteFolder(id int64) error {

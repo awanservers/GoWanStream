@@ -1,6 +1,6 @@
 package playlists
 
-// Koleksi paritas StreamHib (fase Playlist): buat/edit Video dan
+// Koleksi paritas panel acuan (fase Playlist): buat/edit Video dan
 // Muxing Playlist lewat modal pemilih (isi diganti atomik sesuai
 // urutan terpilih), grup Judul + Thumbnail (nama saja, isi dikelola
 // di detailnya), impor/ekspor judul CSV/TXT yang aman.
@@ -173,7 +173,7 @@ func setItemsTx(tx *sql.Tx, playlistID int64, collKind string,
 }
 
 // CreateWithItems membuat Video/Muxing Playlist beserta isinya
-// atomik (modal Buat StreamHib).
+// atomik (modal Buat panel acuan).
 func (s *Store) CreateWithItems(name, kind string, videoIDs, audioIDs []int64) (Playlist, error) {
 	name, err := cleanName(name)
 	if err != nil {

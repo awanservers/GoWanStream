@@ -19,10 +19,10 @@ import (
 	"github.com/awanservers/GoWanStream/internal/playlists"
 )
 
-// Halaman Koleksi (fase Playlist paritas StreamHib): segmented
+// Halaman Koleksi (fase Playlist paritas panel acuan): segmented
 // File Media/Koleksi di Aset, pill tab 4 jenis (Video/Muxing/
 // Judul/Thumbnail Playlist), toolbar search/sort/grid-list, modal
-// buat/edit gaya StreamHib, detail grup judul + thumbnail.
+// buat/edit gaya panel acuan, detail grup judul + thumbnail.
 // Menu Playlist sidebar tetap mengarah ke sini.
 // Semua POST wajib auth + CSRF; guard dipakai + validasi tipe per
 // sisi ditegakkan server (paket playlists), bukan hanya UI.

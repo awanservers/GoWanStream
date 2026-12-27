@@ -1,54 +1,197 @@
 # GoWanStream
 
 Panel self-hosted ringan untuk live streaming video pre-recorded 24/7 ke
-RTMP (YouTube/Facebook/Twitch/custom). Satu binary Go + SQLite, tanpa
-env wajib, port 8080.
+RTMP (YouTube, Facebook, atau server RTMP custom). Satu binary Go +
+SQLite, tanpa env wajib, port bawaan 8080. Upload media, susun playlist,
+lalu live manual atau terjadwal — engine ffmpeg diawasi supervisor dengan
+retry otomatis bila koneksi putus.
 
-## Fitur
-
-- Setup admin + login (sesi server-side, CSRF)
-- Aset video/audio/gambar: upload chunked resume, probe ffprobe,
-  badge READY/BELUM READY + alasan, folder per jenis
-- Playlist urut/acak/loop; tujuan RTMP, stream key terenkripsi
-- Live start/stop/restart, retry otomatis, status + log real-time
-- Jadwal sekali/harian pola hari, zona waktu aplikasi, riwayat run
-- Beranda papan kendali + lonceng notifikasi kegagalan
-
-## Tech stack
-
-Go (server-rendered, tanpa framework JS), SQLite murni Go
+Tech stack: Go (server-rendered, tanpa framework JS), SQLite murni Go
 (`modernc.org/sqlite`), ffmpeg/ffprobe eksternal untuk probe dan live.
 
-## Jalan
+## Fitur per menu
 
-Docker (disarankan, Linux):
+### Beranda
+
+- Statistik: stream live, total stream, jadwal aktif, total aset,
+  playlist, riwayat, kegagalan 24 jam, lama server berjalan.
+- Daftar sedang live, jadwal terdekat, ringkasan aset/playlist,
+  penggunaan disk (total/terpakai/bebas), riwayat terakhir.
+- Akses cepat: Upload Aset, Buat Playlist, Mulai Live, Buat Jadwal.
+- Lonceng notifikasi: kegagalan 24 jam terakhir, stream yang live,
+  jadwal terdekat.
+
+### Aset — File Media
+
+- Tab Video / Audio / Images, masing-masing dengan folder sendiri
+  (buat, rename, hapus, breadcrumb, drag file masuk/keluar folder).
+- Upload bulk per jenis: chunked dengan resume, probe ffprobe otomatis,
+  badge READY / BELUM READY + alasan, badge resolusi/ukuran/bitrate,
+  penanda TERKUNCI SEDANG DIPAKAI untuk file yang sedang dipakai.
+- Cari, urutkan, tampilan grid/list/detail (persisten), load-more,
+  preview player, rename, download, hapus/pindah massal.
+- Import dari Google Drive (file/folder) atau link langsung https:
+  antrean persisten dengan status antre/jalan/selesai/gagal, unduh
+  streaming ke disk, perlindungan SSRF ketat. Link harus publik
+  (anyone-with-link); lihat Batas saat ini.
+
+### Aset — Koleksi
+
+Empat jenis playlist, dengan pencarian, pengurutan, dan tampilan
+grid/list. Playlist/grup yang sedang dipakai live atau jadwal terkunci
+dari hapus, dan isinya dibaca segar tiap live mulai.
+
+| Jenis | Isi |
+|---|---|
+| Video Playlist | Urutan video untuk diputar saat live. |
+| Muxing Playlist | Satu video diputar berulang + audio berurutan, digabung dalam satu koneksi RTMP. |
+| Judul Playlist | Grup judul/deskripsi/tag: tambah manual, impor CSV/TXT, ekspor CSV, unduh template. |
+| Thumbnail Playlist | Grup gambar dari folder, file, atau upload baru; hapus massal. |
+
+Grup Judul/Thumbnail bisa dipilih saat menjadwalkan live dan tersimpan,
+tetapi belum diterapkan ke platform (lihat Batas saat ini).
+
+### Live
+
+Tiga tab — **Sesi Aktif**, **Terjadwal**, **Riwayat** — dengan statistik
+Total / Sedang Live / Terjadwal / Riwayat, pencarian, filter mode,
+pengurutan, dan tampilan grid/list persisten. Menu Jadwal dan Riwayat di
+sidebar membuka tab yang sama.
+
+- **Folder live**: kelompokkan sesi aktif, jadwal, dan riwayat ke folder
+  (buat/rename/hapus; folder berisi tidak bisa dihapus, entri dipindah
+  lewat "Masukkan ke Folder").
+- **Mulai Live Manual**: nama opsional; sumber *Manual Video* (pilih
+  beberapa video, atur urutan naik/turun/hapus) atau *Gunakan Playlist*
+  (Video/Muxing, berlabel jenisnya); mode putar Loop/Urut, Loop/Acak,
+  atau Tanpa Loop.
+- **Platform tujuan**: preset YouTube dan Facebook (URL RTMP terisi
+  otomatis) atau Custom RTMP (URL bebas, mis. Twitch/server sendiri).
+  Tujuan tersimpan bisa dipakai ulang; tujuan sama tidak menumpuk dobel.
+- **Kartu sesi aktif**: timer jalan, badge platform/mode, sumber, jam
+  mulai/stop, tombol Ubah Stop, dan STOP dengan modal konfirmasi.
+
+### Jadwal (tab Terjadwal)
+
+- **Jadwalkan Live** memakai playlist (Video/Muxing), mode Loop atau
+  Tanpa Loop, platform + stream key seperti live manual.
+- **Tipe hari**: Setiap Hari, Sekali Jalan, atau Hari Tertentu
+  (pilih Senin–Minggu). Jam mengikuti zona waktu aplikasi, berlabel
+  WIB/WITA/WIT sesuai zona yang dipilih.
+- **Durasi**: chip 1/2/3/6/12/24 jam atau Custom dalam menit, lengkap
+  dengan estimasi jam berhenti.
+- **Multi-slot**: buat beberapa slot sekaligus dengan jumlah dan jeda
+  antar-slot; slot berurutan dan tidak tumpang tindih untuk tujuan yang
+  sama. Bila sebagian slot gagal dibuat, yang gagal dilaporkan apa
+  adanya — slot yang berhasil tetap tersimpan.
+- Kartu jadwal: Jeda/Lanjutkan (badge DIJEDA; jeda juga menghentikan
+  run yang sedang live dan jadwal tidak jalan sampai dilanjutkan),
+  Edit, Duplikat, hapus. Jadwal yang tumpang tindih pada tujuan yang
+  sama ditolak saat buat/edit/dilanjutkan, dengan pesan menyebut jadwal
+  lawannya; tujuan berbeda boleh jam yang sama.
+
+### Riwayat (tab Riwayat)
+
+- Catatan tiap run: nama stream, platform, mode, sumber, jam mulai/
+  berhenti, durasi, dan hasil (selesai, gagal, atau jadwal dilewati).
+  Stream yang sudah dihapus tetap tercatat namanya.
+- **Reaktivasi**: hidupkan lagi sesi dari riwayat — wajib lewat modal
+  konfirmasi, server menolak tanpa konfirmasi.
+- **Jadwal Ulang**: buat jadwal baru dari entri riwayat dengan tujuan
+  yang sama; entri riwayat juga bisa dihapus.
+
+### Pengaturan
+
+- Zona waktu aplikasi (nama zona IANA, mis. `Asia/Jakarta`) — dipakai
+  tampilan jam dan jadwal.
+- Batas upload per file (bawaan 10 GiB).
+- Ganti password admin; versi aplikasi ditampilkan di halaman ini.
+
+## Cara jalan
+
+### Docker (disarankan, Linux amd64)
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/awanservers/GoWanStream/main/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/<owner>/GoWanStream/main/install.sh | sh
 ```
 
-Lalu buka <http://127.0.0.1:8080>, selesaikan setup admin pertama
-sebelum membuka akses ke LAN/internet. Image:
-`ghcr.io/awanservers/gowanstream:latest` (amd64/arm64, ffmpeg di
-dalam). Installer idempotent: jalankan lagi untuk update, data dan
-`.env` tidak diubah.
+Installer memasang Docker bila belum ada, membuat folder
+`~/gowanstream` (ganti dengan `GOWANSTREAM_DIR=...`), menulis `.env`
+dengan secret acak, lalu menjalankan image
+`ghcr.io/<owner>/gowanstream:latest` (linux/amd64, ffmpeg sudah di
+dalam). Idempotent: jalankan lagi untuk update — folder data dan `.env`
+tidak diubah.
 
-Tanpa Docker: unduh binary dari
-[Releases](https://github.com/awanservers/GoWanStream/releases)
-(linux amd64/arm64, windows amd64), pastikan `ffmpeg` + `ffprobe` ada
-di PATH, lalu jalankan binary-nya (data di `./data`).
+Manual tanpa installer: ambil `compose.yml` dari repo ini, lalu
+`docker compose up -d` (update: `docker compose pull && docker compose up -d`).
 
-Env opsional: `GOWAN_ADDR` (`:8080`), `GOWAN_DATA` (`./data`),
-`GOWAN_SECRET` (kosong = kunci acak dibuat di folder data; jangan
-diganti sesudah jalan pertama), `TZ` (benih zona awal, default
-`Asia/Jakarta`).
+Lalu buka <http://127.0.0.1:8080> dan **selesaikan setup admin pertama
+segera**, sebelum membuka akses ke LAN/internet.
+
+### Binary (linux/amd64 saja)
+
+Unduh binary `gowanstream-<versi>-linux-amd64` dari halaman Releases
+repo ini (cek `SHA256SUMS.txt`), pastikan `ffmpeg` dan `ffprobe` ada di
+PATH, lalu jalankan:
+
+```bash
+chmod +x gowanstream-<versi>-linux-amd64
+./gowanstream-<versi>-linux-amd64
+```
+
+Data tersimpan di `./data` di samping binary (atau `GOWAN_DATA`).
+
+## Konfigurasi
+
+Tidak ada env yang wajib. Semua opsional:
+
+| Env | Bawaan | Keterangan |
+|---|---|---|
+| `GOWAN_ADDR` | `:8080` | Alamat dengar HTTP (`host:port`). Di Docker selalu `:8080` di dalam container. |
+| `GOWAN_DATA` | `./data` | Folder data (database SQLite + media). Di Docker: `/data`, terpasang ke `./data` di host. |
+| `GOWAN_SECRET` | kosong | Kunci enkripsi stream key. Kosong = file kunci acak dibuat di folder data. Bila diisi minimal 16 karakter dan **jangan diganti/dihapus** sesudah jalan pertama, atau stream key lama tidak terbaca. Backup bersama folder data. |
+| `TZ` | `Asia/Jakarta` | Benih awal zona waktu saat database pertama dibuat. Sesudah itu pengaturan zona di panel yang menang; mengganti `TZ` tidak mengubahnya. |
+
+Khusus Docker Compose (diatur di `.env`, bukan `compose.yml`):
+
+| Env | Bawaan | Keterangan |
+|---|---|---|
+| `BIND` | `127.0.0.1` | Alamat host yang diikat. `0.0.0.0` membuka ke LAN/internet — selesaikan setup admin dulu dan pakai reverse proxy HTTPS. |
+| `PORT` | `8080` | Port host panel; ganti bila bentrok, mis. `PORT=18080`. |
+
+Zona waktu dan batas upload diatur di menu Pengaturan (bukan env).
+
+## Keamanan
+
+- Kunjungan pertama membuka `/setup` untuk membuat akun admin —
+  selesaikan segera sebelum panel bisa diakses orang lain.
+- Password di-hash argon2id; sesi server-side, semua form POST dilindungi
+  token CSRF.
+- Stream key terenkripsi AES-256-GCM di database dan hanya tampil
+  masked (`••••` + 4 karakter terakhir).
+- Jangan expose panel polos ke internet: ikat ke localhost atau taruh di
+  belakang reverse proxy HTTPS.
+
+## Batas saat ini
+
+- **Belum ada integrasi YouTube API**: rotasi judul/thumbnail otomatis
+  belum jalan. Grup Judul/Thumbnail sudah bisa dibuat dan dipilih saat
+  menjadwalkan, tetapi baru tersimpan — belum diterapkan ke platform.
+  Itu tahap berikutnya.
+- Import Drive/link hanya untuk link publik (anyone-with-link atau link
+  https langsung tanpa login); folder Drive dibatasi 100 file dan
+  kedalaman subfolder 3, dan tunduk pada kuota unduh Drive.
+- Rilis binary dan image Docker hanya linux/amd64.
+- Anti-tumpang-tindih jadwal dihitung per tujuan tersimpan; dua tujuan
+  dobel dengan URL+key sama tidak tertangkap saat buat jadwal (saat
+  jalan tetap satu tujuan satu live, jadwal lain dilewati dan tercatat
+  di Riwayat).
 
 ## Docs
 
+- Perubahan per versi: `CHANGELOG.md`
 - Desain: `docs/2026-12-20-gowanstream-design.md`
 - Rencana: `docs/2026-12-20-gowanstream-plan.md`
-- QA v0.1: `docs/qa-v0.1.md`
-- Perubahan: `CHANGELOG.md`
 
 ## License
 

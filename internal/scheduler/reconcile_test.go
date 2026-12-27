@@ -177,6 +177,15 @@ func TestReconcileRestartJendelaSudahLewat(t *testing.T) {
 
 func TestGantiTimezoneHitungUlangNextRun(t *testing.T) {
 	e := newTestEnv(t) // Senin 08.00 WIB
+	// Stream 2 tujuan berbeda: tes ini soal timezone, bukan overlap.
+	if _, err := e.db.Exec(`INSERT INTO destinations
+		(id, name, rtmp_url) VALUES (2, 'Lain', 'rtmp://127.0.0.2/live')`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.db.Exec(`UPDATE streams SET destination_id = 2
+		WHERE id = 2`); err != nil {
+		t.Fatal(err)
+	}
 	harian := e.createHarian(t, 1, "19:00", 60, 127)
 	sekali, err := e.svc.Create(Input{
 		StreamID: 2, Kind: KindSekali, OnceAt: e.at(25, 19, 0),

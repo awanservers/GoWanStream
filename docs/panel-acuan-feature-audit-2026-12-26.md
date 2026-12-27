@@ -1,4 +1,4 @@
-# Audit fitur StreamHib (read-only, 2026-12-26)
+# Audit fitur panel acuan (read-only, 2026-12-26)
 
 Playlist di dalam Asset: segmented File Media / Koleksi-Playlist.
 
