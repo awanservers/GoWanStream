@@ -1,0 +1,66 @@
+{{define "publik"}}<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Kebijakan privasi GoWanStream: data YouTube yang diakses, penyimpanan token terenkripsi lokal, dan cara memutus tautan channel.">
+<title>Kebijakan Privasi — GoWanStream</title>
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="stylesheet" href="/static/app.css?v={{.AssetVersion}}">
+</head>
+<body>
+{{template "publik-nav" .}}
+<main class="publik-main">
+  <h1>Kebijakan Privasi</h1>
+  <p class="publik-lead">GoWanStream adalah panel self-hosted. Semua data panel
+  tersimpan di server pengelola yang memasangnya, bukan di server pembuat
+  aplikasi. Halaman ini menjelaskan data apa yang diakses panel, untuk apa,
+  dan bagaimana cara menghapusnya.</p>
+
+  <h2>Data yang diakses lewat YouTube API</h2>
+  <p>Penautan channel bersifat opsional dan hanya terjadi bila pengelola panel
+  menyetujui izin OAuth Google. Panel meminta dua izin (scope) berikut:</p>
+  <ul>
+    <li><code>youtube.readonly</code> — membaca identitas channel yang ditautkan (ID channel, nama, dan gambar profil) untuk ditampilkan di panel.</li>
+    <li><code>youtube.force-ssl</code> — membuat dan mengelola siaran live channel yang ditautkan: membuat broadcast dan stream, mengikat keduanya, memulai dan mengakhiri siaran, mengatur judul, deskripsi, kategori, privasi, tag, thumbnail, pengungkapan konten sintetis, serta jadwal iklan live berkala.</li>
+  </ul>
+  <p>Panel tidak membaca daftar video, komentar, subscriber, atau data
+  analitik channel, dan tidak mengakses data akun Google lain di luar izin
+  di atas.</p>
+
+  <h2>Data yang disimpan panel</h2>
+  <ul>
+    <li>Kredensial OAuth client (client ID dan client secret) yang dimasukkan pengelola, tersimpan terenkripsi AES-256-GCM di basis data lokal panel.</li>
+    <li>Token akses dan token refresh channel tertaut, tersimpan terenkripsi AES-256-GCM di basis data lokal panel. Token tidak pernah ditampilkan utuh di panel.</li>
+    <li>Nama, ID, dan gambar profil channel tertaut, serta ID video siaran yang pernah dibuat panel, untuk riwayat sesi.</li>
+    <li>Aset media, playlist, jadwal, dan pengaturan yang dibuat pengelola di panel.</li>
+    <li>Stream key tujuan RTMP manual tersimpan terenkripsi; stream key dari YouTube API hanya hidup di memori selama siaran berjalan dan tidak disimpan.</li>
+  </ul>
+  <p>Cookie yang dipakai panel hanya cookie sesi login dan cookie anti-CSRF.
+  Panel tidak memakai cookie pelacakan, analitik pihak ketiga, atau iklan.</p>
+
+  <h2>Pemakaian dan pembagian data</h2>
+  <p>Data di atas hanya dipakai untuk menjalankan fitur panel yang diminta
+  pengelola: menautkan channel, membuat dan mengelola siaran, dan menampilkan
+  riwayatnya. Data tidak dijual, tidak disewakan, dan tidak dibagikan ke pihak
+  lain. Satu-satunya pengiriman data keluar adalah permintaan ke API Google
+  dan YouTube untuk menjalankan fitur tersebut, serta aliran RTMP ke tujuan
+  siaran yang dipilih pengelola.</p>
+
+  <h2>Memutus tautan dan menghapus data</h2>
+  <ul>
+    <li>Di menu <strong>YouTube API</strong> panel, tombol putuskan tautan menghapus token channel dari basis data panel.</li>
+    <li>Izin juga bisa dicabut kapan saja dari halaman izin akun Google di <a href="https://myaccount.google.com/permissions" rel="noopener">myaccount.google.com/permissions</a>; sesudah dicabut panel tidak bisa lagi mengakses channel itu.</li>
+    <li>Menghapus seluruh data panel dilakukan pengelola dengan menghapus folder data aplikasi di servernya.</li>
+  </ul>
+
+  <h2>Perubahan dan kontak</h2>
+  <p>Bila kebijakan ini berubah, halaman ini yang diperbarui. Pertanyaan soal
+  privasi: hubungi pengelola panel yang memasang aplikasi ini. Kontak
+  pengelola: [isi alamat kontak pengelola panel]. Lihat juga halaman
+  <a href="/about">Tentang</a> dan <a href="/terms">Ketentuan Layanan</a>.</p>
+</main>
+{{template "publik-foot" .}}
+</body>
+</html>
+{{end}}

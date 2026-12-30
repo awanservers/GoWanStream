@@ -123,3 +123,27 @@
   </div>
 </details>
 {{end}}
+
+{{define "publik-nav"}}
+<header class="publik-top">
+  <a class="brand publik-brand" href="/about">{{template "logo" .}}{{template "wordmark" .}}</a>
+  <nav class="publik-nav" aria-label="Halaman publik">
+    <a href="/about"{{if eq .PublikKey "about"}} class="active" aria-current="page"{{end}}>Tentang</a>
+    <a href="/privacy"{{if eq .PublikKey "privacy"}} class="active" aria-current="page"{{end}}>Privasi</a>
+    <a href="/terms"{{if eq .PublikKey "terms"}} class="active" aria-current="page"{{end}}>Ketentuan</a>
+    <a href="/login">Masuk</a>
+  </nav>
+</header>
+{{end}}
+
+{{define "publik-foot"}}
+<footer class="publik-foot">
+  <span>GoWanStream — panel live streaming self-hosted.</span>
+  <nav aria-label="Tautan halaman publik">
+    <a href="/about">Tentang</a>
+    <a href="/privacy">Kebijakan Privasi</a>
+    <a href="/terms">Ketentuan Layanan</a>
+    <a href="/login">Masuk</a>
+  </nav>
+</footer>
+{{end}}

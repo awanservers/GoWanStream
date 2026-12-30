@@ -135,6 +135,20 @@ adalah tab di menu ini, tanpa menu sidebar sendiri; alamat lama
   habis, token kedaluwarsa, channel belum eligible) tercatat sebagai
   run gagal dengan pesan jelas, tanpa retry membabi buta.
 
+### Halaman publik
+
+- `/about`, `/privacy`, dan `/terms` terbuka tanpa login untuk
+  Branding Google Auth Platform saat Publish Production. Isi
+  Branding dengan domain panelmu sendiri, contoh:
+  - Application home page: `https://panel.contoh.id/about`
+  - Privacy policy URL: `https://panel.contoh.id/privacy`
+  - Terms of service URL: `https://panel.contoh.id/terms`
+  - Authorized redirect URI: `https://panel.contoh.id/youtube-api/callback`
+- Ganti `panel.contoh.id` dengan domain panelmu. Halaman publik
+  memakai tautan relatif, jadi tidak perlu diubah saat domain
+  berganti. Kontak pengelola di ketiga halaman masih placeholder;
+  isi dengan alamat kontakmu sebelum Publish.
+
 ### Pengaturan
 
 - Zona waktu aplikasi (nama zona IANA, mis. `Asia/Jakarta`) — dipakai

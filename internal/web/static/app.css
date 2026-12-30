@@ -666,6 +666,62 @@ section.card.empty-dashed { margin: 0; }
 .auth-card .alert { background: #FEF2F2; }
 .auth-card .alert-ok { background: #F0FDF4; }
 .btn-auth { background: #3B82F6; color: #fff; min-height: 60px; font-size: 16px; border-radius: 8px; }
+.auth-links {
+  display: flex; flex-wrap: wrap; gap: 8px 18px; justify-content: center;
+  margin-top: 22px; font-size: 13.5px;
+}
+
+/* ---------- halaman publik /about /privacy /terms ---------- */
+.publik-top {
+  display: flex; align-items: center; justify-content: space-between;
+  flex-wrap: wrap; gap: 10px 20px;
+  padding: 16px 28px; background: var(--shell);
+  border-bottom: 1px solid #22304A;
+}
+.publik-brand { min-width: 0; }
+.publik-brand:hover { text-decoration: none; }
+.publik-brand .mark { width: 36px; height: 36px; }
+.publik-brand .name { font-size: 21px; }
+.publik-nav { display: flex; flex-wrap: wrap; gap: 6px; }
+.publik-nav a {
+  color: var(--muted); font-weight: 600; font-size: 14px;
+  padding: 7px 14px; border-radius: 999px; border: 1px solid transparent;
+}
+.publik-nav a:hover { color: var(--text); text-decoration: none; }
+.publik-nav a.active {
+  color: #2DD4BF; background: var(--inner); border-color: var(--border);
+}
+.publik-main {
+  width: 100%; max-width: 860px; margin: 0 auto;
+  padding: 40px 28px 56px;
+}
+.publik-main h1 { font-size: 32px; font-weight: 800; margin: 0 0 14px; }
+.publik-main h2 {
+  font-size: 19px; font-weight: 700; margin: 34px 0 10px; color: #2DD4BF;
+}
+.publik-main p, .publik-main li { color: #C7D3E4; }
+.publik-main p { margin: 0 0 14px; }
+.publik-main ul { margin: 0 0 14px; padding-left: 22px; }
+.publik-main li { margin-bottom: 8px; }
+.publik-main code {
+  background: var(--inner); border: 1px solid var(--border);
+  border-radius: 6px; padding: 1px 6px; font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.publik-lead { font-size: 16.5px; color: var(--text); }
+.publik-foot {
+  display: flex; flex-wrap: wrap; gap: 10px 24px;
+  align-items: center; justify-content: space-between;
+  max-width: 860px; margin: 0 auto; padding: 22px 28px 40px;
+  border-top: 1px solid var(--border); color: var(--muted); font-size: 13.5px;
+}
+.publik-foot nav { display: flex; flex-wrap: wrap; gap: 8px 18px; }
+@media (max-width: 760px) {
+  .publik-top { padding: 14px 16px; }
+  .publik-main { padding: 28px 16px 44px; }
+  .publik-main h1 { font-size: 27px; }
+  .publik-foot { padding: 20px 16px 36px; }
+}
 
 /* ---------- HP ---------- */
 .bottom-nav { display: none; }

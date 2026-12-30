@@ -1,0 +1,48 @@
+{{define "publik"}}<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Tentang GoWanStream, panel self-hosted untuk live streaming video rekaman lewat RTMP dan YouTube API.">
+<title>Tentang — GoWanStream</title>
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="stylesheet" href="/static/app.css?v={{.AssetVersion}}">
+</head>
+<body>
+{{template "publik-nav" .}}
+<main class="publik-main">
+  <h1>Tentang GoWanStream</h1>
+  <p class="publik-lead">GoWanStream adalah panel self-hosted untuk menjalankan live
+  streaming dari video yang sudah direkam sebelumnya. Panel ini dipasang dan
+  dikelola sendiri oleh pemiliknya di servernya sendiri, bukan layanan publik
+  yang bisa didaftari siapa saja.</p>
+
+  <h2>Apa yang dilakukan panel ini</h2>
+  <ul>
+    <li>Mengelola aset video, audio, dan gambar, termasuk folder dan impor dari tautan.</li>
+    <li>Menyusun playlist video, playlist muxing (video + audio terpisah), grup judul, dan grup thumbnail.</li>
+    <li>Menjalankan live RTMP manual atau terjadwal ke YouTube, Facebook, atau server RTMP lain, dengan mode loop, urut, acak, dan multi-slot.</li>
+    <li>Opsional, lewat YouTube API: membuat siaran YouTube otomatis untuk channel yang ditautkan pemilik panel, lengkap dengan judul, deskripsi, kategori, privasi, tag, thumbnail, pengungkapan konten sintetis, dan iklan live berkala untuk channel yang memenuhi syarat.</li>
+    <li>Merotasi judul dan thumbnail dari grup yang disiapkan pemilik panel pada tiap slot jadwal.</li>
+  </ul>
+
+  <h2>Siapa penggunanya</h2>
+  <p>Pengguna panel ini adalah pengelola yang memasangnya dan akun admin yang ia
+  buat sendiri. Tidak ada pendaftaran publik. Akses ke panel dilindungi login,
+  dan penautan channel YouTube hanya dilakukan oleh pengelola lewat izin OAuth
+  Google dari akun pemilik channel.</p>
+
+  <h2>Data dan izin</h2>
+  <p>Panel hanya mengakses data YouTube yang diperlukan untuk membuat dan
+  mengelola siaran channel yang ditautkan. Rinciannya ada di
+  <a href="/privacy">Kebijakan Privasi</a>. Ketentuan pemakaiannya ada di
+  <a href="/terms">Ketentuan Layanan</a>.</p>
+
+  <h2>Kontak</h2>
+  <p>Pertanyaan tentang panel ini: hubungi pengelola panel yang memasang
+  aplikasi ini. Kontak pengelola: [isi alamat kontak pengelola panel].</p>
+</main>
+{{template "publik-foot" .}}
+</body>
+</html>
+{{end}}

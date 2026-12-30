@@ -2043,3 +2043,28 @@ Repo lokal saja; TANPA repo GitHub/push/rilis/deploy (Task 12).
   0 FAIL 0 SKIP, JS 24/24. Screenshot profil-sidebar/menu
   desktop, sidebar-kecil, profil-hp (overflowX 0). Commit lokal
   saja, belum push/rilis/deploy.
+
+## Rilis v0.6.2 — profil sidebar + penanda versi aset (2026-12-27)
+- ✅ Bump versi default 0.6.2-dev + CHANGELOG v0.6.2. Tes akhir lokal gofmt/vet bersih, go test ./... 13 paket hijau 0 FAIL 0 SKIP, JS 24/24. Push main satu commit 49c1223 (18 berkas, CI sekali), CI hijau run 52124952199 durasi 405 dtk, tag v0.6.2, Release hijau run 52125992429 durasi 374 dtk: binary linux/amd64 16.404.640 B + SHA256SUMS.txt, image ghcr.io/awanservers/gowanstream:0.6.2 = latest amd64 saja digest sama terverifikasi anonim. Deploy QA oleh parent.
+
+## Halaman publik Branding Google (2026-12-30)
+- Route publik tanpa login /about /privacy /terms untuk Application
+  home page / Privacy policy / Terms of service URL Google Auth
+  Platform saat Publish Production; saling bertaut + tautan dari
+  login, tautan relatif (tidak mengikat domain), kontak placeholder
+  generik di ketiga halaman.
+- Isi jujur: fungsi panel RTMP/YouTube API, data per scope
+  youtube.readonly + youtube.force-ssl, token/secret terenkripsi
+  AES-256-GCM lokal, tidak dijual/dibagikan, putuskan tautan di menu
+  YouTube API / cabut izin di myaccount.google.com/permissions /
+  hapus folder data.
+- README bagian Halaman publik: contoh URL Branding + redirect URI
+  placeholder panel.contoh.id. CHANGELOG Belum rilis.
+- Screenshot publik-{about,privacy,terms}-{desktop,hp}.png, dark
+  slate/teal, HP nav membungkus tanpa overflow. Tes baru
+  TestHalamanPublikTanpaLogin + TestLoginTautanPublik; gofmt/vet
+  bersih, go test ./... 13 paket hijau 0 FAIL 0 SKIP, JS 24/24.
+  Commit lokal saja, belum push/rilis/deploy.
+
+## Rilis v0.6.3 — halaman publik OAuth (2026-12-30)
+- ⏳ Bump versi default 0.6.3-dev + CHANGELOG v0.6.3, persetujuan user rilis + deploy QA (deploy oleh parent). Tes akhir, push main sekali, CI, tag v0.6.3.

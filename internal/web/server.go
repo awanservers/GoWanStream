@@ -245,6 +245,9 @@ func New(database *sql.DB, dataDir, version, commit, secret string) (*Server, er
 		"youtube-api": {"templates/layout.html", "templates/youtube.html"},
 		"setup":       {"templates/layout.html", "templates/setup.html"},
 		"login":       {"templates/layout.html", "templates/login.html"},
+		"about":       {"templates/layout.html", "templates/about.html"},
+		"privacy":     {"templates/layout.html", "templates/privacy.html"},
+		"terms":       {"templates/layout.html", "templates/terms.html"},
 		"tidak-ada":   {"templates/layout.html", "templates/tidak-ada.html"},
 	}
 	for name, files := range defs {
@@ -302,6 +305,12 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /setup", s.setupSubmit)
 	mux.HandleFunc("GET /login", s.loginForm)
 	mux.HandleFunc("POST /login", s.loginSubmit)
+	// Halaman publik tanpa login untuk Branding Google Auth
+	// Platform (Application home page / Privacy policy / Terms of
+	// service URL saat Publish Production).
+	mux.HandleFunc("GET /about", s.publicPage("about"))
+	mux.HandleFunc("GET /privacy", s.publicPage("privacy"))
+	mux.HandleFunc("GET /terms", s.publicPage("terms"))
 	mux.Handle("POST /logout", s.requireAuth(http.HandlerFunc(s.logout)))
 	// Beranda hanya "/" persis (GET /{$} di registerBerandaRoutes);
 	// tanpa {$} pola "GET /" adalah catch-all yang menelan semua
@@ -346,6 +355,15 @@ func (s *Server) securityHeaders(next http.Handler) http.Handler {
 		_ = rc.SetWriteDeadline(time.Now().Add(s.requestDeadline))
 		next.ServeHTTP(w, r)
 	})
+}
+
+// publicPage halaman publik /about /privacy /terms tanpa login
+// (Branding Google Auth Platform). Tautan di dalamnya relatif,
+// tidak mengikat domain tertentu.
+func (s *Server) publicPage(key string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		s.render(w, http.StatusOK, key, "publik", pageData{PublikKey: key})
+	}
 }
 
 // notFound halaman 404 untuk alamat/metode yang tidak dikenal.
@@ -439,17 +457,20 @@ type pageData struct {
 	// AssetVersion penanda cache aset statis (versi-commit),
 	// URL /static/...?v=... berubah tiap rilis.
 	AssetVersion string
-	Error        string
-	Notice       string
-	Timezone     string
-	Notif        notifData
-	Beranda      *berandaPageData
-	Pengaturan   *pengaturanPageData
-	Aset         *asetPageData
-	Playlist     *playlistPageData
-	Live         *livePageData
-	Jadwal       *jadwalPageData
-	YouTube      *youtubePageData
+	// PublikKey halaman publik aktif (about/privacy/terms) untuk
+	// penanda nav halaman publik.
+	PublikKey  string
+	Error      string
+	Notice     string
+	Timezone   string
+	Notif      notifData
+	Beranda    *berandaPageData
+	Pengaturan *pengaturanPageData
+	Aset       *asetPageData
+	Playlist   *playlistPageData
+	Live       *livePageData
+	Jadwal     *jadwalPageData
+	YouTube    *youtubePageData
 }
 
 func (s *Server) baseData(active string, sess auth.Session) pageData {

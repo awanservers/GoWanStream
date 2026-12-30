@@ -3,6 +3,14 @@
 Semua perubahan penting GoWanStream dicatat di sini. Bagian per versi
 (`## vX.Y.Z`) dipakai workflow rilis sebagai GitHub Release notes.
 
+## v0.6.3
+
+- Halaman publik `/about`, `/privacy`, dan `/terms` tanpa login
+  untuk Branding Google Auth Platform (Publish Production),
+  saling bertaut dan ditautkan dari halaman login. Isinya jujur:
+  fungsi panel, data YouTube yang diakses per scope, token
+  terenkripsi lokal, cara memutus tautan dan menghapus data.
+
 ## v0.6.2
 
 - Profil bawah sidebar dirapikan (avatar, username, versi dua

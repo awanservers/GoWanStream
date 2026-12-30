@@ -1,0 +1,58 @@
+{{define "publik"}}<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Ketentuan layanan GoWanStream, panel self-hosted untuk live streaming video rekaman lewat RTMP dan YouTube API.">
+<title>Ketentuan Layanan — GoWanStream</title>
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="stylesheet" href="/static/app.css?v={{.AssetVersion}}">
+</head>
+<body>
+{{template "publik-nav" .}}
+<main class="publik-main">
+  <h1>Ketentuan Layanan</h1>
+  <p class="publik-lead">GoWanStream adalah perangkat lunak panel self-hosted
+  untuk live streaming video rekaman. Panel dipasang dan dioperasikan oleh
+  pengelolanya sendiri; ketentuan ini mengatur pemakaian panel tersebut.</p>
+
+  <h2>Pemakaian panel</h2>
+  <ul>
+    <li>Panel hanya untuk pengelola yang memasangnya dan akun admin yang ia buat. Tidak ada pendaftaran publik.</li>
+    <li>Pengelola bertanggung jawab atas keamanan server, akun admin, kredensial OAuth, dan stream key yang ia masukkan.</li>
+    <li>Penautan channel YouTube hanya boleh dilakukan oleh pemilik channel atau pihak yang diberi izin pemiliknya.</li>
+  </ul>
+
+  <h2>Konten dan hak cipta</h2>
+  <p>Pengelola bertanggung jawab penuh atas konten yang disiarkan lewat panel,
+  termasuk hak atas video, audio, gambar, judul, dan thumbnail yang dipakai.
+  Konten yang melanggar hak pihak lain atau aturan platform tujuan adalah
+  tanggung jawab pengelola, bukan pembuat perangkat lunak.</p>
+
+  <h2>Aturan platform tujuan</h2>
+  <p>Siaran ke YouTube tunduk pada Ketentuan Layanan YouTube dan kebijakan
+  komunitasnya, termasuk aturan konten berulang, hak cipta, dan pengungkapan
+  konten sintetis. Pemakaian YouTube API tunduk pada ketentuan layanan API
+  YouTube dan kuota yang ditetapkan Google. Pelanggaran bisa berakibat siaran
+  dihentikan, channel dibatasi, atau akses API dicabut oleh Google. Aturan
+  serupa berlaku untuk platform tujuan lain yang dipilih pengelola.</p>
+
+  <h2>Ketersediaan</h2>
+  <p>Perangkat lunak disediakan apa adanya tanpa jaminan siaran selalu
+  berhasil. Gangguan server pengelola, jaringan, kuota API, atau perubahan
+  kebijakan platform tujuan berada di luar kendali pembuat perangkat lunak.
+  Pengelola disarankan memantau siaran penting secara langsung.</p>
+
+  <h2>Data</h2>
+  <p>Pengelolaan data, termasuk data YouTube yang diakses panel, dijelaskan di
+  <a href="/privacy">Kebijakan Privasi</a>. Ringkasan fungsi panel ada di
+  halaman <a href="/about">Tentang</a>.</p>
+
+  <h2>Kontak</h2>
+  <p>Pertanyaan tentang ketentuan ini: hubungi pengelola panel yang memasang
+  aplikasi ini. Kontak pengelola: [isi alamat kontak pengelola panel].</p>
+</main>
+{{template "publik-foot" .}}
+</body>
+</html>
+{{end}}
