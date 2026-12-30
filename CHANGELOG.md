@@ -3,6 +3,19 @@
 Semua perubahan penting GoWanStream dicatat di sini. Bagian per versi
 (`## vX.Y.Z`) dipakai workflow rilis sebagai GitHub Release notes.
 
+## v0.6.4
+
+- Pondasi UI/UX dirapikan tanpa mengubah warna/layout: spacing
+  memakai token `--space-*` (kelipatan 4px + setengah langkah,
+  nilai visual sama persis), ukuran huruf memakai tangga tetap
+  `--text-*` (11/12/13/15/16/18/20/24/28/32px), dan
+  micro-interaction halus ditambah (transisi hover/active/fokus
+  tombol, menu, tab, dan kartu klik; modal dan pesan sukses/error
+  masuk fade; fokus keyboard terlihat) dengan
+  `prefers-reduced-motion` mematikan animasi/transisi. Nav halaman
+  publik di HP padding-nya dikecilkan supaya empat tautan tetap
+  satu baris di lebar 390px (desktop tidak berubah).
+
 ## v0.6.3
 
 - Halaman publik `/about`, `/privacy`, dan `/terms` tanpa login

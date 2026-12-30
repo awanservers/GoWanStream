@@ -2067,4 +2067,61 @@ Repo lokal saja; TANPA repo GitHub/push/rilis/deploy (Task 12).
   Commit lokal saja, belum push/rilis/deploy.
 
 ## Rilis v0.6.3 — halaman publik OAuth (2026-12-30)
-- ⏳ Bump versi default 0.6.3-dev + CHANGELOG v0.6.3, persetujuan user rilis + deploy QA (deploy oleh parent). Tes akhir, push main sekali, CI, tag v0.6.3.
+- ✅ Bump versi default 0.6.3-dev + CHANGELOG v0.6.3. Tes akhir lokal gofmt/vet bersih, go test ./... 13 paket hijau 0 FAIL 0 SKIP, JS 24/24. Push main satu commit 7bfea2c (18 berkas, CI sekali), CI hijau run 52772008614 durasi ±441 dtk, tag v0.6.3, Release hijau run 52773353518 durasi ±414 dtk: binary linux/amd64 16.416.928 B + SHA256SUMS.txt, image ghcr.io/awanservers/gowanstream:0.6.3 = latest amd64 saja digest sama sha256:dcd28c9c… terverifikasi anonim. Deploy QA oleh parent.
+
+## Pondasi UI/UX: token spacing, type scale, micro-interaction (2026-12-30)
+- Working tree awal bersih di HEAD 9f55a09 (ledger v0.6.3 belum
+  push dipertahankan, kerja di atasnya). Screenshot sebelum
+  pondasi-sebelum-{login,publik-about,beranda,aset,playlist,live,
+  youtube-api,pengaturan}-{desktop,hp}.png (1440x900 + 390x844,
+  server lokal data temp seed 11 aset/4 playlist/1 stream,
+  overflowX 0 semua).
+- Spacing token :root --space-1:4px s.d. --space-14:56px
+  (kelipatan 4 + setengah langkah 1-5:6, 2-5:10, 3-5:14, 4-5:18,
+  5-5:22, 7-5:30, 8-5:34, 9-5:38). 446 pemakaian
+  padding/margin/gap/inset/top/bottom/left/right diganti var(...)
+  nilai hasil sama persis; ganjil kecil optik 1/2/3/5/7/9px dan
+  clearance bottom-nav 104px tetap langsung.
+- Type scale tetap --text-2xs:11, xs:12, sm:13, base:15 (body
+  lama), md:16, lg:18, xl:20, 2xl:24, 3xl:28, 4xl:32px. 91
+  font-size diganti var(--text-*); pemetaan: 10.5/11->11,
+  11.5/12/12.5->12, 13/13.5->13, 14/15->15, 15.5/16/16.5/17->16,
+  18/19->18, 20/21->20, 22->24, 26/27/28/30->28, 32/34->32.
+  Warna/layout tidak diubah.
+- Micro-interaction: transisi hover/active/fokus tombol, menu
+  sidebar/bottom-nav, tab/pill, kartu klik (quick-tile, folder,
+  choice-card, chip, picker), input/search/dropzone; active
+  translateY(1px); badge status transisi warna; .alert
+  (sukses/error) + modal dialog[open] + backdrop + menu
+  profil/notifikasi masuk fade/slide halus; :focus-visible
+  eksplisit; @media (prefers-reduced-motion: reduce) mematikan
+  animasi/transisi. Tanpa glow/neon/garis aksen baru; chevron
+  profil lama dipertahankan. Tidak ada komponen toast di panel,
+  jadi animasi masuk dipasang di .alert.
+- Tes regresi baru TestPondasiUITokenDanMicroInteraction mengunci
+  token, nol font-size px lepas, spacing token, reduced-motion.
+- Screenshot sesudah pondasi-sesudah-* menu sama: overflowX 0
+  semua desktop+HP, tinggi halaman berubah maks 7px dari sebelum
+  (mis. Beranda desktop 1175->1172, publik HP 1546->1553), tidak
+  ada layout pecah/geser besar; dinilai mata beranda/aset/
+  playlist/live/login.
+- Tes: gofmt bersih, go vet ./... bersih, go test ./... -count=1
+  13 paket 316 PASS 0 FAIL 0 SKIP, JS node --test 24/24 +
+  node --check 6 berkas. Grep nama panel acuan seluruh repo
+  kecuali .git bersih 0. CHANGELOG Belum rilis; README tidak
+  diubah (token detail internal CSS, bukan fitur pengguna).
+  Commit lokal saja, tanpa push/rilis/deploy.
+- Fixer review pondasi: nav publik HP sempat dua baris di 390px
+  sesudah font nav 14px dipetakan ke --text-base 15px (total lebar
+  tautan 346px + gap > ruang 358px). Diperbaiki padding nav HP
+  saja (media max-width 760px: 7px var(--space-2)), font tetap
+  15px dan desktop utuh (padding 14px). Terukur sesudah: nav
+  316px satu baris di 390px, overflowX 0. Screenshot
+  pondasi-sesudah-publik-{about,privacy,terms}-{desktop,hp}.png
+  (about ditimpa, privacy/terms baru) 1440x900 + 390x844,
+  overflowX 0 dan nav satu baris di keenamnya. Tes regresi
+  TestPondasiUITokenDanMicroInteraction ditambah kunci aturan
+  padding nav HP. Tes: gofmt/vet bersih, go test ./... -count=1
+  13 paket 340 PASS 0 FAIL 0 SKIP, JS node --test 24/24 +
+  node --check 6 berkas, grep nama panel acuan repo kecuali .git
+  bersih 0. Commit lokal saja, tanpa push/rilis/deploy.
