@@ -2549,3 +2549,7 @@ static bersih. Grep nama panel acuan seluruh repo kecuali
   tes+scan. Release: verify-ci memeriksa CI commit tag hijau,
   tes tidak diulang; tag hanya dari main hijau.
 - Tes/Trivy/linux-amd64 tidak dikurangi.
+- Hasil ukur: CI baru run 52993125358 = 166 dtk (415 -> 166,
+  -60%), shard terlama web 132 / engine-lifecycle 129, scan
+  paralel 76, push 27. Release berikutnya tanpa tes ulang
+  230 dtk, tinggal verify-ci + binary/image paralel.

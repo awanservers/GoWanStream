@@ -63,8 +63,12 @@ jobs:
           if command -v ffmpeg >/dev/null; then
             ffmpeg -version | head -n 1
           else
-            sudo apt-get update
-            sudo apt-get install -y ffmpeg
+            # Tanpa apt-get update dulu (daftar paket runner segar);
+            # update hanya cadangan bila install gagal.
+            sudo apt-get install -y --no-install-recommends ffmpeg || {
+              sudo apt-get update
+              sudo apt-get install -y --no-install-recommends ffmpeg
+            }
           fi
 
       - name: Go vet
