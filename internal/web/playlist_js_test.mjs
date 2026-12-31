@@ -1,7 +1,8 @@
-// Tes inti urutan terpilih modal playlist ber-tab (playlist.js
-// asli): urutan mengikuti centang, naik/turun/hapus di tab
-// Urutan, dedupe, label count tab Urutan, validasi kosong yang
-// menunjuk tab kosong. Jalankan:
+// Tes inti urutan terpilih modal playlist wizard ber-tab
+// (playlist.js asli): urutan mengikuti centang, naik/turun/hapus
+// di tab Urutan, dedupe, label count tab Urutan, validasi kosong
+// yang menunjuk sisi kosong di tab Pilih, kaki wizard per tab.
+// Jalankan:
 //   node --test internal/web/playlist_js_test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -13,7 +14,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const source = readFileSync(join(here, "static", "playlist.js"), "utf8");
 // Tanpa document: hanya inti murni yang terpasang ke globalThis.
 new Function(source)();
-const { createOrder, urutanLabel, validateSelection } =
+const { createOrder, urutanLabel, validateSelection, wizardFoot } =
   globalThis.KoleksiOrder;
 
 test("urutan mengikuti urutan centang, lepas centang menghapus", () => {
@@ -76,21 +77,35 @@ test("label count tab Urutan video dan muxing", () => {
   assert.equal(urutanLabel("muxing", 2, 5), "2 video • 5 audio");
 });
 
-test("validasi kosong menunjuk tab yang kosong", () => {
-  // Video Playlist tanpa video -> tab Pilih Video.
+test("validasi kosong menunjuk sisi kosong di tab Pilih", () => {
+  // Video Playlist tanpa video -> sisi video tab Pilih.
   let r = validateSelection("video", 0, 0);
   assert.equal(r.ok, false);
-  assert.equal(r.tab, "video");
+  assert.equal(r.tab, "pilih");
+  assert.equal(r.side, "video");
   assert.match(r.message, /minimal satu video/);
   assert.equal(validateSelection("video", 1, 0).ok, true);
-  // Muxing: video kosong didahulukan, lalu audio kosong.
+  // Muxing: kedua sisi wajib; video kosong didahulukan, lalu
+  // audio kosong (kolom kanan yang difokuskan).
+  r = validateSelection("muxing", 0, 0);
+  assert.equal(r.ok, false);
+  assert.equal(r.tab, "pilih");
+  assert.equal(r.side, "video");
   r = validateSelection("muxing", 0, 3);
   assert.equal(r.ok, false);
-  assert.equal(r.tab, "video");
+  assert.equal(r.side, "video");
   assert.match(r.message, /sisi video muxing/);
   r = validateSelection("muxing", 2, 0);
   assert.equal(r.ok, false);
-  assert.equal(r.tab, "audio");
+  assert.equal(r.tab, "pilih");
+  assert.equal(r.side, "audio");
   assert.match(r.message, /sisi audio muxing/);
-  assert.equal(validateSelection("muxing", 2, 3).ok, true);
+  r = validateSelection("muxing", 2, 3);
+  assert.equal(r.ok, true);
+  assert.equal(r.side, "");
+});
+
+test("kaki wizard: Pilih hanya Lanjut, Urutan hanya Simpan", () => {
+  assert.deepEqual(wizardFoot("pilih"), { lanjut: true, simpan: false });
+  assert.deepEqual(wizardFoot("urutan"), { lanjut: false, simpan: true });
 });

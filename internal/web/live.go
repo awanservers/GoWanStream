@@ -731,5 +731,5 @@ func formatAppTime(rfc3339 string, loc *time.Location) string {
 
 // riwayatPage route lama /riwayat membuka tab Riwayat halaman Live.
 func (s *Server) riwayatPage(w http.ResponseWriter, r *http.Request) {
-	s.streamingPage(w, r, tabRiwayat, "live", "Riwayat")
+	s.streamingPage(w, r, tabRiwayat, "live", "Live")
 }

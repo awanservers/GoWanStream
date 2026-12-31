@@ -94,6 +94,9 @@
   --tab-h: 44px;
   --badge-h: 26px;
   --count-h: 20px;
+  /* Lebar modal muxing: dua kolom picker simetris, tiap kolom
+     cukup untuk baris folder|cari|Pilih Semua satu baris. */
+  --modal-muxing-w: 1240px;
   /* Sidebar ramping: lebar penuh/tablet/collapsed + tinggi item
      nav satu token, dipakai layout + profil-menu collapsed. */
   --sidebar-w: 240px;
@@ -462,6 +465,7 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); }
 .btn-start:hover { background: color-mix(in srgb, var(--green-deep) 88%, var(--black)); }
 .btn-stop:hover { background: color-mix(in srgb, var(--coral-deep) 88%, var(--black)); }
 .btn:disabled { opacity: .4; cursor: not-allowed; filter: none; }
+.btn[hidden] { display: none !important; }
 .btn-block { width: 100%; }
 .btn-sm { min-height: var(--control-h-sm); padding: 0 var(--btn-sm-pad-x); font-size: var(--text-sm); }
 .btn-ghost, .btn-slate {
@@ -1012,6 +1016,8 @@ section.card.empty-dashed { margin: 0; }
 /* ---------- koleksi ---------- */
 .koleksi-toolbar { justify-content: space-between; margin-top: 0; }
 .koleksi-search { flex: 1 1 420px; }
+/* Form Pengaturan tidak melebar sepenuh kartu desktop. */
+.pengaturan-card .field, .pengaturan-card .kv { max-width: 640px; }
 .toolbar-right { display: flex; gap: var(--space-3); align-items: center; flex-wrap: wrap; }
 .view-toggle {
   display: inline-flex; align-items: center; gap: var(--space-1);
@@ -1055,7 +1061,17 @@ section.card.empty-dashed { margin: 0; }
 .detail-tools { align-items: center; }
 .import-form { margin: var(--space-3-5) 0 var(--space-1); }
 .file-label { font-weight: 600; display: inline-flex; gap: var(--space-2-5); align-items: center; flex-wrap: wrap; min-height: var(--control-h-sm); }
-input[type="file"] { color: var(--muted); font: inherit; max-width: 100%; }
+input[type="file"] {
+  color: var(--muted); font: inherit; max-width: 100%;
+  min-height: var(--control-h-sm);
+}
+input[type="file"]::file-selector-button {
+  min-height: var(--control-h-sm); padding: 0 var(--space-3-5);
+  margin-right: var(--space-3); background: var(--slate-btn);
+  color: var(--text); border: 1px solid var(--border-2);
+  border-radius: var(--radius-sm); font: inherit; font-weight: 600;
+  cursor: pointer;
+}
 .title-name { white-space: normal; overflow: visible; }
 .tag-row { display: flex; gap: var(--space-1-5); flex-wrap: wrap; margin-top: var(--space-1-5); }
 .tag-badge { color: var(--text-2); border-color: var(--border-2); background: var(--inner); }
@@ -1090,6 +1106,7 @@ input[type="file"] { color: var(--muted); font: inherit; max-width: 100%; }
   padding: 0; overflow: auto;
 }
 .modal-wide { width: min(1120px, calc(100vw - 32px)); }
+.modal-muxing { width: min(var(--modal-muxing-w), calc(100vw - 32px)); }
 .modal::backdrop { background: color-mix(in srgb, var(--scrim) 70%, transparent); }
 .modal-head {
   display: flex; align-items: center; justify-content: space-between; gap: var(--space-4);
@@ -1119,11 +1136,30 @@ textarea {
 textarea:focus { outline: 2px solid var(--accent); border-color: transparent; }
 .char-count { color: var(--muted); font-size: var(--text-sm); font-weight: 600; float: right; }
 .modal-error { margin: 0 0 var(--space-4); }
-/* Tab Urutan modal muxing: daftar video & audio berdampingan di
-   desktop, bertumpuk di HP (media query di bawah). */
-.order-grid {
+/* Wizard muxing: tab Pilih dua kolom picker (kiri Video, kanan
+   Audio) dan tab Urutan dua daftar, berdampingan simetris 1fr/1fr
+   di desktop, bertumpuk di layar sempit (media query di bawah). */
+.order-grid, .picker-grid {
   display: grid; grid-template-columns: 1fr 1fr;
   gap: var(--space-4-5); align-items: start;
+}
+/* Baris alat tiap kolom muxing selalu satu baris sejajar:
+   folder|cari|Pilih Semua menyusut proporsional, tidak membungkus. */
+.picker-grid .picker-tools { flex-wrap: nowrap; gap: var(--space-2); }
+.picker-grid .picker-tools select {
+  flex: 4 1 0; padding-left: var(--space-2-5); padding-right: var(--space-2-5);
+}
+.picker-grid .picker-tools input[type="text"] {
+  flex: 5 1 0; padding-left: var(--space-2-5); padding-right: var(--space-2-5);
+}
+.picker-grid .picker-tools .check {
+  font-size: var(--text-sm); gap: var(--space-1-5);
+}
+/* Kolom kosong saat Lanjut/Simpan divalidasi: penanda error di
+   kolomnya sendiri, hilang begitu pilihan lengkap. */
+.picker-kosong { border-color: var(--coral); }
+@media (max-width: 1024px) {
+  .picker-grid { grid-template-columns: 1fr; }
 }
 [data-tab-panel="urutan"] .order-panel { margin-top: 0; min-width: 0; }
 .picker {
@@ -1192,6 +1228,19 @@ textarea:focus { outline: 2px solid var(--accent); border-color: transparent; }
   .modal-head, .modal-foot { padding-left: var(--space-4-5); padding-right: var(--space-4-5); }
   .koleksi-grid { grid-template-columns: 1fr; }
   .thumb-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+  /* Kolom muxing bertumpuk di HP (video dulu): padding rapat dan
+     daftar lebih pendek supaya kolom audio tidak terlalu jauh. */
+  .picker-grid .picker { padding: var(--space-3); }
+  .picker-grid .picker-list { max-height: 240px; }
+  /* Baris alat kolom HP tetap satu baris: huruf + padding rapat,
+     folder (label tetap) lebih lebar daripada kotak cari. */
+  .picker-grid .picker-tools select,
+  .picker-grid .picker-tools input[type="text"] {
+    font-size: var(--text-sm);
+    padding-left: var(--space-2); padding-right: var(--space-2);
+  }
+  .picker-grid .picker-tools select { flex-grow: 5; }
+  .picker-grid .picker-tools input[type="text"] { flex-grow: 4; }
   .picker-thumb { width: 52px; height: 32px; }
   .picker-label { flex-wrap: wrap; gap: var(--space-2); }
   .picker-main { flex-basis: 150px; }
@@ -1344,8 +1393,14 @@ textarea:focus { outline: 2px solid var(--accent); border-color: transparent; }
   color: var(--muted); font-weight: 700;
 }
 @media (max-width: 760px) {
-  .aset-toolbar-left, .aset-toolbar-right { flex-basis: 100%; }
-  .aset-toolbar-left .search-box { flex: 1 1 180px; }
+  /* Toolbar Playlist HP: cari|urut satu baris sejajar. */
+  .koleksi-search { flex-basis: 100%; flex-wrap: nowrap; min-width: 0; }
+  .koleksi-search .search-box { flex: 2 1 0; min-width: 0; }
+  .koleksi-search select { flex: 1 1 0; min-width: 0; }
+  .aset-toolbar-left, .aset-toolbar-right { flex-basis: 100%; min-width: 0; }
+  .aset-toolbar-left { flex-wrap: nowrap; }
+  .aset-toolbar-left .search-box { flex: 2 1 0; min-width: 0; }
+  .aset-toolbar-left select { flex: 1 1 0; min-width: 0; }
   .aset-toolbar-right .btn { flex: 1 1 auto; padding: 0 var(--space-3); }
   .view-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--space-3); }
   .view-detail { grid-template-columns: 1fr; }
@@ -1407,8 +1462,9 @@ textarea:focus { outline: 2px solid var(--accent); border-color: transparent; }
 .aset-thumb { -webkit-user-drag: none; user-select: none; }
 
 /* ---------- Live: tab, toolbar, folder, kartu sesi ---------- */
-.live-stats { margin-bottom: var(--space-4-5); }
-.stat-live { color: var(--coral); }
+/* Statistik ringkas sebaris; count lain sudah ada di tab. */
+.live-ringkas { color: var(--muted); font-size: var(--text-sm); margin: 0 0 var(--space-3); }
+.live-ringkas strong { color: var(--white); }
 .live-tabs { margin-bottom: var(--space-4); }
 .tabs-underline .tab-live {
   padding: var(--space-2) 2px; color: var(--muted);
@@ -1424,24 +1480,21 @@ textarea:focus { outline: 2px solid var(--accent); border-color: transparent; }
   align-items: center; justify-content: space-between;
   margin-bottom: var(--space-4);
 }
-.live-filter { display: flex; flex-wrap: wrap; gap: var(--space-2-5); align-items: center; flex: 1 1 420px; min-width: 0; }
-.live-filter input[type="search"] { flex: 1 1 200px; min-width: 0; }
+.live-filter { display: flex; flex-wrap: nowrap; gap: var(--space-2-5); align-items: center; flex: 1 1 420px; min-width: 0; }
+.live-filter select, .live-filter input[type="search"] {
+  flex: 1 1 0; min-width: 0; font-size: var(--text-sm);
+}
+.live-filter select[name="folder"] { flex-grow: 1.6; }
+.live-filter select[name="mode"] { flex-grow: 1.1; }
+.live-filter select[name="urut"] { flex-grow: .9; }
+.live-filter input[type="search"] { flex-grow: 1.2; }
+/* Kepala kartu Tujuan: bantuan + aksi berkelompok kanan, judul
+   sudah jadi nama tab (tidak didobel). */
+.live-destinations .section-head { justify-content: flex-end; }
 .live-toolbar-actions { display: flex; flex-wrap: wrap; gap: var(--space-2-5); align-items: center; }
 /* .view-toggle: ukuran tunggal di aturan koleksi di atas. */
 .view-toggle .is-active { background: var(--slate-btn); color: var(--white); border-color: var(--border-2); }
-.live-folders {
-  display: flex; flex-wrap: wrap; gap: var(--space-3); margin-bottom: var(--space-4-5);
-}
-.live-folder {
-  display: flex; align-items: center; gap: var(--space-3);
-  min-width: 190px; padding: var(--space-3-5) var(--space-4);
-}
-.live-folder-main { display: flex; flex-direction: column; gap: 2px; color: var(--text); min-width: 0; }
-.live-folder-main:hover { text-decoration: none; }
-a.live-folder { flex-direction: column; align-items: flex-start; gap: 2px; color: var(--text); }
 .folder-name { font-weight: 700; color: var(--white); overflow-wrap: anywhere; }
-.folder-count { color: var(--muted); font-size: var(--text-sm); }
-.live-folder .folder-hover { display: inline-flex; gap: var(--space-1-5); align-items: center; margin-left: auto; }
 .session-grid {
   list-style: none; margin: 0; padding: 0;
   display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
@@ -1530,8 +1583,8 @@ a.live-folder { flex-direction: column; align-items: flex-start; gap: 2px; color
   .session-grid { grid-template-columns: 1fr; }
   .session-list .session-card { flex-direction: column; }
   .session-list .session-thumb { flex: none; }
-  .live-folder { min-width: 0; flex: 1 1 150px; }
-  .live-filter { flex-basis: 100%; }
+  .live-filter { flex-basis: 100%; flex-wrap: wrap; }
+  .live-filter select, .live-filter input[type="search"] { flex: 1 1 40%; }
   .live-toolbar-actions { width: 100%; }
   .live-toolbar-actions .btn { flex: 1 1 auto; }
   .choice-card { flex-basis: 100%; }
@@ -1546,26 +1599,11 @@ a.live-folder { flex-direction: column; align-items: flex-start; gap: 2px; color
 .session-grid.session-list { grid-template-columns: 1fr; }
 .session-thumb { min-width: 0; }
 .session-thumb img { max-width: 100%; }
-.live-folder { position: relative; }
-.live-folder .folder-hover {
-  position: absolute; top: var(--space-2-5); right: var(--space-2-5); margin: 0;
-  opacity: 0; transition: opacity .15s;
-}
-.live-folder:hover .folder-hover,
-.live-folder:focus-within .folder-hover { opacity: 1; }
-@media (hover: none) {
-  .live-folder .folder-hover { position: static; opacity: 1; }
-}
 .session-badges .badge { white-space: normal; overflow-wrap: anywhere; text-align: left; }
-.live-folder { min-height: 0; padding: var(--space-2-5) var(--space-3-5); }
 .source-now {
   margin: 0 0 var(--space-2-5); padding: var(--space-2-5) var(--space-3); border: 1px solid var(--border);
   border-radius: var(--radius-sm); background: var(--inner); color: var(--text);
   font-weight: 600; overflow-wrap: anywhere;
-}
-@media (hover: none) {
-  .live-folder { gap: var(--space-1-5); }
-  .live-folder .folder-hover .btn-sm { min-height: var(--control-h-sm); padding: 0 var(--space-2-5); }
 }
 
 /* ---------- menu YouTube API ---------- */
@@ -1655,13 +1693,8 @@ a.live-folder { flex-direction: column; align-items: flex-start; gap: 2px; color
   padding-bottom: var(--space-1-5); scrollbar-width: thin;
 }
 .folder-grid .folder-card { flex: 0 0 240px; }
-.live-folders {
-  display: flex; flex-wrap: nowrap; overflow-x: auto; gap: var(--space-3);
-  padding-bottom: var(--space-4); scrollbar-width: thin;
-}
-.live-folders .folder-card { flex: 0 0 240px; }
 @media (max-width: 760px) {
-  .folder-grid .folder-card, .live-folders .folder-card { flex-basis: 200px; }
+  .folder-grid .folder-card { flex-basis: 200px; }
 }
 /* Pager daftar panjang: rapat, satu baris, geser bila sempit. */
 .pagination {
@@ -1751,4 +1784,24 @@ input:focus-visible, select:focus-visible, textarea:focus-visible,
     transition: none !important;
     scroll-behavior: auto !important;
   }
+}
+
+/* ---------- fixer wizard/Live: tab HP + label folder wizard ---------- */
+@media (max-width: 720px) {
+  /* Empat tab Live muat satu baris HP: gap + huruf rapat dan
+     kata panjang label disembunyikan (Sesi Aktif -> Aktif,
+     Tujuan Tersimpan -> Tujuan; nama penuh tetap di
+     aria-label). Layar lebih sempit/count besar: live.js
+     menggeser bar tab supaya tab aktif tetap terlihat. */
+  .live-tabs { gap: var(--space-3); }
+  .live-tabs .tab-live { font-size: var(--text-sm); gap: var(--space-1-5); }
+  .live-tabs .tab-kata-panjang { display: none; }
+  .live-tabs .tab-count { padding: 0 var(--space-1-5); }
+  /* Wizard muxing HP: select folder baris sendiri selebar kolom
+     supaya label "Semua Folder" terbaca utuh (sebelumnya
+     kepotong "Semua F..."), cari + Pilih Semua baris berikutnya.
+     Desktop tetap satu baris folder|cari|Pilih Semua. */
+  .picker-grid .picker-tools { flex-wrap: wrap; }
+  .picker-grid .picker-tools select { flex: 1 1 100%; }
+  .picker-grid .picker-tools input[type="text"] { flex: 1 1 0; }
 }

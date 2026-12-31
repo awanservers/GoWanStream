@@ -263,11 +263,12 @@ func TestGuardHapusWebMenyebutStream(t *testing.T) {
 	}
 }
 
-// Modal Video/Muxing Playlist ber-tab: nama tetap di atas, tab
-// Pilih Video [| Pilih Audio] | Urutan ber-count, panel urutan
-// terpisah dari pemilih, Simpan di kaki mengirim field semua tab
-// (termasuk panel tersembunyi), edit terisi dari data-*-ids kartu.
-func TestModalPlaylistBerTab(t *testing.T) {
+// Modal Video/Muxing Playlist wizard ber-tab: nama tetap di atas,
+// tab Pilih [Video] -> Lanjut -> Urutan ber-count -> Simpan
+// (muxing tab Pilih dua kolom Video|Audio), Simpan hanya tampil
+// di tab Urutan dan mengirim field semua tab (termasuk panel
+// tersembunyi), edit terisi dari data-*-ids kartu.
+func TestModalPlaylistWizard(t *testing.T) {
 	e := newTestEnv(t)
 	c := newClient(t)
 	e.setupAdmin(t, c)
@@ -278,33 +279,39 @@ func TestModalPlaylistBerTab(t *testing.T) {
 
 	_, body := do(t, c, "GET", e.srv.URL+"/playlist?jenis=video", nil)
 	csrf := csrfFrom(t, body)
-	// Struktur tab video: 2 tab, nama sebelum tab, urutan hidden,
-	// panel urutan berisi daftar video, tanpa tab audio.
+	// Struktur wizard video: 2 tab (Pilih Video | Urutan), nama
+	// sebelum tab, urutan hidden, kaki awal Batal + Lanjut dengan
+	// Simpan tersembunyi, tanpa tab/kolom audio.
 	for _, mau := range []string{
-		`data-tab-btn="video">Pilih Video</button>`,
+		`data-tab-awal="pilih"`,
+		`data-tab-btn="pilih">Pilih Video</button>`,
 		`data-tab-btn="urutan">Urutan <span class="pill-count" data-urutan-count>0</span>`,
-		`data-picker="video" data-tab-panel="video"`,
+		`data-picker="video" data-tab-panel="pilih"`,
 		`data-tab-panel="urutan" hidden`,
 		`Urutan Video Terpilih (<span data-order-count="video">0</span>)`,
 		`data-order-list="video"`, `data-order-empty="video"`,
 		`data-filter-folder`, `data-filter-search`, `data-pilih-semua`,
-		`data-modal-error`, `id="modal-koleksi-submit"`,
+		`data-modal-error`, `data-wizard-lanjut>Lanjut</button>`,
+		`id="modal-koleksi-submit" hidden`,
 	} {
 		if !strings.Contains(body, mau) {
 			t.Errorf("modal video tidak memuat %q", mau)
 		}
 	}
-	if strings.Contains(body, `data-tab-btn="audio"`) ||
-		strings.Contains(body, `data-order-list="audio"`) {
-		t.Error("modal video tidak boleh punya tab/daftar audio")
+	if strings.Contains(body, `data-picker="audio"`) ||
+		strings.Contains(body, `data-order-list="audio"`) ||
+		strings.Contains(body, `picker-grid`) {
+		t.Error("modal video tidak boleh punya kolom/daftar audio")
 	}
 	if iNama, iTab := strings.Index(body, `id="koleksi-nama"`),
-		strings.Index(body, `data-tab-btn="video"`); iNama < 0 || iTab < 0 || iNama > iTab {
+		strings.Index(body, `data-tab-btn="pilih"`); iNama < 0 || iTab < 0 || iNama > iTab {
 		t.Error("nama playlist harus tetap di atas tab")
 	}
-	if iUrutan, iSimpan := strings.Index(body, `data-tab-panel="urutan"`),
-		strings.Index(body, `id="modal-koleksi-submit"`); iUrutan < 0 || iSimpan < iUrutan {
-		t.Error("tombol Simpan harus di kaki modal sesudah semua panel tab")
+	iPanelUrutan := strings.Index(body, `data-tab-panel="urutan"`)
+	iLanjut := strings.Index(body, `data-wizard-lanjut`)
+	iSimpan := strings.Index(body, `id="modal-koleksi-submit"`)
+	if !(0 <= iPanelUrutan && iPanelUrutan < iLanjut && iLanjut < iSimpan) {
+		t.Error("kaki wizard harus sesudah panel: Batal + Lanjut lalu Simpan")
 	}
 
 	// Validasi kosong server tetap jelas (JS menahan submit lebih
@@ -362,18 +369,25 @@ func TestModalPlaylistBerTab(t *testing.T) {
 		t.Errorf("isi audio muxing = %v, mau [%d %d]", got, audA, audB)
 	}
 
-	// Struktur tab muxing: 3 tab, count gabungan, dua daftar
-	// urutan berdampingan (order-grid), kartu edit terisi ids
-	// kedua sisi sesuai urutan tersimpan.
+	// Struktur wizard muxing: 2 tab (Pilih | Urutan ber-count
+	// gabungan), tab Pilih dua kolom berjudul Video kiri Audio
+	// kanan (picker-grid), tab Urutan dua daftar berdampingan
+	// (order-grid), kaki awal Lanjut + Simpan tersembunyi, kartu
+	// edit terisi ids kedua sisi sesuai urutan tersimpan.
 	_, body = do(t, c, "GET", e.srv.URL+"/playlist?jenis=muxing", nil)
 	for _, mau := range []string{
-		`data-tab-btn="video">Pilih Video</button>`,
-		`data-tab-btn="audio">Pilih Audio</button>`,
+		`class="modal modal-wide modal-muxing"`,
+		`data-tab-btn="pilih">Pilih</button>`,
 		`data-tab-btn="urutan">Urutan <span class="pill-count" data-urutan-count>0 video • 0 audio</span>`,
-		`data-picker="audio" data-tab-panel="audio" hidden`,
+		`data-tab-panel="pilih"><div class="picker-grid">`,
+		`<h4 class="picker-title">Video</h4>`,
+		`<h4 class="picker-title">Audio</h4>`,
+		`data-picker="video"`, `data-picker="audio"`,
 		`class="order-grid"`,
 		`Urutan Audio Terpilih (<span data-order-count="audio">0</span>)`,
 		`data-order-list="audio"`,
+		`data-wizard-lanjut>Lanjut</button>`,
+		`id="modal-koleksi-submit" hidden`,
 		fmt.Sprintf(`data-video-ids="%d,%d"`, vidB, vidA),
 		fmt.Sprintf(`data-audio-ids="%d,%d"`, audA, audB),
 	} {
@@ -381,11 +395,21 @@ func TestModalPlaylistBerTab(t *testing.T) {
 			t.Errorf("modal muxing tidak memuat %q", mau)
 		}
 	}
-	iVideo := strings.Index(body, `data-tab-btn="video"`)
-	iAudio := strings.Index(body, `data-tab-btn="audio"`)
+	if strings.Contains(body, `>Pilih Video</button>`) ||
+		strings.Contains(body, `>Pilih Audio</button>`) {
+		t.Error("muxing tidak boleh punya tab Pilih Video/Pilih Audio terpisah")
+	}
+	iPilih := strings.Index(body, `data-tab-btn="pilih"`)
 	iUrutan := strings.Index(body, `data-tab-btn="urutan"`)
-	if !(0 <= iVideo && iVideo < iAudio && iAudio < iUrutan) {
-		t.Error("urutan tab muxing harus Pilih Video | Pilih Audio | Urutan")
+	if !(0 <= iPilih && iPilih < iUrutan) {
+		t.Error("urutan tab muxing harus Pilih | Urutan")
+	}
+	iKolomVideo := strings.Index(body, `data-picker="video"`)
+	iKolomAudio := strings.Index(body, `data-picker="audio"`)
+	iPanelUrutan = strings.Index(body, `data-tab-panel="urutan"`)
+	if !(0 <= iKolomVideo && iKolomVideo < iKolomAudio &&
+		iKolomAudio < iPanelUrutan) {
+		t.Error("kolom tab Pilih harus Video kiri, Audio kanan, sebelum panel Urutan")
 	}
 
 	// Edit muxing: urutan baru kedua sisi terkirim + tersimpan.
@@ -415,14 +439,21 @@ func TestModalPlaylistBerTab(t *testing.T) {
 		t.Error("halaman judul harus tetap punya modal nama grup")
 	}
 
-	// JS modal: count live, validasi kosong, pindah tab kosong.
+	// JS wizard: count live, Lanjut/klik tab Urutan tervalidasi
+	// sama, kaki per tab, kolom kosong ditandai + difokuskan.
 	_, js := do(t, c, "GET", e.srv.URL+"/static/playlist.js", nil)
 	for _, mau := range []string{
 		"data-urutan-count", "urutanLabel", "validateSelection",
-		"activatePlaylistTab(hasil.tab)", "data-modal-error",
-		// Validasi kosong memfokuskan tab yang kosong.
-		`tabRoot.querySelector('[data-tab-btn="' + hasil.tab + '"]')`,
-		"tabBtn.focus()",
+		"wizardFoot", "syncWizardFoot", "lanjutKeUrutan",
+		"data-wizard-lanjut", "data-modal-error",
+		// Klik tab Urutan manual setara Lanjut (capture mendahului
+		// handler tab generik, aktivasi tanpa validasi dicegah).
+		`tabRoot.addEventListener("click"`, "e.stopPropagation()",
+		// Enter/submit implisit di tab Pilih setara Lanjut.
+		`getAttribute("data-tab-aktif") !== "urutan"`,
+		// Validasi kosong menandai + memfokuskan kolom yang kosong.
+		"tandaiKolomKosong(hasil.side)", "fokusKolomKosong(hasil.side)",
+		"picker-kosong",
 		`data-order-list="' + side + '"`,
 	} {
 		if !strings.Contains(js, mau) {

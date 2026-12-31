@@ -24,13 +24,13 @@ func TestUIPanelShellDanHalaman(t *testing.T) {
 		},
 		"/aset": {
 			"tabs-underline",
-			`class="tab active" aria-current="page">Video`, `>Audio <span`, `>Images <span`,
+			`class="tab active" aria-current="page">Video`, `>Audio <span`, `>Gambar <span`,
 			"data-open-upload", "UPLOAD", "GDRIVE", "Folder Baru",
 			"view-toggle", "File di Luar Folder", "modal-upload", "modal-import",
 			`id="aset-cari"`, `id="aset-urut"`, `<a href="/aset" class="active" title="Aset" aria-current="page">`,
 		},
 		"/aset?jenis=audio":  {`class="tab active" aria-current="page">Audio`, "Upload Audio"},
-		"/aset?jenis=gambar": {`class="tab active" aria-current="page">Images`, "Upload Gambar"},
+		"/aset?jenis=gambar": {`class="tab active" aria-current="page">Gambar`, "Upload Gambar"},
 		"/playlist": {
 			`class="pill-tab active" aria-current="page">Video Playlist`,
 			`<a href="/playlist" class="active" title="Playlist" aria-current="page">`,
@@ -165,6 +165,35 @@ func TestRedirectViewLama(t *testing.T) {
 		}
 		if loc := resp.Header.Get("Location"); loc != mau {
 			t.Errorf("GET %s Location %q, mau %q", path, loc, mau)
+		}
+	}
+}
+
+// H1 tiap menu cocok nama menu sidebar (Playlist bukan Aset),
+// termasuk route lama /jadwal dan /riwayat yang masuk menu Live.
+func TestH1SemuaMenuCocokSidebar(t *testing.T) {
+	e := newBerandaEnv(t)
+	c := newClient(t)
+	e.setupAdmin(t, c)
+	for path, h1 := range map[string]string{
+		"/":            "Beranda",
+		"/aset":        "Aset",
+		"/playlist":    "Playlist",
+		"/live":        "Live",
+		"/jadwal":      "Live",
+		"/riwayat":     "Live",
+		"/youtube-api": "YouTube API",
+		"/pengaturan":  "Pengaturan",
+	} {
+		resp, body := do(t, c, "GET", e.srv.URL+path, nil)
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("GET %s = %d", path, resp.StatusCode)
+		}
+		if !strings.Contains(body, "</span>"+h1+"</h1>") {
+			t.Errorf("GET %s H1 bukan %q", path, h1)
+		}
+		if !strings.Contains(body, "<title>"+h1+" — GoWanStream</title>") {
+			t.Errorf("GET %s title bukan %q", path, h1)
 		}
 	}
 }

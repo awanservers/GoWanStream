@@ -333,7 +333,7 @@ func formatAppTimeT(t time.Time, loc *time.Location) string {
 
 // jadwalPage route lama /jadwal membuka tab Terjadwal halaman Live.
 func (s *Server) jadwalPage(w http.ResponseWriter, r *http.Request) {
-	s.streamingPage(w, r, tabTerjadwal, "live", "Jadwal")
+	s.streamingPage(w, r, tabTerjadwal, "live", "Live")
 }
 
 func redirectJadwal(w http.ResponseWriter, r *http.Request, pesan, galat string) {

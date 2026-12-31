@@ -2559,3 +2559,74 @@ static bersih. Grep nama panel acuan seluruh repo kecuali
 
 ## Rilis v0.6.8 (2026-12-31)
 - Picker satu baris 48f6c1e, tes web hijau. Bump 0.6.8-dev + CHANGELOG v0.6.8.
+- Push main satu commit 9dcd3d3 (4 berkas), CI run 52996626903 success 158 dtk. Tag v0.6.8, Release run 52997120195 success 200 dtk (verify-ci, tanpa tes ulang; lama 391): binary gowanstream-v0.6.8-linux-amd64 16.449.696 B + SHA256SUMS.txt.
+- Image ghcr.io/awanservers/gowanstream:0.6.8 = latest, manifest linux/amd64 saja (+attestation), digest sama. Deploy QA oleh parent satu perintah.
+
+## Wizard playlist + Live sederhana + QA panel (2026-12-31, lokal)
+- Wizard modal playlist sesuai mockup disetujui user: muxing tab
+  Pilih dua kolom simetris (terukur 582/582px di modal 1240px,
+  baris folder|cari|Pilih Semua sejajar 48px, HP bertumpuk
+  video dulu) -> Lanjut -> Urutan (count live n video • m
+  audio) -> Simpan Muxing; video Pilih Video -> Lanjut ->
+  Urutan -> Simpan. Klik tab Urutan + Enter di tab Pilih
+  setara Lanjut (validasi sama), Simpan hanya di Urutan,
+  kolom kosong ditandai + difokuskan, edit terisi urutannya.
+  Screenshot docs/screenshots/wizard-*.png (9, desktop 1440 +
+  HP 390, overflowX <= 0).
+- H1/title semua menu cocok sidebar (Playlist bukan Aset;
+  /jadwal + /riwayat berjudul Live), tes regresi H1.
+- Live satu lapis tab (Sesi Aktif/Terjadwal/Riwayat/Tujuan
+  Tersimpan, sub-tab dihapus, ?sub=tujuan lama tetap jalan):
+  statistik 4 kartu dobel count tab jadi sebaris Total sesi,
+  kartu folder jadi dropdown toolbar (Rename/Hapus Folder
+  saat folder terpilih). Screenshot live-sebelum/sesudah +
+  live-tujuan-sebelum/sesudah desktop/HP overflowX <= 0.
+- QA pondasi menu lain: Aset tab Images -> Gambar + toolbar
+  HP cari|urut satu baris, Playlist toolbar HP sama, input
+  file target >= 40px, Pengaturan judul dobel tab dihapus +
+  form max 640px. Beranda/YouTube API selain itu dinilai
+  sesuai pondasi (tile dashboard + tab tunggal). Screenshot
+  qa-aset/playlist/youtube-api/pengaturan desktop/HP.
+- Tes: gofmt bersih, go vet bersih, go test ./... -count=1
+  349 PASS / 0 FAIL / 0 SKIP, 13 paket ok. JS node --test
+  30/30, node --check bersih. Hex di luar :root 0, grep nama
+  panel acuan 0. Commit lokal saja, belum push/rilis/deploy;
+  screenshot menunggu penilaian user.
+
+## Fixer wizard/Live: folder tak dikenal + tab HP + minor (2026-12-31, lokal)
+- Mayor folder hantu: ?folder=999 (tak ada di ListLiveFolders)
+  kini FolderID direset 0 di buildStreamingPage sebelum href/
+  filter/pager Tujuan dibangun (fetch folder dipindah ke
+  sebelum pagination tujuan): dropdown Semua Sesi terpilih
+  jujur, daftar tampil, tidak terjebak change yang tak
+  terpicu. Tes regresi TestFolderTakDikenalResetSemuaSesi
+  (tab aktif + tujuan, tanpa folder=999/aksi folder).
+  Terukur browser folder=999: terpilih "Semua Sesi (7 entri)"
+  value 0, kartu tampil, overflowX 0 desktop/HP.
+- Mayor tab Live HP: <=720px gap 28->12px, huruf 16->13px,
+  kata panjang disembunyikan (Aktif/Terjadwal/Riwayat/Tujuan,
+  nama penuh di aria-label), count rapat; live.js menggeser
+  bar tab horizontal saja (tanpa scrollIntoView vertikal)
+  bila tab aktif masih di luar kanan. Terukur HP 390 tab
+  Tujuan aktif 281..353px terlihat, empat tab muat
+  (barScrollWidth=clientWidth=358, scrollLeft 0); HP 320
+  scrollLeft 49, tab aktif 232..304 terlihat; overflowX 0.
+  Screenshot live-tujuan-sesudah-{desktop,hp}.png diperbarui.
+- Minor: Hapus Folder kembali btn-danger (terukur class +
+  screenshot live-sesudah-{desktop,hp}.png folder terpilih);
+  count dropdown disamakan arti entri campuran "Semua Sesi
+  (n entri)" vs folder "n entri (x sesi, y jadwal, z
+  riwayat)"; wizard muxing HP select folder baris sendiri
+  selebar kolom 290px label "Semua Folder" utuh (sebelumnya
+  "Semua F..."), cari+Pilih Semua baris berikut, desktop
+  tetap satu baris 192/235/105px. Screenshot
+  wizard-muxing-pilih-{desktop,hp}.png diperbarui, overflowX 0.
+- Tes: gofmt bersih, go vet bersih, go test ./... -count=1
+  350 PASS / 0 FAIL / 0 SKIP, 13 paket ok (349 + 1 regresi
+  folder). JS node --test 31/31 0 skip (30 + 1 geser tab),
+  node --check static bersih. Grep nama panel acuan seluruh
+  repo kecuali .git = 0. Commit lokal saja, tanpa
+  push/rilis/deploy.
+
+## Rilis v0.6.9 (2027-01-01)
+- Bump 0.6.9-dev + CHANGELOG v0.6.9 (wizard playlist, Live satu lapis, QA pondasi). Push main sekali, CI+Release diukur, deploy QA oleh parent.

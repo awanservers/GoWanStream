@@ -28,7 +28,8 @@ function el(extra = {}) {
 }
 
 function makeWorld({ withRow = true, search = "?tab=aktif",
-  savedView = null, platformForm = null, ytForm = null } = {}) {
+  savedView = null, platformForm = null, ytForm = null,
+  tabLiveAktif = null } = {}) {
   const badge = el({ className: "badge", textContent: "Berhenti" });
   const meta = el();
   const err = el({ hidden: true });
@@ -88,6 +89,9 @@ function makeWorld({ withRow = true, search = "?tab=aktif",
           return ytForm ? [ytForm] : [];
         }
         if (sel === "[data-stream]") return withRow ? [row] : [];
+        if (sel === ".live-tabs .tab-live.active") {
+          return tabLiveAktif ? [tabLiveAktif] : [];
+        }
         // Selector fitur fase streaming (modal/picker/platform/
         // timer) tidak ada di DOM minimal tes SSE ini.
         return [];
@@ -330,4 +334,30 @@ test("blok YouTube API hanya platform YouTube, key manual nonaktif saat API", ()
   assert.equal(section.hidden, false);
   assert.equal(ytTabBtn.hidden, false);
   assert.equal(ytTabBtn.disabled, false);
+});
+
+test("tab Live aktif di luar layar digeser masuk bar tab", () => {
+  // Tab Tujuan (ke-4) kanan-nya 120px di luar bar tab HP:
+  // bar digeser 120px, halaman tidak ikut bergeser vertikal.
+  const bar = el({
+    scrollLeft: 0,
+    getBoundingClientRect: () => ({ right: 374 }),
+  });
+  const tab = el({
+    parentElement: bar,
+    getBoundingClientRect: () => ({ right: 494 }),
+  });
+  makeWorld({ tabLiveAktif: tab });
+  assert.equal(bar.scrollLeft, 120);
+  // Tab aktif sudah terlihat: bar tidak digeser.
+  const bar2 = el({
+    scrollLeft: 0,
+    getBoundingClientRect: () => ({ right: 374 }),
+  });
+  const tab2 = el({
+    parentElement: bar2,
+    getBoundingClientRect: () => ({ right: 360 }),
+  });
+  makeWorld({ tabLiveAktif: tab2 });
+  assert.equal(bar2.scrollLeft, 0);
 });

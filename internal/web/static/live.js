@@ -65,6 +65,18 @@
     });
   });
 
+  // Tab aktif di luar layar (HP sempit/count besar): geser bar
+  // tab horizontal saja sampai tab aktif terlihat, tanpa
+  // menggeser halaman vertikal seperti scrollIntoView.
+  var tabAktifLive = document.querySelectorAll(
+    ".live-tabs .tab-live.active")[0];
+  if (tabAktifLive && tabAktifLive.parentElement) {
+    var barTabLive = tabAktifLive.parentElement;
+    var lebihKanan = tabAktifLive.getBoundingClientRect().right -
+      barTabLive.getBoundingClientRect().right;
+    if (lebihKanan > 0) barTabLive.scrollLeft += lebihKanan;
+  }
+
   // Filter mode/sort langsung menerapkan (tanpa tombol Terapkan).
   document.querySelectorAll("[data-auto-submit]").forEach(function (sel) {
     sel.addEventListener("change", function () {

@@ -43,11 +43,12 @@ func TestAuditVisualFixTujuanChannelPagination(t *testing.T) {
 	}
 
 	// Tujuan halaman 1: 12 baris daftar (select modal tetap utuh
-	// 30 pilihan), pager membawa sub=tujuan.
+	// 30 pilihan), tab Tujuan sejajar, pager membawa tab=tujuan.
+	// URL lama ?sub=tujuan tetap membuka tab yang sama.
 	body := get("/live?tab=aktif&sub=tujuan")
 	for _, mau := range []string{
-		`data-tab-awal="tujuan"`, `data-tab-url-param="sub"`,
-		`data-tab-panel="tujuan">`, `data-tab-panel="sesi" hidden`,
+		`class="tab-live active" href="/live?tab=tujuan&amp;tampilan=grid" aria-label="Tujuan Tersimpan"><span>Tujuan<span class="tab-kata-panjang"> Tersimpan</span></span>`,
+		`live-ringkas`, `Total sesi`,
 		`title="Tujuan Audit 01"`, `title="Tujuan Audit 12"`,
 		"Halaman 1 dari 3", "30 tujuan", "halaman_tujuan=2",
 		// Select tujuan tersimpan modal tidak ikut terpotong.
@@ -60,7 +61,17 @@ func TestAuditVisualFixTujuanChannelPagination(t *testing.T) {
 	if strings.Contains(body, `title="Tujuan Audit 13"`) {
 		t.Error("tujuan halaman 1 memuat baris halaman 2")
 	}
-	body = get("/live?tab=aktif&sub=tujuan&halaman_tujuan=2")
+	// Satu lapis tab saja: sub-tab Sesi/Tujuan, kartu folder, dan
+	// tile statistik dobel count tab sudah dihapus.
+	for _, terlarang := range []string{
+		`data-tab-url-param="sub"`, `live-folders`, `live-stats`,
+		`aria-label="Bagian sesi aktif"`,
+	} {
+		if strings.Contains(body, terlarang) {
+			t.Errorf("tab tujuan masih memuat lapis lama %q", terlarang)
+		}
+	}
+	body = get("/live?tab=tujuan&halaman_tujuan=2")
 	for _, mau := range []string{
 		`title="Tujuan Audit 13"`, `title="Tujuan Audit 24"`,
 		"Halaman 2 dari 3", "halaman_tujuan=3", "halaman_tujuan=1",
@@ -99,8 +110,8 @@ func TestAuditVisualFixTujuanChannelPagination(t *testing.T) {
 		t.Error("channel halaman 2 memuat item halaman 1")
 	}
 
-	// Aksi tujuan (tambah) redirect kembali sub-tab Tujuan.
-	body = get("/live?tab=aktif&sub=tujuan")
+	// Aksi tujuan (tambah) redirect kembali tab Tujuan.
+	body = get("/live?tab=tujuan")
 	resp, _ := do(t, c, "POST", e.srv.URL+"/live/tujuan", url.Values{
 		"csrf_token": {csrfFrom(t, body)},
 		"nama":       {"Tujuan Baru Fixer"},
@@ -109,8 +120,8 @@ func TestAuditVisualFixTujuanChannelPagination(t *testing.T) {
 		"stream_key": {"key-fixer-1234"},
 	})
 	loc, _ := url.QueryUnescape(resp.Header.Get("Location"))
-	if !strings.Contains(loc, "sub=tujuan") || strings.Contains(loc, "galat=") {
-		t.Errorf("tambah tujuan redirect %q, mau sub=tujuan tanpa galat", loc)
+	if !strings.Contains(loc, "tab=tujuan") || strings.Contains(loc, "galat=") {
+		t.Errorf("tambah tujuan redirect %q, mau tab=tujuan tanpa galat", loc)
 	}
 
 	// Sukses upload JSON kredensial (redirect URI terdaftar)

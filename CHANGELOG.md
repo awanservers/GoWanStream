@@ -3,6 +3,51 @@
 Semua perubahan penting GoWanStream dicatat di sini. Bagian per versi
 (`## vX.Y.Z`) dipakai workflow rilis sebagai GitHub Release notes.
 
+## v0.6.9
+
+- Modal playlist jadi wizard dua langkah. Muxing Playlist: tab
+  Pilih berisi dua kolom berdampingan (kiri Video, kanan Audio;
+  tiap kolom berjudul dengan baris folder, cari, dan Pilih
+  Semua sejajar satu baris; di HP kolom bertumpuk video dulu
+  dan select folder baris sendiri selebar kolom supaya label
+  "Semua Folder" terbaca utuh, cari + Pilih Semua di bawahnya),
+  lalu tab Urutan ber-count "n video • m audio" dengan dua
+  daftar urutan. Kaki tab Pilih Batal + Lanjut (video dan audio
+  wajib terpilih; bila belum, pesan jelas tampil dan kolom yang
+  kosong ditandai serta difokuskan), kaki tab Urutan Batal +
+  Simpan Muxing. Video Playlist: tab Pilih Video, Lanjut, tab
+  Urutan, lalu Simpan (minimal satu video). Klik tab Urutan
+  manual setara tombol Lanjut dengan validasi yang sama, Simpan
+  hanya tampil di tab Urutan, count berubah langsung, dan edit
+  playlist terisi benar termasuk urutannya.
+- Menu Live disederhanakan satu lapis tab: Sesi Aktif,
+  Terjadwal, Riwayat, dan Tujuan Tersimpan sejajar (sub-tab
+  Sesi/Tujuan dihapus; bookmark lama ?sub=tujuan tetap membuka
+  tab Tujuan). Statistik 4 kartu yang count-nya dobel dengan
+  tab jadi ringkas sebaris "Total sesi", dan kartu folder
+  Semua Sesi jadi dropdown filter folder di toolbar (Rename/
+  Hapus Folder tampil saat folder terpilih, fungsi folder dan
+  tujuan tetap jalan).
+- Judul halaman (H1 dan title) semua menu cocok nama menu
+  sidebar: Playlist tidak lagi tertulis Aset, route lama
+  /jadwal dan /riwayat berjudul Live. QA pondasi UI/UX menu
+  lain: tab Aset "Images" jadi "Gambar", toolbar HP Aset dan
+  Playlist cari|urut satu baris sejajar tanpa meluber, tombol
+  input file target sentuh minimal 40px, judul kartu
+  Pengaturan yang dobel tab dihapus dan form-nya tidak
+  melebar sepenuh kartu.
+- Perbaikan Live: membuka ?folder= dengan id folder yang sudah
+  tidak ada (mis. bookmark lama sesudah folder dihapus) kini
+  kembali ke Semua Sesi apa adanya — dropdown tidak lagi
+  menampilkan Semua Sesi sambil menyembunyikan daftar. Di HP
+  empat tab Live muat satu baris (label rapat Aktif/Terjadwal/
+  Riwayat/Tujuan, nama penuh tetap untuk pembaca layar) dan
+  tab aktif digeser masuk bila layar lebih sempit, jadi tab
+  Tujuan aktif selalu terlihat. Tombol Hapus Folder kembali
+  berpenanda bahaya, dan count dropdown folder dijelaskan
+  sebagai entri campuran ("Semua Sesi (n entri)", sama arti
+  dengan rincian entri tiap folder).
+
 ## v0.6.8
 
 - Picker Video/Audio Playlist: filter folder, cari, dan Pilih

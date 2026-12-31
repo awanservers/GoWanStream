@@ -358,9 +358,6 @@ func (s *Server) assetPage(w http.ResponseWriter, r *http.Request) {
 	}
 	for _, k := range []string{assets.KindVideo, assets.KindAudio, assets.KindGambar} {
 		label := kindLabel(k)
-		if k == assets.KindGambar {
-			label = "Images"
-		}
 		page.Tabs = append(page.Tabs, asetTab{
 			Kind: k, Label: label, Count: counts[k], Active: k == kind,
 		})

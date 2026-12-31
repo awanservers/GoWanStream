@@ -203,7 +203,7 @@
 {{end}}
 
 {{if or (eq $p.Kind "video") (eq $p.Kind "muxing")}}
-<dialog id="modal-koleksi" class="modal modal-wide" data-kind="{{$p.Kind}}" data-open="{{$p.OpenModal}}">
+<dialog id="modal-koleksi" class="modal modal-wide{{if eq $p.Kind "muxing"}} modal-muxing{{end}}" data-kind="{{$p.Kind}}" data-open="{{$p.OpenModal}}">
   <form method="post" action="/playlist/buat" id="form-koleksi">
     <input type="hidden" name="csrf_token" value="{{.CSRF}}">
     <input type="hidden" name="jenis" value="{{$p.Kind}}" id="koleksi-jenis">
@@ -217,13 +217,14 @@
         <input type="text" id="koleksi-nama" name="nama" maxlength="80" required placeholder="mis. Ambient Malam">
       </div>
       <p class="alert alert-error modal-error" data-modal-error role="alert" hidden></p>
-      <div data-tab-root data-tab-awal="video">
+      <div data-tab-root data-tab-awal="pilih">
       <nav class="js-tabs playlist-tabs" role="tablist" aria-label="Bagian playlist">
-        <button type="button" class="pill-tab active" role="tab" aria-selected="true" data-tab-btn="video">Pilih Video</button>
-        {{if eq $p.Kind "muxing"}}<button type="button" class="pill-tab" role="tab" aria-selected="false" data-tab-btn="audio">Pilih Audio</button>{{end}}
+        <button type="button" class="pill-tab active" role="tab" aria-selected="true" data-tab-btn="pilih">{{if eq $p.Kind "muxing"}}Pilih{{else}}Pilih Video{{end}}</button>
         <button type="button" class="pill-tab" role="tab" aria-selected="false" data-tab-btn="urutan">Urutan <span class="pill-count" data-urutan-count>{{if eq $p.Kind "muxing"}}0 video • 0 audio{{else}}0{{end}}</span></button>
       </nav>
-      <section class="picker picker-video" data-picker="video" data-tab-panel="video">
+      {{if eq $p.Kind "muxing"}}<div data-tab-panel="pilih"><div class="picker-grid">{{end}}
+      <section class="picker picker-video" data-picker="video"{{if eq $p.Kind "video"}} data-tab-panel="pilih"{{end}}>
+        {{if eq $p.Kind "muxing"}}<h4 class="picker-title">Video</h4>{{end}}
         <div class="picker-tools">
           <select data-filter-folder aria-label="Filter folder video">
             <option value="">Semua Folder</option>
@@ -260,7 +261,8 @@
         <div data-hidden-inputs></div>
       </section>
       {{if eq $p.Kind "muxing"}}
-      <section class="picker picker-audio" data-picker="audio" data-tab-panel="audio" hidden>
+      <section class="picker picker-audio" data-picker="audio">
+        <h4 class="picker-title">Audio</h4>
         <div class="picker-tools">
           <select data-filter-folder aria-label="Filter folder audio">
             <option value="">Semua Folder</option>
@@ -289,19 +291,20 @@
         </ul>
         <div data-hidden-inputs></div>
       </section>
+      </div></div>
       {{end}}
       <section data-tab-panel="urutan" hidden>
         <div{{if eq $p.Kind "muxing"}} class="order-grid"{{end}}>
           <div class="picker order-panel">
             <h4>Urutan Video Terpilih (<span data-order-count="video">0</span>)</h4>
             <ol class="order-list" data-order-list="video"></ol>
-            <p class="hint" data-order-empty="video">Belum ada video terpilih. Centang video di tab Pilih Video; urutannya mengikuti urutan centang.</p>
+            <p class="hint" data-order-empty="video">Belum ada video terpilih. Centang video di tab {{if eq $p.Kind "muxing"}}Pilih{{else}}Pilih Video{{end}}; urutannya mengikuti urutan centang.</p>
           </div>
           {{if eq $p.Kind "muxing"}}
           <div class="picker order-panel">
             <h4>Urutan Audio Terpilih (<span data-order-count="audio">0</span>)</h4>
             <ol class="order-list" data-order-list="audio"></ol>
-            <p class="hint" data-order-empty="audio">Belum ada audio terpilih. Centang audio di tab Pilih Audio; urutannya mengikuti urutan centang.</p>
+            <p class="hint" data-order-empty="audio">Belum ada audio terpilih. Centang audio di tab Pilih; urutannya mengikuti urutan centang.</p>
           </div>
           {{end}}
         </div>
@@ -310,7 +313,8 @@
     </div>
     <div class="modal-foot">
       <button type="button" class="btn btn-ghost" data-close>Batal</button>
-      <button type="submit" class="btn" id="modal-koleksi-submit">SIMPAN PLAYLIST</button>
+      <button type="button" class="btn" data-wizard-lanjut>Lanjut</button>
+      <button type="submit" class="btn" id="modal-koleksi-submit" hidden>SIMPAN PLAYLIST</button>
     </div>
   </form>
 </dialog>

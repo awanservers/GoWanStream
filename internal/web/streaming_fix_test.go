@@ -245,14 +245,65 @@ func TestFilterLiveTidakHilangDanLabelFolder(t *testing.T) {
 		fmt.Sprintf(`href="/live?cari=abc&amp;folder=%d&amp;mode=loop-acak&amp;tab=aktif&amp;tampilan=list&amp;urut=nama-az"`, folder.ID),
 		// Ganti view membawa filter.
 		fmt.Sprintf(`href="/live?cari=abc&amp;folder=%d&amp;mode=loop-acak&amp;tab=terjadwal&amp;tampilan=grid&amp;urut=nama-az"`, folder.ID),
-		// Semua Sesi melepas folder saja, filter tetap.
-		`href="/live?cari=abc&amp;mode=loop-acak&amp;tab=terjadwal&amp;tampilan=list&amp;urut=nama-az"`,
-		// Hitungan campuran dijelaskan labelnya.
-		"entri · sesi+jadwal+riwayat",
-		"0 entri (0 sesi, 0 jadwal, 0 riwayat)",
+		// Folder jadi dropdown toolbar: Semua Sesi + folder
+		// terpilih, hitungan campuran dijelaskan label opsinya.
+		`<select name="folder" aria-label="Filter folder live" data-auto-submit>`,
+		`<option value="0">Semua Sesi (0 entri)</option>`,
+		fmt.Sprintf(`<option value="%d" selected>Utama (0 entri (0 sesi, 0 jadwal, 0 riwayat))</option>`, folder.ID),
+		// Fungsi folder tetap: rename/hapus folder terpilih,
+		// hapus berpenanda bahaya btn-danger.
+		fmt.Sprintf(`data-open="modal-folder-rename-%d">Rename Folder</button>`, folder.ID),
+		fmt.Sprintf(`action="/live/folder/%d/hapus"`, folder.ID),
+		`<button class="btn btn-danger" type="submit">Hapus Folder</button>`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("halaman live tidak memuat %q", want)
+		}
+	}
+}
+
+// Regresi fixer wizard/Live: ?folder=999 (folder tak dikenal,
+// mis. bookmark lama sesudah folder dihapus) tidak boleh
+// menampilkan dropdown Semua Sesi sambil memfilter folder
+// hantu (daftar kosong + terjebak karena memilih Semua Sesi
+// lagi tidak memicu change). FolderID direset ke 0: opsi
+// Semua Sesi terpilih, sesi tampil, dan tidak ada href yang
+// membawa folder=999 (termasuk pager tab Tujuan).
+func TestFolderTakDikenalResetSemuaSesi(t *testing.T) {
+	e := newTestEnv(t)
+	c := newClient(t)
+	e.setupAdmin(t, c)
+	liveCSRF(t, e, c)
+	if _, err := e.panel.streams.CreateLiveFolder("Utama"); err != nil {
+		t.Fatal(err)
+	}
+	v := makeWebVideo(t, e, "folder-hantu.mp4", 2)
+	dest := buatTujuan(t, e, "Tujuan Hantu", "rtmp://127.0.0.1:1935/live", "key-hantu-1111")
+	if _, err := e.panel.streams.CreateManual("Sesi Tetap Tampil",
+		[]int64{v}, dest, streams.PlayLoopUrut); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{
+		"/live?tab=aktif&folder=999",
+		"/live?tab=tujuan&folder=999",
+	} {
+		_, body := do(t, c, "GET", e.srv.URL+path, nil)
+		if strings.Contains(body, "folder=999") {
+			t.Errorf("%s masih membawa folder=999 di href", path)
+		}
+		if strings.Contains(body, ">Rename Folder</button>") ||
+			strings.Contains(body, ">Hapus Folder</button>") {
+			t.Errorf("%s menampilkan aksi folder untuk folder tak dikenal", path)
+		}
+		if path == "/live?tab=aktif&folder=999" {
+			for _, want := range []string{
+				`<option value="0" selected>Semua Sesi (1 entri)</option>`,
+				"Sesi Tetap Tampil",
+			} {
+				if !strings.Contains(body, want) {
+					t.Errorf("%s tidak memuat %q", path, want)
+				}
+			}
 		}
 	}
 }

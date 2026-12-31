@@ -1,23 +1,22 @@
 {{define "content"}}
 {{$l := .Live}}
-<section class="stat-grid live-stats" aria-label="Statistik live">
-  <div class="stat-tile" title="Jumlah sesi (stream). Jadwal dan riwayat dihitung di tile sebelahnya."><span class="stat-num">{{$l.Stats.Total}}</span><span class="stat-label">Total Sesi</span></div>
-  <div class="stat-tile"><span class="stat-num stat-live">{{$l.Stats.Sedang}}</span><span class="stat-label">Sedang Live</span></div>
-  <div class="stat-tile" title="Jumlah jadwal (termasuk yang dijeda)."><span class="stat-num">{{$l.Stats.Terjadwal}}</span><span class="stat-label">Terjadwal</span></div>
-  <div class="stat-tile" title="Jumlah catatan riwayat live."><span class="stat-num">{{$l.Stats.Riwayat}}</span><span class="stat-label">Riwayat</span></div>
-</section>
+<p class="live-ringkas">Total sesi <strong>{{$l.Stats.Total}}</strong></p>
 
 <nav class="tabs-underline live-tabs" aria-label="Tab live">
-  <a class="tab-live{{if eq $l.Tab "aktif"}} active{{end}}" href="{{$l.TabAktifHref}}">Sesi Aktif <span class="tab-count">{{$l.Stats.Sedang}}</span></a>
+  <a class="tab-live{{if eq $l.Tab "aktif"}} active{{end}}" href="{{$l.TabAktifHref}}" aria-label="Sesi Aktif"><span><span class="tab-kata-panjang">Sesi </span>Aktif</span> <span class="tab-count">{{$l.Stats.Sedang}}</span></a>
   <a class="tab-live{{if eq $l.Tab "terjadwal"}} active{{end}}" href="{{$l.TabTerjadwalHref}}">Terjadwal <span class="tab-count">{{$l.Stats.Terjadwal}}</span></a>
   <a class="tab-live{{if eq $l.Tab "riwayat"}} active{{end}}" href="{{$l.TabRiwayatHref}}">Riwayat <span class="tab-count">{{$l.Stats.Riwayat}}</span></a>
+  <a class="tab-live{{if eq $l.Tab "tujuan"}} active{{end}}" href="{{$l.TabTujuanHref}}" aria-label="Tujuan Tersimpan"><span>Tujuan<span class="tab-kata-panjang"> Tersimpan</span></span> <span class="tab-count">{{$l.DestTotal}}</span></a>
 </nav>
 
-<div class="live-toolbar">
+{{if ne $l.Tab "tujuan"}}<div class="live-toolbar">
   <form method="get" action="/live" class="live-filter" data-live-filter>
     <input type="hidden" name="tab" value="{{$l.Tab}}">
-    {{if $l.FolderID}}<input type="hidden" name="folder" value="{{$l.FolderID}}">{{end}}
     <input type="hidden" name="tampilan" value="{{$l.View}}">
+    <select name="folder" aria-label="Filter folder live" data-auto-submit>
+      <option value="0"{{if not $l.FolderID}} selected{{end}}>Semua Sesi ({{$l.TotalSesi}} entri)</option>
+      {{range $l.Folders}}<option value="{{.ID}}"{{if .Active}} selected{{end}}>{{.Name}} ({{.CountLabel}})</option>{{end}}
+    </select>
     <input type="search" name="cari" value="{{$l.Search}}" placeholder="Cari sesi..." aria-label="Cari sesi" data-auto-search>
     <select name="mode" aria-label="Filter mode" data-auto-submit>
       <option value="">Semua Mode</option>
@@ -37,6 +36,12 @@
       <a class="btn btn-ghost btn-sm{{if eq $l.View "grid"}} is-active{{end}}" href="{{$l.ViewGridHref}}" data-view-link="grid" aria-label="Tampilan grid">Grid</a>
       <a class="btn btn-ghost btn-sm{{if eq $l.View "list"}} is-active{{end}}" href="{{$l.ViewListHref}}" data-view-link="list" aria-label="Tampilan list">List</a>
     </div>
+    {{range $l.Folders}}{{if .Active}}<button type="button" class="btn btn-ghost" data-open="modal-folder-rename-{{.ID}}">Rename Folder</button>
+    <form method="post" action="/live/folder/{{.ID}}/hapus" data-confirm="Hapus folder ini? Folder yang masih berisi sesi, jadwal, atau riwayat tidak bisa dihapus.">
+      <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+      <input type="hidden" name="tab" value="{{$l.Tab}}">
+      <button class="btn btn-danger" type="submit">Hapus Folder</button>
+    </form>{{end}}{{end}}
     <button type="button" class="btn btn-ghost" data-open="modal-folder-baru">Folder Baru</button>
     {{if eq $l.Tab "terjadwal"}}
     <button type="button" class="btn" data-open="modal-jadwalkan">JADWALKAN LIVE</button>
@@ -44,38 +49,9 @@
     <button type="button" class="btn" data-open="modal-manual">MULAI LIVE MANUAL</button>
     {{end}}
   </div>
-</div>
-
-<section class="live-folders" aria-label="Folder live">
-  <a class="folder-card live-folder{{if not $l.FolderID}} active{{end}}" href="{{$l.SemuaFolderHref}}" title="Semua entri di dalam dan luar folder: sesi + jadwal + riwayat">
-    <span class="folder-name">Semua Sesi</span>
-    <span class="folder-count">{{$l.TotalSesi}} entri · sesi+jadwal+riwayat</span>
-  </a>
-  {{range $l.Folders}}
-  <div class="folder-card live-folder{{if .Active}} active{{end}}">
-    <a class="live-folder-main" href="{{.Href}}">
-      <span class="folder-name">{{.Name}}</span>
-      <span class="folder-count">{{.CountLabel}}</span>
-    </a>
-    <span class="folder-hover">
-      <button type="button" class="btn btn-ghost btn-sm" data-open="modal-folder-rename-{{.ID}}">Rename</button>
-      <form method="post" action="/live/folder/{{.ID}}/hapus" data-confirm="Hapus folder ini? Folder yang masih berisi sesi, jadwal, atau riwayat tidak bisa dihapus.">
-        <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
-        <input type="hidden" name="tab" value="{{$l.Tab}}">
-        <button class="btn btn-danger btn-sm" type="submit">Hapus</button>
-      </form>
-    </span>
-  </div>
-  {{end}}
-</section>
+</div>{{end}}
 
 {{if eq $l.Tab "aktif"}}
-<div data-tab-root data-tab-url-param="sub" data-tab-awal="{{$l.SubTab}}">
-<nav class="js-tabs" role="tablist" aria-label="Bagian sesi aktif">
-  <button type="button" class="pill-tab{{if eq $l.SubTab "sesi"}} active{{end}}" role="tab" aria-selected="{{if eq $l.SubTab "sesi"}}true{{else}}false{{end}}" data-tab-btn="sesi">Sesi</button>
-  <button type="button" class="pill-tab{{if eq $l.SubTab "tujuan"}} active{{end}}" role="tab" aria-selected="{{if eq $l.SubTab "tujuan"}}true{{else}}false{{end}}" data-tab-btn="tujuan">Tujuan Tersimpan <span class="pill-count">{{$l.DestTotal}}</span></button>
-</nav>
-<div data-tab-panel="sesi"{{if ne $l.SubTab "sesi"}} hidden{{end}}>
 {{if $l.Streams}}
 <ul class="session-grid{{if eq $l.View "list"}} session-list{{end}}">
   {{range $l.Streams}}
@@ -198,13 +174,13 @@
   <p><button type="button" class="btn" data-open="modal-manual">Buat stream</button></p>
 </div>
 {{end}}
+{{end}}
 
-</div>
-<div data-tab-panel="tujuan"{{if ne $l.SubTab "tujuan"}} hidden{{end}}>
+{{if eq $l.Tab "tujuan"}}
 <section class="card asset-card live-destinations">
   <div class="section-head">
-    <span class="head-row"><h2 class="list-title">Tujuan tersimpan</h2><details class="help"><summary class="pill-tab" aria-label="Bantuan tujuan tersimpan">?</summary><div class="alert help-body"><p>Tujuan lama tetap bisa dipakai di modal Mulai Live Manual dan Jadwalkan Live. Stream key tersimpan terenkripsi dan hanya tampil 4 karakter terakhirnya. Mengubah URL atau stream key tujuan yang sedang live tidak mengganggu siaran; perubahan berlaku saat start atau restart berikutnya.</p></div></details></span>
-    <button type="button" class="btn btn-ghost btn-sm" data-open="modal-tujuan-baru">Tambah tujuan</button>
+    <span class="head-row"><details class="help"><summary class="pill-tab" aria-label="Bantuan tujuan tersimpan">?</summary><div class="alert help-body"><p>Tujuan lama tetap bisa dipakai di modal Mulai Live Manual dan Jadwalkan Live. Stream key tersimpan terenkripsi dan hanya tampil 4 karakter terakhirnya. Mengubah URL atau stream key tujuan yang sedang live tidak mengganggu siaran; perubahan berlaku saat start atau restart berikutnya.</p></div></details></span>
+    <button type="button" class="btn" data-open="modal-tujuan-baru">Tambah tujuan</button>
   </div>
   {{if $l.DestinationsPage}}
   <ul class="asset-list">
@@ -258,8 +234,6 @@
   </div>
   {{end}}
 </section>
-</div>
-</div>
 {{end}}
 
 {{if eq $l.Tab "terjadwal"}}

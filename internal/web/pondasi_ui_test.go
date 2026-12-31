@@ -234,11 +234,12 @@ func TestUkuranKomponenTokenDanLoginDark(t *testing.T) {
 	if m := regexp.MustCompile(`border-radius:[^;}]*\d+px`).FindAllString(luar, -1); len(m) > 0 {
 		t.Errorf("border-radius px lepas di luar :root: %v", m)
 	}
-	// Hitungan radius yang dicatat di progress/CHANGELOG: 82
-	// deklarasi token + 8 lingkaran 50% (dot-red dan override
-	// badge LIVE lama dihapus saat rupa LIVE disatukan).
-	if n := len(regexp.MustCompile(`border-radius:[^;}]*var\(--radius-`).FindAllString(css, -1)); n != 82 {
-		t.Errorf("deklarasi border-radius token = %d, mau 82", n)
+	// Hitungan radius yang dicatat di progress/CHANGELOG: 83
+	// deklarasi token (termasuk tombol input file) + 8 lingkaran
+	// 50% (dot-red dan override badge LIVE lama dihapus saat
+	// rupa LIVE disatukan).
+	if n := len(regexp.MustCompile(`border-radius:[^;}]*var\(--radius-`).FindAllString(css, -1)); n != 83 {
+		t.Errorf("deklarasi border-radius token = %d, mau 83", n)
 	}
 	if n := strings.Count(css, "border-radius: 50%"); n != 8 {
 		t.Errorf("deklarasi border-radius 50%% = %d, mau 8", n)

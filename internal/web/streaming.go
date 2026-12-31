@@ -38,23 +38,23 @@ const (
 	tabAktif     = "aktif"
 	tabTerjadwal = "terjadwal"
 	tabRiwayat   = "riwayat"
+	tabTujuan    = "tujuan"
 )
 
 func validTab(tab string) string {
 	switch tab {
-	case tabTerjadwal, tabRiwayat:
+	case tabTerjadwal, tabRiwayat, tabTujuan:
 		return tab
 	default:
 		return tabAktif
 	}
 }
 
-// redirectLiveTujuan kembali ke sub-tab Tujuan Tersimpan (aksi
-// tujuan tidak mendarat di sub-tab Sesi).
+// redirectLiveTujuan kembali ke tab Tujuan Tersimpan (aksi
+// tujuan tidak mendarat di tab Sesi Aktif).
 func redirectLiveTujuan(w http.ResponseWriter, r *http.Request, pesan, galat string) {
 	q := url.Values{}
-	q.Set("tab", tabAktif)
-	q.Set("sub", "tujuan")
+	q.Set("tab", tabTujuan)
 	if pesan != "" {
 		q.Set("pesan", pesan)
 	}
@@ -171,12 +171,13 @@ type livePageData struct {
 	View      string // grid | list
 	FolderID  int64  // 0 = Semua Sesi
 	Folders   []folderView
-	TotalSesi int // kartu Semua Sesi: entri campuran sesi+jadwal+riwayat
+	TotalSesi int // opsi Semua Sesi dropdown folder: entri campuran
 	// Href navigasi yang membawa filter/view/folder sekarang
 	// supaya ganti tab/view/folder tidak membuang filter.
 	TabAktifHref     string
 	TabTerjadwalHref string
 	TabRiwayatHref   string
+	TabTujuanHref    string
 	ViewGridHref     string
 	ViewListHref     string
 	SemuaFolderHref  string
@@ -195,8 +196,6 @@ type livePageData struct {
 	PrevPage   int
 	NextPage   int
 
-	// SubTab sub-tab tab Aktif: sesi | tujuan (?sub=).
-	SubTab string
 	// Pagination Tujuan Tersimpan (Destinations utuh untuk select
 	// modal/Kelola; yang dirender daftar hanya DestinationsPage).
 	DestinationsPage []destinations.Destination
@@ -241,10 +240,10 @@ func (s *Server) streamingPage(w http.ResponseWriter, r *http.Request, tab, acti
 	data.Title = heading
 	data.Heading = heading
 	data.Description = fmt.Sprintf(
-		"Sesi live, jadwal, dan riwayat. Jam zona aplikasi %s (%s).",
+		"Sesi live, jadwal, riwayat, dan tujuan tersimpan. Jam zona aplikasi %s (%s).",
 		page.Timezone, page.TZLabel)
 	data.DescriptionHelp = fmt.Sprintf(
-		"Sesi live, jadwal, dan riwayat dalam satu halaman. Semua jam zona waktu aplikasi %s (%s). Stream key tersimpan terenkripsi dan hanya tampil 4 karakter terakhirnya.",
+		"Sesi live, jadwal, riwayat, dan tujuan tersimpan dalam satu halaman, satu lapis tab. Semua jam zona waktu aplikasi %s (%s). Stream key tersimpan terenkripsi dan hanya tampil 4 karakter terakhirnya.",
 		page.Timezone, page.TZLabel)
 	data.Live = page
 	if msg := q.Get("pesan"); msg != "" {
@@ -302,16 +301,49 @@ func (s *Server) buildStreamingPage(csrf, tab string, q url.Values) (*livePageDa
 		return nil, err
 	}
 	page.Destinations = dests
-	page.SubTab = "sesi"
-	if q.Get("sub") == "tujuan" {
-		page.SubTab = "tujuan"
+	// Bookmark lama ?tab=aktif&sub=tujuan membuka tab Tujuan.
+	if q.Get("sub") == "tujuan" && tab == tabAktif {
+		tab = tabTujuan
+		page.Tab = tab
 	}
 	page.DestTotal = len(dests)
+	folders, err := s.streams.ListLiveFolders()
+	if err != nil {
+		return nil, err
+	}
+	// Folder tak dikenal (bookmark lama/folder sudah terhapus)
+	// direset ke Semua Sesi: tanpa ini dropdown menampilkan
+	// Semua Sesi padahal daftar terfilter folder hantu dan
+	// memilih Semua Sesi lagi tidak memicu change (terjebak).
+	if page.FolderID > 0 {
+		dikenal := false
+		for _, f := range folders {
+			if f.ID == page.FolderID {
+				dikenal = true
+				break
+			}
+		}
+		if !dikenal {
+			page.FolderID = 0
+		}
+	}
+	totalEntries, err := s.streams.TotalLiveEntries()
+	if err != nil {
+		return nil, err
+	}
+	page.TotalSesi = totalEntries
+	for _, f := range folders {
+		page.Folders = append(page.Folders, folderView{
+			LiveFolder: f,
+			Active:     page.FolderID == f.ID,
+			Href:       liveTabURL(tab, page, f.ID),
+		})
+	}
 	page.DestinationsPage, page.DestPage, page.DestTotalPages =
 		paginateSlice(dests, halamanParamNama(q, "halaman_tujuan"))
 	destHref := func(halaman int) string {
-		return liveURL(tabAktif, page, page.FolderID, page.View, 0) +
-			"&sub=tujuan&halaman_tujuan=" + strconv.Itoa(halaman)
+		return liveURL(tabTujuan, page, page.FolderID, page.View, 0) +
+			"&halaman_tujuan=" + strconv.Itoa(halaman)
 	}
 	if page.DestPage > 1 {
 		page.DestPrevHref = destHref(page.DestPage - 1)
@@ -326,22 +358,6 @@ func (s *Server) buildStreamingPage(csrf, tab string, q url.Values) (*livePageDa
 	scheduleList, err := s.scheduler.List()
 	if err != nil {
 		return nil, err
-	}
-	folders, err := s.streams.ListLiveFolders()
-	if err != nil {
-		return nil, err
-	}
-	totalEntries, err := s.streams.TotalLiveEntries()
-	if err != nil {
-		return nil, err
-	}
-	page.TotalSesi = totalEntries
-	for _, f := range folders {
-		page.Folders = append(page.Folders, folderView{
-			LiveFolder: f,
-			Active:     page.FolderID == f.ID,
-			Href:       liveTabURL(tab, page, f.ID),
-		})
 	}
 	runsTotal, err := s.streams.CountRuns()
 	if err != nil {
@@ -694,6 +710,7 @@ func (s *Server) buildStreamingPage(csrf, tab string, q url.Values) (*livePageDa
 	page.TabAktifHref = liveURL(tabAktif, page, page.FolderID, page.View, 0)
 	page.TabTerjadwalHref = liveURL(tabTerjadwal, page, page.FolderID, page.View, 0)
 	page.TabRiwayatHref = liveURL(tabRiwayat, page, page.FolderID, page.View, 0)
+	page.TabTujuanHref = liveURL(tabTujuan, page, page.FolderID, page.View, 0)
 	page.ViewGridHref = liveURL(tab, page, page.FolderID, "grid", 0)
 	page.ViewListHref = liveURL(tab, page, page.FolderID, "list", 0)
 	page.SemuaFolderHref = liveURL(tab, page, 0, page.View, 0)

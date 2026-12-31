@@ -1,6 +1,7 @@
 // GoWanStream halaman Koleksi + Live/Jadwal: konfirmasi hapus,
-// modal buat/edit playlist ber-tab (Pilih Video [| Pilih Audio] |
-// Urutan ber-count; naik/turun/hapus di tab Urutan), modal grup
+// modal buat/edit playlist wizard ber-tab (Pilih [Video] -> Lanjut
+// -> Urutan ber-count -> Simpan; muxing tab Pilih dua kolom Video
+// dan Audio; naik/turun/hapus di tab Urutan), modal grup
 // nama, modal judul. Semua tab satu form: panel tersembunyi tetap
 // di DOM, jadi checkbox/urutan/hidden input tidak hilang saat
 // pindah tab dan Simpan mengirim semua field. Urutan terpilih
@@ -62,14 +63,15 @@
     return String(videoCount);
   }
 
-  // Validasi pilihan kosong sebelum submit (murni): pesan sama
-  // dengan validasi server, plus tab kosong yang harus dibuka.
-  // Server tetap memvalidasi ulang; ini hanya supaya modal tidak
-  // tertutup dan pilihan user tidak hilang karena redirect galat.
+  // Validasi pilihan kosong sebelum Lanjut/Simpan (murni): pesan
+  // sama dengan validasi server, plus sisi kosong yang harus
+  // difokuskan di tab Pilih. Server tetap memvalidasi ulang; ini
+  // hanya supaya modal tidak tertutup dan pilihan user tidak
+  // hilang karena redirect galat.
   function validateSelection(kind, videoCount, audioCount) {
     if (!videoCount) {
       return {
-        ok: false, tab: "video",
+        ok: false, tab: "pilih", side: "video",
         message: kind === "muxing"
           ? "Pilih minimal satu video untuk sisi video muxing."
           : "Pilih minimal satu video dulu."
@@ -77,18 +79,24 @@
     }
     if (kind === "muxing" && !audioCount) {
       return {
-        ok: false, tab: "audio",
+        ok: false, tab: "pilih", side: "audio",
         message: "Pilih minimal satu audio untuk sisi audio muxing."
       };
     }
-    return { ok: true, tab: "", message: "" };
+    return { ok: true, tab: "", side: "", message: "" };
+  }
+  // Kaki wizard per tab (murni): tab Pilih hanya Lanjut, tab
+  // Urutan hanya Simpan; Batal selalu tampil di kedua tab.
+  function wizardFoot(tab) {
+    return { lanjut: tab !== "urutan", simpan: tab === "urutan" };
   }
 
   if (typeof globalThis !== "undefined") {
     globalThis.KoleksiOrder = {
       createOrder: createOrder,
       urutanLabel: urutanLabel,
-      validateSelection: validateSelection
+      validateSelection: validateSelection,
+      wizardFoot: wizardFoot
     };
   }
 
@@ -293,6 +301,8 @@
   var tabRoot = modal ? modal.querySelector("[data-tab-root]") : null;
   var urutanCount = modal ? modal.querySelector("[data-urutan-count]") : null;
   var modalError = modal ? modal.querySelector("[data-modal-error]") : null;
+  var lanjutBtn = modal ? modal.querySelector("[data-wizard-lanjut]") : null;
+  var modalSubmit = document.getElementById("modal-koleksi-submit");
   var videoPicker = null, audioPicker = null;
 
   function pickerCount(picker) { return picker ? picker.count() : 0; }
@@ -308,6 +318,7 @@
           pickerCount(audioPicker)).ok) {
       modalError.hidden = true;
       modalError.textContent = "";
+      tandaiKolomKosong("");
     }
   }
   function activatePlaylistTab(key) {
@@ -325,9 +336,63 @@
     });
     tabRoot.setAttribute("data-tab-aktif", key);
   }
+  // Kaki wizard mengikuti tab aktif: Pilih = Batal + Lanjut,
+  // Urutan = Batal + Simpan (Simpan tidak tampil di tab Pilih).
+  function syncWizardFoot(tab) {
+    var foot = wizardFoot(tab);
+    if (lanjutBtn) lanjutBtn.hidden = !foot.lanjut;
+    if (modalSubmit) modalSubmit.hidden = !foot.simpan;
+  }
+  // Penanda error di kolom yang kosong ("" = bersihkan semua).
+  function tandaiKolomKosong(side) {
+    if (!modal) return;
+    modal.querySelectorAll("[data-picker]").forEach(function (sec) {
+      sec.classList.toggle("picker-kosong",
+        sec.getAttribute("data-picker") === side);
+    });
+  }
+  function fokusKolomKosong(side) {
+    if (!modal) return;
+    var sec = modal.querySelector('[data-picker="' + side + '"]');
+    if (!sec) return;
+    // Checkbox pertama kolom itu: langsung bisa dicentang; daftar
+    // kosong jatuh ke kotak cari kolomnya.
+    var target = sec.querySelector("[data-pick]") ||
+      sec.querySelector("[data-filter-search]");
+    if (target && target.focus) target.focus();
+  }
+  // Validasi gagal: pesan jelas di modal, tetap/kembali ke tab
+  // Pilih, kolom kosong ditandai + difokuskan (di HP fokus juga
+  // menggulir kolom audio yang di bawah ke layar).
+  function gagalValidasi(hasil) {
+    if (modalError) {
+      modalError.textContent = hasil.message;
+      modalError.hidden = false;
+    }
+    activatePlaylistTab("pilih");
+    syncWizardFoot("pilih");
+    tandaiKolomKosong(hasil.side);
+    fokusKolomKosong(hasil.side);
+  }
+  // Lanjut (dan klik tab Urutan, setara): hanya pindah bila
+  // pilihan lengkap, supaya tidak bisa loncat ke Simpan kosong.
+  function lanjutKeUrutan() {
+    var hasil = validateSelection(kind, pickerCount(videoPicker),
+      pickerCount(audioPicker));
+    if (!hasil.ok) { gagalValidasi(hasil); return; }
+    if (modalError) { modalError.hidden = true; modalError.textContent = ""; }
+    tandaiKolomKosong("");
+    activatePlaylistTab("urutan");
+    syncWizardFoot("urutan");
+    var tabBtn = tabRoot ?
+      tabRoot.querySelector('[data-tab-btn="urutan"]') : null;
+    if (tabBtn && tabBtn.focus) tabBtn.focus();
+  }
   function resetModalState() {
     if (modalError) { modalError.hidden = true; modalError.textContent = ""; }
-    activatePlaylistTab("video");
+    tandaiKolomKosong("");
+    activatePlaylistTab("pilih");
+    syncWizardFoot("pilih");
   }
   if (modal && isPickerKind) {
     videoPicker = initPicker(modal.querySelector('[data-picker="video"]'),
@@ -336,30 +401,49 @@
       "audio_id", "audio", modal, syncUrutanCount);
     syncUrutanCount();
   }
-  // Simpan tanpa video/audio: jangan submit (redirect galat server
-  // akan menutup modal + membuang pilihan); tampilkan pesan di
-  // modal dan buka tab yang kosong. Nama kosong tetap validasi
+  // Simpan tanpa video/audio (mis. semua dihapus di tab Urutan):
+  // jangan submit (redirect galat server akan menutup modal +
+  // membuang pilihan); pesan di modal + kembali ke tab Pilih
+  // dengan kolom kosong terfokus. Nama kosong tetap validasi
   // bawaan browser (field-nya selalu terlihat di atas tab).
   if (form && isPickerKind) {
     form.addEventListener("submit", function (e) {
+      // Enter di input tab Pilih (nama/cari) memicu submit implisit:
+      // perlakukan setara Lanjut, jangan loncat simpan melewati
+      // tab Urutan. Submit asli hanya dari tab Urutan.
+      if (!tabRoot || tabRoot.getAttribute("data-tab-aktif") !== "urutan") {
+        e.preventDefault();
+        lanjutKeUrutan();
+        return;
+      }
       var hasil = validateSelection(kind, pickerCount(videoPicker),
         pickerCount(audioPicker));
       if (hasil.ok) return;
       e.preventDefault();
-      if (modalError) {
-        modalError.textContent = hasil.message;
-        modalError.hidden = false;
-      }
-      activatePlaylistTab(hasil.tab);
-      // Fokus pindah ke tab yang kosong, bukan tertinggal di
-      // tombol Simpan, supaya jelas sisi mana yang harus diisi.
-      var tabBtn = tabRoot ?
-        tabRoot.querySelector('[data-tab-btn="' + hasil.tab + '"]') : null;
-      if (tabBtn && tabBtn.focus) tabBtn.focus();
+      gagalValidasi(hasil);
     });
   }
+  if (lanjutBtn && isPickerKind) {
+    lanjutBtn.addEventListener("click", lanjutKeUrutan);
+  }
+  // Klik tab manual dijaga alurnya: tab Urutan setara tombol
+  // Lanjut (validasi sama), tab Pilih selalu boleh kembali.
+  // Capture di akar tab mendahului handler tab generik shell.js,
+  // jadi aktivasi tanpa validasi tidak pernah terjadi.
+  if (tabRoot && isPickerKind) {
+    tabRoot.addEventListener("click", function (e) {
+      var btn = e.target.closest ? e.target.closest("[data-tab-btn]") : null;
+      if (!btn || !tabRoot.contains(btn)) return;
+      e.stopPropagation();
+      if (btn.getAttribute("data-tab-btn") === "urutan") {
+        lanjutKeUrutan();
+      } else {
+        activatePlaylistTab("pilih");
+        syncWizardFoot("pilih");
+      }
+    }, true);
+  }
   var modalTitle = document.getElementById("modal-koleksi-title");
-  var modalSubmit = document.getElementById("modal-koleksi-submit");
   var nameInput = document.getElementById("koleksi-nama");
 
   function openCreate() {

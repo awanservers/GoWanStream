@@ -4,8 +4,7 @@
   <button type="button" class="pill-tab{{if eq .Pengaturan.Tab "aplikasi"}} active{{end}}" role="tab" aria-selected="{{if eq .Pengaturan.Tab "aplikasi"}}true{{else}}false{{end}}" data-tab-btn="aplikasi">Aplikasi</button>
   <button type="button" class="pill-tab{{if eq .Pengaturan.Tab "password"}} active{{end}}" role="tab" aria-selected="{{if eq .Pengaturan.Tab "password"}}true{{else}}false{{end}}" data-tab-btn="password">Password</button>
 </nav>
-<section class="card" id="pengaturan-aplikasi" data-tab-panel="aplikasi"{{if ne .Pengaturan.Tab "aplikasi"}} hidden{{end}}>
-  <h2>Aplikasi</h2>
+<section class="card pengaturan-card" id="pengaturan-aplikasi" data-tab-panel="aplikasi"{{if ne .Pengaturan.Tab "aplikasi"}} hidden{{end}}>
   <div class="kv"><span class="k">Zona waktu aktif</span><span class="v">{{.Pengaturan.Timezone}}</span></div>
   <div class="kv"><span class="k">Batas upload per file</span><span class="v">{{.Pengaturan.MaxUploadText}}</span></div>
   <div class="kv"><span class="k">Versi</span><span class="v">v{{.Version}}{{if .Commit}} · {{.Commit}}{{end}}</span></div>
@@ -31,7 +30,7 @@
     <button class="btn" type="submit">Simpan pengaturan</button>
   </form>
 </section>
-<section class="card" id="pengaturan-password" data-tab-panel="password"{{if ne .Pengaturan.Tab "password"}} hidden{{end}}>
+<section class="card pengaturan-card" id="pengaturan-password" data-tab-panel="password"{{if ne .Pengaturan.Tab "password"}} hidden{{end}}>
   <h2>Ganti password</h2>
   <p>Sesudah password diganti, sesi login di perangkat lain dicabut. Sesi ini tetap masuk.</p>
   <form method="post" action="/pengaturan/password">
