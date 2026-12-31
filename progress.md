@@ -2125,3 +2125,58 @@ Repo lokal saja; TANPA repo GitHub/push/rilis/deploy (Task 12).
   13 paket 340 PASS 0 FAIL 0 SKIP, JS node --test 24/24 +
   node --check 6 berkas, grep nama panel acuan repo kecuali .git
   bersih 0. Commit lokal saja, tanpa push/rilis/deploy.
+
+## Rilis v0.6.4 — pondasi UI/UX (2026-12-30)
+- ✅ Bump versi default 0.6.4-dev + CHANGELOG v0.6.4, commit lokal
+  90f4cdc di atas f88aac6. Tes akhir lokal gofmt/vet bersih,
+  go test ./... -count=1 13 paket hijau 0 FAIL 0 SKIP, JS 24/24,
+  grep nama panel acuan 0. Push main satu commit 6be2597 (41 berkas
+  termasuk 36 screenshot pondasi sebelum/sesudah + ledger, CI sekali),
+  CI hijau run 52795892945 durasi ±406 dtk, tag v0.6.4, Release hijau
+  run 52797192030 durasi ±403 dtk: binary linux/amd64 16.425.120 B +
+  SHA256SUMS.txt, image ghcr.io/awanservers/gowanstream:0.6.4 = latest
+  linux/amd64 saja (+ attestation) digest sama sha256:f9a5781b…
+  terverifikasi anonim. Deploy QA oleh parent.
+
+## Warna semantic token (2026-12-31, keluhan user warna tidak konsisten)
+- Audit awal di HEAD 439db27: app.css 134 hex (19 token :root, 6 di
+  komentar, 109 pemakaian lepas di luar :root) + 45 rgba lepas;
+  template 3 hex (logo), JS 0, favicon 3 hex bukan nilai token.
+  Screenshot sebelum warna-sebelum-{beranda,aset,playlist,live,
+  youtube-api,pengaturan,login,publik-about}-{desktop,hp}.png
+  (1440x900 + 390x844, server lokal data temp, login dengan alert
+  error, overflowX 0 semua). Alert login sebelum: teks merah muda
+  di latar merah muda, kontras buruk.
+- Token baru :root (nilai lama dipertahankan, aksen per menu dan
+  layout tidak diubah): --surface-2, --modal, --deep, --black,
+  --scrim, --white, --on-accent, --text-2, --coral-soft (teks
+  error; --coral polos kontras 3,87:1 di --inner), --orange-soft,
+  --indigo-soft, --teal (publik), --blue-deep, --auth-blue (login;
+  putih di --blue hanya 2,9:1, di --auth-blue 5,17:1),
+  --auth-muted/--auth-border (color-mix dari --muted).
+- Pemetaan hex lepas: hijau varian -> --green, biru login ->
+  --auth-blue, gradasi login -> --auth-blue/--indigo/--purple,
+  abu terang -> --text-2/--auth-muted/--auth-border, teks gelap
+  kartu login -> --card, putih -> --white (judul/nama) atau
+  --on-accent (tombol/badge/avatar), permukaan -> --surface-2/
+  --modal/--deep/--black, badge netral -> --slate-btn/--border-2.
+  Alert login terang -> tint gelap color-mix coral/green 16% +
+  --card, teks --coral-soft/--green (kontras 5,68/5,05:1).
+  Semua 45 rgba -> color-mix token alpha sama persis. Komentar
+  CSS tanpa hex. Logo template kelas .mark-bg/.mark-play dari
+  token; favicon tetap hex mandiri tapi nilainya = token
+  --bg/--border/--green.
+- Bukti grep sesudah: hex app.css 33 dan semuanya di blok :root
+  (32 nilai unik), hex/rgba di luar :root 0, template+JS 0.
+  Tes regresi baru TestWarnaSemanticTokenSaja mengunci aturan ini
+  (termasuk favicon wajib nilai token).
+- Screenshot sesudah warna-sesudah-* menu sama: overflowX 0 semua
+  desktop+HP; dinilai mata login (alert gelap terbaca), beranda,
+  playlist HP, publik HP. Beranda/publik praktis sama seperti
+  sebelum; yang berubah terasa: pill Server Aktif hijau panel,
+  tombol/gradasi login, alert login.
+- Tes: gofmt bersih, go vet ./... bersih, go test ./... -count=1
+  13 paket 341 PASS 0 FAIL 0 SKIP, JS node --test 24/24 +
+  node --check 6 berkas. CHANGELOG Belum rilis. Commit lokal
+  saja, tanpa push/rilis/deploy; screenshot menunggu penilaian
+  user sebelum rilis.

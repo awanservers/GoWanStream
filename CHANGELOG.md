@@ -3,6 +3,18 @@
 Semua perubahan penting GoWanStream dicatat di sini. Bagian per versi
 (`## vX.Y.Z`) dipakai workflow rilis sebagai GitHub Release notes.
 
+## v0.6.5
+
+- Warna panel disatukan jadi token semantic di `:root`: hijau
+  sukses/aktif, merah/coral bahaya/gagal, oranye/kuning
+  peringatan, biru info/aksi, aksen per menu tetap. Warna lepas
+  di luar token (termasuk varian hijau/biru/abu yang mirip-mirip
+  antarhalaman) dipetakan ke token terdekat, tint/alpha memakai
+  `color-mix` dari token yang sama. Alert login/setup tidak lagi
+  berlatar terang dengan teks pucat: sekarang tint gelap semantic
+  yang terbaca. Logo dan favicon memakai nilai token yang sama.
+  Layout tidak diubah.
+
 ## v0.6.4
 
 - Pondasi UI/UX dirapikan tanpa mengubah warna/layout: spacing
