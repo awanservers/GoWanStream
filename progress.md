@@ -2531,3 +2531,21 @@ Tes: gofmt bersih, go vet bersih, `go test ./... -count=1
 (2 tes posisi bantuan baru), `node --check` semua berkas
 static bersih. Grep nama panel acuan seluruh repo kecuali
 .git = 0.
+
+## Rilis v0.6.7 (2026-12-31)
+- Bump 0.6.7-dev + CHANGELOG v0.6.7, commit lokal e7df3d0. Tes akhir go test ./... 13 paket hijau, JS 29/29, grep nama panel acuan 0.
+- Push main satu commit fbaea42 (75 berkas), CI run 52990442863 success. Tag v0.6.7, Release run 52991535342 success: binary gowanstream-v0.6.7-linux-amd64 16.449.696 B + SHA256SUMS.txt.
+- Image ghcr.io/awanservers/gowanstream:0.6.7 = latest, manifest linux/amd64 saja (+attestation), digest sha256:ffe2f282… Deploy QA oleh parent.
+
+## Optimasi CI (2026-12-31)
+- Ukur lama: CI v0.6.7 run 52990442863 = 415 dtk (test 249 +
+  image 147 berurutan), Release run 52991535342 = 391 dtk
+  (tes ulang commit sama 230). Lokal: engine 164 dtk paket
+  terlama, web 45, lainnya <10.
+- Cache Go dinyalakan (modul+build, kunci go.sum), ffmpeg apt
+  hanya cadangan, tes 5 shard paralel (web, engine-muxing,
+  engine-lifecycle, engine-lainnya -skip pelengkap, lainnya
+  +vet+JS+build), scan image paralel tes, push digerbang
+  tes+scan. Release: verify-ci memeriksa CI commit tag hijau,
+  tes tidak diulang; tag hanya dari main hijau.
+- Tes/Trivy/linux-amd64 tidak dikurangi.

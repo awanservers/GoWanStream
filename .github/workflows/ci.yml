@@ -14,9 +14,36 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Tes dipecah 5 shard paralel antar runner: paket terlama
+  # (web, engine+scheduler) tidak lagi menunggu paket lain.
+  # Port tes semua dinamis (127.0.0.1:0) dan file di t.TempDir,
+  # jadi shard aman jalan bersamaan. Vet+JS+build ikut shard
+  # "lainnya" yang paling ringan.
   test:
-    name: Vet, test, build
+    name: Test (${{ matrix.shard }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - shard: web
+            packages: ./internal/web/
+            args: ""
+          # Engine paket terlama (ffmpeg/RTMP nyata): dipecah 3
+          # shard -run/-skip yang saling melengkapi, tidak ada
+          # tes yang terlewat atau dobel.
+          - shard: engine-muxing
+            packages: ./internal/engine/
+            args: "-run 'Test(Muxing|Playlist)'"
+          - shard: engine-lifecycle
+            packages: ./internal/engine/
+            args: "-run 'Test(Start|Stop|Restart|Retry|Shutdown|Snapshot|Satu|Selesai|Status|Stderr)'"
+          - shard: engine-lainnya
+            packages: ./internal/engine/
+            args: "-skip 'Test(Muxing|Playlist|Start|Stop|Restart|Retry|Shutdown|Snapshot|Satu|Selesai|Status|Stderr)'"
+          - shard: lainnya
+            packages: ./cmd/... ./internal/assets/ ./internal/auth/ ./internal/config/ ./internal/db/ ./internal/destinations/ ./internal/playlists/ ./internal/probe/ ./internal/scheduler/ ./internal/streams/ ./internal/youtube/
+            args: ""
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -25,27 +52,36 @@ jobs:
         uses: actions/setup-go@v5
         with:
           go-version: "1.27.5"
-          cache: false
+          # Cache modul + build cache; kunci dari go.sum.
+          cache: true
+          cache-dependency-path: go.sum
 
-      # ffmpeg untuk tes integrasi engine (desain §10).
-      - name: Install ffmpeg
+      # ffmpeg untuk tes integrasi engine; runner ubuntu-latest
+      # sudah membawanya, apt hanya cadangan bila tidak ada.
+      - name: ffmpeg
         run: |
-          sudo apt-get update
-          sudo apt-get install -y ffmpeg
-          ffmpeg -version | head -n 1
+          if command -v ffmpeg >/dev/null; then
+            ffmpeg -version | head -n 1
+          else
+            sudo apt-get update
+            sudo apt-get install -y ffmpeg
+          fi
 
       - name: Go vet
+        if: matrix.shard == 'lainnya'
         run: go vet ./...
 
       - name: Go test
-        run: go test ./...
+        run: go test ${{ matrix.args }} ${{ matrix.packages }}
 
       - name: Setup Node
+        if: matrix.shard == 'lainnya'
         uses: actions/setup-node@v4
         with:
           node-version: "22"
 
       - name: JS syntax + test
+        if: matrix.shard == 'lainnya'
         run: |
           node --check internal/web/static/aset.js
           node --check internal/web/static/playlist.js
@@ -56,19 +92,18 @@ jobs:
           node --test internal/web/aset_js_test.mjs internal/web/playlist_js_test.mjs internal/web/live_js_test.mjs internal/web/jadwal_js_test.mjs internal/web/shell_js_test.mjs
 
       - name: Build linux/amd64
+        if: matrix.shard == 'lainnya'
         env:
           CGO_ENABLED: "0"
           GOOS: linux
           GOARCH: amd64
         run: go build -trimpath -ldflags "-s -w" -o dist/gowanstream-linux-amd64 ./cmd/gowanstream
 
-  image:
+  # Scan jalan paralel dengan tes; push tetap digerbang tes+scan
+  # hijau lewat job image-push di bawah.
+  image-scan:
     name: Image linux/amd64 + Trivy
-    needs: test
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      packages: write
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -80,7 +115,7 @@ jobs:
       - name: Setup Buildx
         uses: docker/setup-buildx-action@v3
 
-      # Build satu arch + load lokal dulu untuk digerbang Trivy;
+      # Build satu arch + load lokal untuk digerbang Trivy;
       # image yang gagal scan tidak pernah ter-push.
       - name: Build image (amd64, untuk scan)
         uses: docker/build-push-action@v6
@@ -104,10 +139,28 @@ jobs:
           severity: HIGH,CRITICAL
           ignore-unfixed: true
 
-      # Push hanya dari main, tidak pernah dari PR (fork PR juga tidak
-      # punya token packages:write). Rilis tag ditangani release.yml.
+  # Push hanya dari main sesudah tes + scan hijau, tidak pernah
+  # dari PR. Rilis tag ditangani release.yml.
+  image-push:
+    name: Push image linux/amd64
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [test, image-scan]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Short commit
+        id: vars
+        run: echo "commit=$(git rev-parse --short=7 HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Setup Buildx
+        uses: docker/setup-buildx-action@v3
+
       - name: Login GHCR
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: docker/login-action@v3
         with:
           registry: ghcr.io
@@ -115,7 +168,6 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Build + push linux/amd64
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: docker/build-push-action@v6
         with:
           context: .
