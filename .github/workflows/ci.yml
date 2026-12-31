@@ -1,26 +1,76 @@
 name: CI
 
+# Satu workflow untuk CI dan rilis. Push main = satu run:
+# tes shard + vet + JS, image build + Trivy paralel, binary
+# linux/amd64 dibangun sekali. Bila commit itu bump versi rilis
+# (Version di cmd/gowanstream/main.go berubah ke X.Y.Z tanpa
+# -dev dan CHANGELOG.md punya bagian "## vX.Y.Z"), run yang sama
+# membuat tag vX.Y.Z, GitHub Release (binary + SHA256SUMS dari
+# artifact run ini), dan push image :X.Y.Z + latest dari image
+# yang sudah discan Trivy. Tanpa build ulang, tanpa tes ulang.
+# Push biasa tanpa bump: CI saja + image sha-xxxxxxx + latest.
+#
+# Cara rilis: ubah Version ke "X.Y.Z" (tanpa -dev), tambah
+# bagian "## vX.Y.Z" di CHANGELOG.md, push main sekali. Sesudah
+# rilis, commit kerja berikutnya kembalikan Version ke
+# "X.Y.(Z+1)-dev" supaya push biasa tidak memicu rilis lagi.
+
 on:
   push:
     branches: [main]
   pull_request:
 
-# Default paling sempit; job image menambah packages:write sendiri.
+# Default paling sempit; job push/rilis menambah izin sendiri.
 permissions:
   contents: read
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # Run rilis tidak boleh dibatalkan push berikutnya.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # Deteksi bump versi rilis dari diff commit ini saja.
+  versi:
+    name: Deteksi versi rilis
+    runs-on: ubuntu-latest
+    outputs:
+      release: ${{ steps.cek.outputs.release }}
+      version: ${{ steps.cek.outputs.version }}
+      commit: ${{ steps.cek.outputs.commit }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - name: Cek bump versi
+        id: cek
+        run: |
+          commit="$(git rev-parse --short=7 HEAD)"
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+          version="$(sed -n 's/.*Version = "\([^"]*\)".*/\1/p' cmd/gowanstream/main.go | head -n 1)"
+          echo "Version sekarang: $version"
+          release=false
+          if [ "${{ github.event_name }}" = "push" ] \
+             && echo "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' \
+             && git diff HEAD^ HEAD -- cmd/gowanstream/main.go | grep -q "^+.*Version = \"$version\"" \
+             && grep -q "^## v$version" CHANGELOG.md; then
+            release=true
+          fi
+          echo "release=$release" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Rilis: $release"
+
   # Tes dipecah 5 shard paralel antar runner: paket terlama
   # (web, engine+scheduler) tidak lagi menunggu paket lain.
   # Port tes semua dinamis (127.0.0.1:0) dan file di t.TempDir,
-  # jadi shard aman jalan bersamaan. Vet+JS+build ikut shard
-  # "lainnya" yang paling ringan.
+  # jadi shard aman jalan bersamaan. Vet+JS+binary ikut shard
+  # "lainnya" yang paling ringan; binary dibangun sekali di sini
+  # dan dipakai apa adanya oleh job rilis.
   test:
     name: Test (${{ matrix.shard }})
+    needs: versi
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -95,32 +145,52 @@ jobs:
           node --check internal/web/static/shell.js
           node --test internal/web/aset_js_test.mjs internal/web/playlist_js_test.mjs internal/web/live_js_test.mjs internal/web/jadwal_js_test.mjs internal/web/shell_js_test.mjs
 
-      - name: Build linux/amd64
+      # Binary satu-satunya, dibangun sekali. Saat rilis namanya
+      # gowanstream-vX.Y.Z-linux-amd64 dan versinya X.Y.Z; push
+      # biasa dev-<commit>. Artifact dipakai job rilis apa adanya.
+      - name: Build binary linux/amd64
         if: matrix.shard == 'lainnya'
         env:
           CGO_ENABLED: "0"
           GOOS: linux
           GOARCH: amd64
-        run: go build -trimpath -ldflags "-s -w" -o dist/gowanstream-linux-amd64 ./cmd/gowanstream
+        run: |
+          if [ "${{ needs.versi.outputs.release }}" = "true" ]; then
+            version="${{ needs.versi.outputs.version }}"
+            name="gowanstream-v${version}-linux-amd64"
+          else
+            version="dev-${{ needs.versi.outputs.commit }}"
+            name="gowanstream-linux-amd64"
+          fi
+          mkdir -p dist
+          go build -trimpath \
+            -ldflags "-s -w -X main.Version=${version} -X main.Commit=${{ needs.versi.outputs.commit }}" \
+            -o "dist/$name" ./cmd/gowanstream
+          ls -l dist
 
-  # Scan jalan paralel dengan tes; push tetap digerbang tes+scan
-  # hijau lewat job image-push di bawah.
+      - name: Upload binary artifact
+        if: matrix.shard == 'lainnya' && github.event_name == 'push'
+        uses: actions/upload-artifact@v4
+        with:
+          name: binary-linux-amd64
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 1
+
+  # Build + scan jalan paralel dengan tes. Image hasil scan
+  # disimpan sebagai artifact; job push memuat image yang sama
+  # persis, tidak membangun ulang.
   image-scan:
     name: Image linux/amd64 + Trivy
+    needs: versi
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Short commit
-        id: vars
-        run: echo "commit=$(git rev-parse --short=7 HEAD)" >> "$GITHUB_OUTPUT"
-
       - name: Setup Buildx
         uses: docker/setup-buildx-action@v3
 
-      # Build satu arch + load lokal untuk digerbang Trivy;
-      # image yang gagal scan tidak pernah ter-push.
       - name: Build image (amd64, untuk scan)
         uses: docker/build-push-action@v6
         with:
@@ -129,11 +199,12 @@ jobs:
           load: true
           tags: gowanstream:scan
           build-args: |
-            VERSION=dev-${{ steps.vars.outputs.commit }}
-            COMMIT=${{ steps.vars.outputs.commit }}
+            VERSION=${{ needs.versi.outputs.release == 'true' && needs.versi.outputs.version || format('dev-{0}', needs.versi.outputs.commit) }}
+            COMMIT=${{ needs.versi.outputs.commit }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
+      # Gerbang: image yang gagal scan tidak pernah ter-push.
       - name: Trivy scan (HIGH/CRITICAL yang ada fix)
         uses: aquasecurity/trivy-action@v0.36.0
         with:
@@ -143,26 +214,38 @@ jobs:
           severity: HIGH,CRITICAL
           ignore-unfixed: true
 
-  # Push hanya dari main sesudah tes + scan hijau, tidak pernah
-  # dari PR. Rilis tag ditangani release.yml.
+      - name: Simpan image hasil scan
+        if: github.event_name == 'push'
+        run: docker save gowanstream:scan | gzip > image.tar.gz && ls -lh image.tar.gz
+
+      - name: Upload image artifact
+        if: github.event_name == 'push'
+        uses: actions/upload-artifact@v4
+        with:
+          name: image-linux-amd64
+          path: image.tar.gz
+          if-no-files-found: error
+          retention-days: 1
+
+  # Push image yang sudah discan, hanya dari main sesudah tes +
+  # scan hijau, tidak pernah dari PR. Tanpa build ulang: muat
+  # artifact, beri tag, push.
   image-push:
     name: Push image linux/amd64
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [test, image-scan]
+    needs: [versi, test, image-scan]
     runs-on: ubuntu-latest
     permissions:
       contents: read
       packages: write
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - name: Download image artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: image-linux-amd64
 
-      - name: Short commit
-        id: vars
-        run: echo "commit=$(git rev-parse --short=7 HEAD)" >> "$GITHUB_OUTPUT"
-
-      - name: Setup Buildx
-        uses: docker/setup-buildx-action@v3
+      - name: Muat image hasil scan
+        run: gunzip -c image.tar.gz | docker load
 
       - name: Login GHCR
         uses: docker/login-action@v3
@@ -171,17 +254,61 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Build + push linux/amd64
-        uses: docker/build-push-action@v6
+      - name: Tag + push
+        run: |
+          docker tag gowanstream:scan ghcr.io/awanservers/gowanstream:latest
+          docker tag gowanstream:scan "ghcr.io/awanservers/gowanstream:sha-${{ needs.versi.outputs.commit }}"
+          docker push ghcr.io/awanservers/gowanstream:latest
+          docker push "ghcr.io/awanservers/gowanstream:sha-${{ needs.versi.outputs.commit }}"
+          if [ "${{ needs.versi.outputs.release }}" = "true" ]; then
+            docker tag gowanstream:scan "ghcr.io/awanservers/gowanstream:${{ needs.versi.outputs.version }}"
+            docker push "ghcr.io/awanservers/gowanstream:${{ needs.versi.outputs.version }}"
+          fi
+
+  # Rilis dari run yang sama: tag + GitHub Release dari binary
+  # artifact run ini. Hanya saat bump versi terdeteksi.
+  release:
+    name: Rilis v${{ needs.versi.outputs.version }}
+    if: needs.versi.outputs.release == 'true'
+    needs: [versi, test, image-push]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Download binary artifact
+        uses: actions/download-artifact@v4
         with:
-          context: .
-          platforms: linux/amd64
-          push: true
-          tags: |
-            ghcr.io/awanservers/gowanstream:latest
-            ghcr.io/awanservers/gowanstream:sha-${{ steps.vars.outputs.commit }}
-          build-args: |
-            VERSION=dev-${{ steps.vars.outputs.commit }}
-            COMMIT=${{ steps.vars.outputs.commit }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          name: binary-linux-amd64
+          path: dist
+
+      - name: Tag + checksums + notes + release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          tag="v${{ needs.versi.outputs.version }}"
+          cd dist
+          sha256sum gowanstream-* > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          cd ..
+
+          # Notes dari CHANGELOG.md bagian "## vX.Y.Z".
+          awk -v tag="## $tag" '
+            $0 == tag || index($0, tag " ") == 1 || index($0, tag " -") == 1 { found=1; next }
+            found && /^## / { exit }
+            found { print }
+          ' CHANGELOG.md > /tmp/notes.md
+
+          # Idempotent: rerun tidak gagal, aset diperbarui.
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Release $tag sudah ada, memperbarui aset ..."
+            gh release upload "$tag" dist/gowanstream-* dist/SHA256SUMS.txt --clobber
+          else
+            gh release create "$tag" \
+              --target "$GITHUB_SHA" \
+              --title "GoWanStream $tag" \
+              --notes-file /tmp/notes.md \
+              dist/gowanstream-* dist/SHA256SUMS.txt
+          fi

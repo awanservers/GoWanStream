@@ -259,6 +259,18 @@ Zona waktu dan batas upload diatur di menu Pengaturan (bukan env).
   jalan tetap satu tujuan satu live, jadwal lain dilewati dan tercatat
   di Riwayat).
 
+## Rilis (pengembang)
+
+Satu workflow (`.github/workflows/ci.yml`) untuk CI dan rilis.
+Push `main` menjalankan tes, scan Trivy, dan build binary+image
+sekali. Untuk merilis: ubah `Version` di `cmd/gowanstream/main.go`
+ke `X.Y.Z` (tanpa `-dev`), tambah bagian `## vX.Y.Z` di
+`CHANGELOG.md`, lalu push `main` sekali — run yang sama membuat
+tag `vX.Y.Z`, GitHub Release, dan image `:<versi>` + `latest`.
+Push biasa tanpa bump versi hanya CI + image `sha-<commit>`.
+Sesudah rilis, kembalikan `Version` ke `X.Y.(Z+1)-dev` pada commit
+kerja berikutnya.
+
 ## Docs
 
 - Perubahan per versi: `CHANGELOG.md`
