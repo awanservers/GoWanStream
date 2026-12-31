@@ -1131,8 +1131,10 @@ textarea:focus { outline: 2px solid var(--accent); border-color: transparent; }
   padding: var(--space-4); background: var(--inner); min-width: 0;
 }
 .picker-title { margin: 0 0 var(--space-3-5); font-size: var(--text-md); color: var(--white); }
-.picker-tools { display: flex; flex-direction: column; gap: var(--space-2-5); margin-bottom: var(--space-3); }
-.picker-tools select, .picker-tools input[type="text"] { width: 100%; }
+.picker-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2-5); margin-bottom: var(--space-3); }
+.picker-tools select { flex: 1 1 180px; min-width: 0; }
+.picker-tools input[type="text"] { flex: 2 1 220px; min-width: 0; }
+.picker-tools .check { flex: 0 0 auto; min-height: var(--control-h); white-space: nowrap; }
 .picker-list {
   list-style: none; margin: 0; padding: 0;
   max-height: 320px; overflow: auto;

@@ -2553,3 +2553,9 @@ static bersih. Grep nama panel acuan seluruh repo kecuali
   -60%), shard terlama web 132 / engine-lifecycle 129, scan
   paralel 76, push 27. Release berikutnya tanpa tes ulang
   230 dtk, tinggal verify-ci + binary/image paralel.
+- CI kedua (cache hangat, ffmpeg tanpa apt-get update) run
+  52993771429 = 151 dtk success, shard terlama engine-muxing
+  104. Ledger ini lokal, ikut push berikutnya.
+
+## Rilis v0.6.8 (2026-12-31)
+- Picker satu baris 48f6c1e, tes web hijau. Bump 0.6.8-dev + CHANGELOG v0.6.8.

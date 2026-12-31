@@ -3,6 +3,16 @@
 Semua perubahan penting GoWanStream dicatat di sini. Bagian per versi
 (`## vX.Y.Z`) dipakai workflow rilis sebagai GitHub Release notes.
 
+## v0.6.8
+
+- Picker Video/Audio Playlist: filter folder, cari, dan Pilih
+  Semua kini satu baris sejajar, tidak lagi bertumpuk tiga
+  baris penuh.
+- CI jauh lebih cepat: cache Go dinyalakan, tes dipecah 5
+  shard paralel, scan image paralel, dan Release tidak
+  mengulang tes commit yang sudah hijau di CI (verify-ci).
+  CI terukur 415 detik menjadi 151 detik.
+
 ## v0.6.7
 
 - Popover bantuan (?) tidak lagi meluber: posisinya dihitung
