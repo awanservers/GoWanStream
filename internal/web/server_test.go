@@ -482,13 +482,13 @@ func TestHeaderKeamanan(t *testing.T) {
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("GET /static/app.css = %d", resp.StatusCode)
 	}
+	// Satu aksen biru + semantic status saja (token :root).
 	for _, warna := range []string{
 		"#0E1622", "#141E2C", "#1A2637", "#2A3A52", "#2B3A4F",
-		"#2E9BFF", "#F43F3F", "#22C55E", "#5B5BD6", "#F05252",
-		"#F59E0B", "#8B5CF6", "#FFC531", "#EC1C6B", "#8CA0B8",
+		"#2E9BFF", "#22C55E", "#F05252", "#F59E0B", "#8CA0B8",
 	} {
 		if !strings.Contains(body, warna) {
-			t.Errorf("CSS tidak memuat warna panel acuan %s", warna)
+			t.Errorf("CSS tidak memuat token warna %s", warna)
 		}
 	}
 	if n := strings.Count(body, "box-shadow"); n != 1 {

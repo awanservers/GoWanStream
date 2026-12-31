@@ -3,6 +3,43 @@
 Semua perubahan penting GoWanStream dicatat di sini. Bagian per versi
 (`## vX.Y.Z`) dipakai workflow rilis sebagai GitHub Release notes.
 
+## v0.6.6
+
+- Warna panel disatukan jadi satu aksen biru di tema dark slate,
+  tidak lagi berganti warna per menu/jenis file/koleksi: aksen
+  terang untuk tautan/fokus/logo/teks di latar gelap, isian
+  tombol utama dan tab aktif biru lebih dalam dan teks menu
+  aktif (sidebar + bottom-nav HP) biru lebih terang supaya
+  semuanya memenuhi kontras WCAG AA, hover isian digelapkan
+  (kontras naik, bukan turun). Warna lain hanya semantic
+  status: hijau jalan/sukses/ready, merah stop/LIVE/error,
+  oranye peringatan/paused/proses/dipakai-terkunci (badge
+  DIGUNAKAN/SEDANG DIPAKAI/TERKUNCI satu rupa oranye, BELUM
+  READY dan Belum disimpan oranye, kotak peringatan oranye,
+  error sungguhan tetap merah); badge disk beranda ikut status
+  (NORMAL hijau, WASPADA oranye, PENUH merah), badge LIVE satu
+  rupa di sesi/jadwal/beranda, Start/Stop solid hijau/merah
+  lebih dalam berteks putih AA. Badge jenis file, koleksi,
+  platform, dan tag netral slate; toolbar Aset satu tombol
+  utama biru (UPLOAD), GDRIVE dan Folder Baru slate netral.
+  Garis aksen kiri warna-warni pada kartu/baris dihapus.
+- Halaman login dan setup awal kini dark theme memakai token
+  panel yang sama (latar, kartu, dan input gelap slate), bukan
+  lagi kartu putih di atas gradasi terang. Pesan error/sukses
+  tetap tint gelap yang terbaca, dan semua teksnya memenuhi
+  kontras WCAG AA, termasuk hover tombol login yang digelapkan
+  (bukan diterangkan).
+- Ukuran komponen disatukan satu tangga token: tombol, input,
+  select, kotak cari, dan grup ikon tampilan (grid/list/detail)
+  sama-sama 48px sehingga toolbar Aset (GDRIVE, Folder Baru,
+  UPLOAD, grup ikon) satu baris sama tinggi sejajar; tombol
+  kecil, pagination, dan tombol ikon 40px; tab dan chip 44px;
+  badge 26px. Target sentuh kontrol, tautan kepala seksi, dan
+  item notifikasi di HP minimal 40px (tautan inline di dalam
+  paragraf tetap mengikuti teks); radius memakai token (82
+  deklarasi, lingkaran 50% tetap) dan ukuran ikon satu tangga
+  token 18/20/22/26/30/34/40px (logo 44/36px).
+
 ## v0.6.5
 
 - Warna panel disatukan jadi token semantic di `:root`: hijau

@@ -143,7 +143,7 @@ func warningsHash(warnings []string) string {
 func statusLabel(status engine.Status) (label, class string) {
 	switch status {
 	case engine.StatusLive:
-		return "LIVE", "badge-ready"
+		return "LIVE", "badge-live"
 	case engine.StatusStarting:
 		return "Memulai…", "badge-proses"
 	case engine.StatusRetrying:

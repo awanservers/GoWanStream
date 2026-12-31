@@ -2180,3 +2180,225 @@ Repo lokal saja; TANPA repo GitHub/push/rilis/deploy (Task 12).
   node --check 6 berkas. CHANGELOG Belum rilis. Commit lokal
   saja, tanpa push/rilis/deploy; screenshot menunggu penilaian
   user sebelum rilis.
+
+## Rilis v0.6.5 — warna semantic (2026-12-31)
+- ✅ Bump versi default 0.6.5-dev + CHANGELOG v0.6.5, commit lokal
+  c1e919a di atas 49a811d. Tes akhir lokal gofmt/vet bersih,
+  go test ./... -count=1 13 paket hijau 0 FAIL 0 SKIP, JS 24/24,
+  grep nama panel acuan 0. Push main satu commit dde3732 (39 berkas
+  termasuk 32 screenshot warna sebelum/sesudah + ledger, CI sekali),
+  CI hijau run 52906824518 durasi ±397 dtk, tag v0.6.5, Release hijau
+  run 52907699905 durasi ±385 dtk: binary linux/amd64 16.429.216 B +
+  SHA256SUMS.txt, image ghcr.io/awanservers/gowanstream:0.6.5 = latest
+  linux/amd64 saja (+ attestation) digest sama sha256:25cb3b95…
+  terverifikasi anonim. Deploy QA oleh parent.
+
+## Login dark + QA ukuran komponen (2026-12-31, perintah user)
+- Screenshot sebelum ukuran-sebelum-{login,beranda,aset,live}-
+  {desktop,hp}.png (1440x900 + 390x844, server lokal data temp
+  seed 3 aset/1 folder/1 stream, login dengan alert error,
+  overflowX 0 semua). Terukur sebelum: toolbar Aset desktop
+  search/select/view-toggle 48px top 283, tombol GDRIVE/Folder
+  Baru/UPLOAD 46px top 284 (grup ikon 2px lebih tinggi, tidak
+  sejajar); btn-sm/pagination/summary 38, view-btn 40x38,
+  icon-btn 34x34, aset-check 22x22, notif 42, profil HP 38,
+  pill-tab HP 40, tab underline 47,8, badge 28,6 radius 5,
+  tombol radius 9 vs input 8 vs kartu 14/16 campur, login
+  input/tombol 60 kartu putih radius 10 di gradasi terang.
+- Login/setup dark token panel sama: latar --bg, kartu --card
+  border --border radius-lg, input --input/--border-2, teks
+  --text/--muted, tombol --blue-deep, token --auth-* dihapus
+  bersih. Alert tint gelap tetap (coral/green 16% + --card).
+  Kontras AA terhitung: text/card 12,95:1, white/card 15,26:1,
+  muted/card 5,69:1, placeholder muted/input 4,69:1,
+  text/input 10,67:1, tautan blue/card 5,27:1, putih/blue-deep
+  4,95:1, alert error 5,68:1, alert ok 5,05:1 (wordmark merah
+  4,09:1 teks besar 28px tebal, lolos AA teks besar 3:1).
+- Token ukuran :root satu tangga: --control-h 48 (tombol/
+  input/select/search/view-toggle/login), --control-h-sm 40
+  (btn-sm/pagination/summary/icon-btn/order-btn/aset-check/
+  view-btn dalam toggle/bulk select/check label), --tab-h 44
+  (pill-tab/tab underline/chip/choice/notif/modal-x/profil HP/
+  bottom-nav), --badge-h 26, --count-h 20, --nav-h 52,
+  --icon 18/--icon-lg 22/--icon-box 48, padding kontrol
+  --btn-pad-x/--btn-sm-pad-x/--input-pad-x, radius
+  xs6/sm8/md12/lg16/pill (83 deklarasi border-radius token
+  + 9 lingkaran 50%, sisa px di luar :root 0), --card-pad 24/
+  --card-pad-compact 16. View-toggle luar persis 48 padding 3px
+  isi 44x40 (varian teks Live Grid/List sama), toolbar desktop
+  satu baris top sama; HP toolbar membungkus per baris, tiap
+  baris 48 sejajar. Pill status/jam HP non-interaktif tetap
+  rapat (bukan target sentuh).
+- Screenshot sesudah ukuran-sesudah-* menu sama: overflowX 0
+  semua desktop+HP, dinilai mata login desktop/HP (dark,
+  alert terbaca), aset desktop/HP (toolbar sejajar), live
+  desktop (Grid/List toggle sejajar tombol). Terukur sesudah:
+  toolbar Aset desktop semua 48 top 279; btn/input/select/
+  search/login 48, btn-sm/pagination/icon-btn/view-btn/
+  aset-check 40, pill-tab/tab underline/notif/profil HP 44,
+  badge 26, modal manual chip/choice min 44 (choice 69,8
+  desktop/88,4 HP dua baris teks), modal-x 44, select/input
+  modal 48. Tinggi halaman: beranda 1172->1184 desktop,
+  1838->1832 HP; aset 997->993 / 1291->1289; live 1070->1069 /
+  1541->1553 (target sentuh lebih besar).
+- Tes regresi baru TestUkuranKomponenTokenDanLoginDark mengunci
+  token, tinggi toolbar/toggle, login dark, hilangnya token
+  auth terang + ukuran lama 46/38/34/32, radius token saja;
+  ekspektasi lama nav publik/alert disesuaikan.
+- Tes: gofmt bersih, go vet ./... bersih, go test ./...
+  -count=1 13 paket 342 PASS 0 FAIL 0 SKIP (341 lama + 1 baru;
+  putaran pertama 1 FAIL TestHeaderKeamanan box-shadow kartu
+  login hilang, bayangan elevasi kartu dikembalikan, hijau),
+  JS node --test 24/24 + node --check 6 berkas. Grep nama panel
+  acuan seluruh repo kecuali .git bersih 0. CHANGELOG Belum
+  rilis. Commit lokal saja, tanpa push/rilis/deploy; screenshot
+  menunggu penilaian user sebelum rilis.
+
+## Fixer minor reviewer ukuran/login (2026-12-31)
+- Reviewer 0 mayor 4 minor di atas ce9d054, semua dibereskan:
+  (1) .section-head a + .notif-item min-height --control-h-sm
+  40px (tautan inline paragraf tidak diubah), klaim target
+  sentuh CHANGELOG dilunakkan seperlunya. (2) Ikon literal CSS
+  .head-icon 30/25 + .folder-icon HP 26 jadi token tangga baru
+  --icon-md 20/--icon-xl 26/--icon-2xl 30/--icon-3xl 34/
+  --icon-display 40 (+ --logo 44/--logo-sm 36); ikon template
+  yang tadinya hanya atribut inline (sec/stat/tile/empty/
+  folder kartu+breadcrumb/thumb audio/lonceng/chevron/keluar/
+  logo) kini ditimpa token CSS, atribut di luar tangga
+  16/17/19 dirapikan ke 18 (render btn/search memang sudah 18,
+  lonceng 19->18, head-icon HP 25->26). (3) Input login
+  padding-x var(--input-pad-x) 14px (dari 16); hover .btn-auth
+  filter none + digelapkan color-mix blue-deep 88% + hitam,
+  kontras putih 4,95:1 -> 5,95:1 (brightness .btn:hover lama
+  menurunkannya ke 4,21:1 di bawah AA). (4) Hitungan radius
+  dibetulkan di progress + CHANGELOG: 83 deklarasi token +
+  9 lingkaran 50% (bukan 90 token).
+- Tes regresi TestUkuranKomponenTokenDanLoginDark diperluas:
+  token ikon, target sentuh, padding/hover login, hitungan
+  radius 83+9, atribut svg template wajib tangga
+  18/20/22/26/34/40 (+logo 44).
+- Screenshot ulang ukuran-sesudah-{login,beranda}-{desktop,hp}
+  (server lokal seed sama, dinilai mata bersih): overflowX 0
+  semua, section-head a terlihat 40, notif-item pendek 40,
+  head-icon 30 desktop/26 HP, input login pad 0 14px tinggi
+  48, hover btn-auth terukur rgb(26,99,186) filter none.
+  Tinggi beranda 1184->1193 desktop, 1832->1841 HP (kepala
+  seksi 40px).
+- Tes: gofmt bersih, go vet ./... bersih, go test ./...
+  -count=1 13 paket 342 PASS 0 FAIL 0 SKIP, JS node --test
+  24/24 + node --check 6 berkas. Grep nama panel acuan seluruh
+  repo kecuali .git bersih 0. CHANGELOG Belum rilis diperbarui.
+  Commit lokal saja, tanpa push/rilis/deploy.
+
+## Satu aksen biru (2026-12-31)
+- Pilihan user: tema dark slate, SATU aksen biru (--accent =
+  --blue) untuk tombol utama/menu aktif/tab aktif/link/fokus/
+  logo; warna lain hanya semantic status (hijau jalan/sukses/
+  ready, merah stop/LIVE/error/keluar-danger, oranye
+  peringatan/paused/proses); badge jenis/koleksi/platform/tag
+  netral slate.
+- Dihapus bersih: body.accent-* per menu (+ field AccentKey Go
+  + kelas body), nav/bottom-nav aktif warna-warni, tab aset
+  video/audio/gambar + pill koleksi muxing/judul/thumbnail +
+  --kind per jenis (picker/checkbox/view-btn/fokus/dropzone/
+  upload-bar semua biru), kelas btn-indigo/btn-pink/btn-yellow/
+  btn-coral/btn-gdrive/btn-upload/btn-tint-amber/btn-tint-green
+  dan tint-green/indigo/orange/purple/pink/yellow (pemakaian
+  template dipetakan: aksi utama biru .btn, Start hijau dan
+  Stop merah tetap, tint ikon biru kecuali LIVE/gagal coral,
+  Kelola slate netral). Toolbar Aset: UPLOAD satu tombol utama
+  biru, GDRIVE + Folder Baru slate netral (modal import tetap
+  tombol utama biru). Logo mark biru + wordmark biru/putih,
+  favicon biru, tz-label muted, avatar profil blue-deep,
+  folder icon biru muda redup, badge platform/YouTube/tag
+  slate, halaman publik biru (bukan teal). Border-left
+  warna-warni playlist/koleksi/info-box/jadwal/riwayat/baris
+  live/aset-list dihapus (border netral biasa, anti-slop);
+  sisa border-left hanya indikator menu aktif sidebar biru +
+  rename-ext none.
+- Token :root dihapus nol pemakaian: --indigo, --purple,
+  --yellow, --pink, --red (digabung ke --coral), --indigo-soft,
+  --teal. Hex/rgba di luar :root tetap 0.
+- Tes regresi baru TestSatuAksenBiru melarang token/kelas
+  pelangi + aksen per menu/jenis/koleksi + border-left
+  warna-warni, mengunci hierarki toolbar Aset dan favicon
+  biru; ekspektasi lama warna di TestWarnaSemanticTokenSaja,
+  TestHeaderKeamanan, TestUIPanelShellDanHalaman disesuaikan.
+- Screenshot 16 berkas docs/screenshots/aksen-sesudah-*
+  (beranda/aset/playlist/live/youtube-api/pengaturan/login/
+  publik-about, desktop 1440 + HP 390, server lokal data
+  contoh): overflowX 0 semua, dinilai mata bersih (menu/tab
+  aktif biru semua halaman, Start hijau/Stop merah, badge
+  MEMPROSES oranye, platform slate, bottom-nav HP biru).
+- Tes: gofmt bersih, go vet ./... bersih, go test ./...
+  -count=1 13 paket 343 PASS 0 FAIL 0 SKIP (342 lama + 1 baru;
+  putaran pertama 1 FAIL TestHeaderKeamanan masih mengunci hex
+  pelangi lama, disesuaikan), JS node --test 24/24 +
+  node --check 6 berkas. Grep nama panel acuan seluruh repo
+  kecuali .git bersih 0. CHANGELOG Belum rilis. Commit lokal
+  saja, tanpa push/rilis/deploy; screenshot menunggu penilaian
+  user sebelum rilis.
+
+## Fixer reviewer satu aksen biru (2026-12-31)
+- Mayor 1 kontras: isian tombol utama + tab aktif (pill) kini
+  --blue-deep (putih 4,95:1, dari --blue 2,90:1), aksen terang
+  tetap teks/ikon/tautan/fokus di latar gelap; menu aktif/hover
+  sidebar + bottom-nav HP + view-btn teks --blue-soft #5EB2FF
+  di slate-btn 5,10:1 (dari 3,98:1); hover isian solid
+  (utama/tab/Start/Stop/login) digelapkan color-mix 88% + hitam
+  sehingga kontras naik, bukan brightness. Sekalian pill tab
+  nonaktif text-2 di slate-btn (muted 4,30:1 di bawah AA),
+  checkbox aset tercentang blue-deep, teks coral kecil
+  (badge-belum/btn-danger/profil-keluar/icon-danger/notices/
+  upload-error) coral-soft, badge notif + badge LIVE overlay
+  coral-deep.
+- Mayor 2 badge disk beranda ikut status: DiskClass baru
+  NORMAL badge-normal hijau, WASPADA badge-proses oranye,
+  PENUH badge-belum merah; tes baru
+  TestBerandaBadgeDiskIkutStatus membuktikan ketiganya.
+- Mayor 3 peringatan/proses oranye: warn-box (border/bg/judul
+  orange-soft), confirm-check (+ accent checkbox oranye),
+  asset-reason oranye; error sungguhan tetap merah lewat
+  asset-reason-error coral-soft (gagal live, stream key tak
+  terbaca).
+- Minor: dipakai/terkunci satu rupa oranye .badge-used
+  (DIGUNAKAN + SEDANG DIPAKAI picker) dan badge-locked oranye
+  opak di atas thumbnail + border kartu is-used oranye; Belum
+  disimpan + BELUM READY badge-proses oranye; jadwal Live
+  label LIVE + badge-live sama persis rupa LIVE sesi/beranda
+  (hitam + titik coral + putih, ::before; dot-red dan override
+  is-live badge-ready dihapus, hitungan radius kini 82 token +
+  8 lingkaran); Start --green-deep #15803D putih 5,02:1, Stop
+  --coral-deep #C93B3B putih 5,03:1, hover digelapkan; kelas
+  mati template dihapus bersih menu-{{}}/kind-{{}}/info-{{}}
+  (+ sekeluarga pill-{{}}/tab-{{}}), ekspektasi ui_panel_test
+  pindah ke href+aria-current.
+- Tes TestSatuAksenBiru diperkuat: larang hsl/hsla/rgb/rgba di
+  CSS/template/JS dan named color dekoratif di nilai deklarasi
+  warna CSS (transparent/currentColor boleh), kunci semantic
+  per peran di CSS/template/Go/JS (warn/confirm/reason oranye,
+  error coral-soft, used oranye, disk mapping, BELUM READY
+  oranye, LIVE badge-live), kontras token utama terhitung
+  WCAG >= 4,5:1 termasuk hover 88%+hitam yang wajib naik.
+- Screenshot ulang 18 berkas docs/screenshots/aksen-sesudah-*
+  (beranda/aset/playlist/live/youtube-api/pengaturan/login/
+  publik-about + beranda-disk tab Aset & Disk, desktop 1440 +
+  HP 390, server lokal seed contoh): overflowX 0 semua,
+  dinilai mata bersih (menu aktif biru terang terbaca, tombol/
+  tab aktif biru dalam teks putih, DIGUNAKAN oranye, Belum
+  disimpan oranye, Start hijau dalam, badge disk NORMAL
+  hijau, bottom-nav HP biru terang). Terukur browser: nav
+  aktif rgb(94,178,255) di rgb(43,58,79), pill aktif/tombol
+  utama bg rgb(29,111,209) teks putih, Start rgb(21,128,61),
+  Stop rgb(201,59,59), DIGUNAKAN/Belum disimpan oranye
+  rgb(245,158,11). Catatan seed: file contoh MEMPROSES di
+  salinan seed kini langsung ditolak probe saat boot sehingga
+  screenshot Aset menampilkan pemberitahuan Upload ditolak,
+  bukan kartu MEMPROSES seperti sebelumnya.
+- Tes: gofmt bersih, go vet ./... bersih, go test ./...
+  -count=1 13 paket 344 PASS 0 FAIL 0 SKIP (343 lama + 1 baru
+  badge disk), JS node --test 24/24 + node --check 6 berkas.
+  Grep nama panel acuan seluruh repo kecuali .git bersih 0.
+  CHANGELOG Belum rilis diperbarui. Commit lokal saja, tanpa
+  push/rilis/deploy; H1 playlist "Aset" di luar scope tidak
+  disentuh.

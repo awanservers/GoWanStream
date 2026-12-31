@@ -1,7 +1,7 @@
 {{define "content"}}
 {{$a := .Aset}}
 <nav class="tabs tabs-underline" aria-label="Jenis aset">
-  {{range $a.Tabs}}<a href="/aset?jenis={{.Kind}}&urut={{$a.Sort}}&tampilan={{$a.View}}" class="tab tab-{{.Kind}}{{if .Active}} active{{end}}"{{if .Active}} aria-current="page"{{end}}>{{.Label}} <span class="tab-count">{{.Count}}</span></a>
+  {{range $a.Tabs}}<a href="/aset?jenis={{.Kind}}&urut={{$a.Sort}}&tampilan={{$a.View}}" class="tab{{if .Active}} active{{end}}"{{if .Active}} aria-current="page"{{end}}>{{.Label}} <span class="tab-count">{{.Count}}</span></a>
   {{end}}
 </nav>
 
@@ -41,12 +41,12 @@
 </section>
 {{end}}
 
-<div class="aset-toolbar kind-{{$a.Kind}}">
+<div class="aset-toolbar">
   <form method="get" action="/aset" class="aset-toolbar-left" id="aset-filter-form">
     <input type="hidden" name="jenis" value="{{$a.Kind}}">
     {{if $a.FolderFilter}}<input type="hidden" name="folder" value="{{$a.FolderFilter}}">{{end}}
     <input type="hidden" name="tampilan" value="{{$a.View}}">
-    <label class="search-box"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="text" name="cari" id="aset-cari" value="{{$a.Search}}" placeholder="Cari nama file…" aria-label="Cari nama file" data-auto-search></label>
+    <label class="search-box"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="text" name="cari" id="aset-cari" value="{{$a.Search}}" placeholder="Cari nama file…" aria-label="Cari nama file" data-auto-search></label>
     <select name="urut" id="aset-urut" aria-label="Urutkan daftar">
       <option value="terbaru"{{if eq $a.Sort "terbaru"}} selected{{end}}>Terbaru</option>
       <option value="terlama"{{if eq $a.Sort "terlama"}} selected{{end}}>Terlama</option>
@@ -55,9 +55,9 @@
     </select>
   </form>
   <div class="aset-toolbar-right">
-    <button type="button" class="btn btn-gdrive" data-open-import>GDRIVE</button>
+    <button type="button" class="btn btn-slate" data-open-import>GDRIVE</button>
     <button type="button" class="btn btn-slate" data-open-folder-baru>Folder Baru</button>
-    <button type="button" class="btn btn-upload" data-open-upload>UPLOAD</button>
+    <button type="button" class="btn" data-open-upload>UPLOAD</button>
     <nav class="view-toggle" aria-label="Tampilan daftar">
       <a class="view-btn{{if eq $a.View "grid"}} active{{end}}" data-view-link="grid" href="/aset?jenis={{$a.Kind}}{{if $a.FolderFilter}}&folder={{$a.FolderFilter}}{{end}}{{if $a.Search}}&cari={{$a.Search}}{{end}}&urut={{$a.Sort}}&tampilan=grid" title="Grid" aria-label="Tampilan grid"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg></a>
       <a class="view-btn{{if eq $a.View "list"}} active{{end}}" data-view-link="list" href="/aset?jenis={{$a.Kind}}{{if $a.FolderFilter}}&folder={{$a.FolderFilter}}{{end}}{{if $a.Search}}&cari={{$a.Search}}{{end}}&urut={{$a.Sort}}&tampilan=list" title="List" aria-label="Tampilan list"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></svg></a>
@@ -68,7 +68,7 @@
 
 {{if eq $a.Mode "root"}}
 {{if $a.Folders}}
-<div class="folder-grid kind-{{$a.Kind}}">
+<div class="folder-grid">
   {{range $a.Folders}}
   <div class="folder-card" data-drop-folder="{{.ID}}">
     <a class="folder-main" href="/aset?jenis={{$a.Kind}}&folder={{.ID}}&urut={{$a.Sort}}&tampilan={{$a.View}}">
@@ -79,13 +79,13 @@
       </span>
     </a>
     <span class="folder-hover">
-      <button type="button" class="icon-btn" data-rename-folder data-id="{{.ID}}" data-nama="{{.Name}}" title="Ganti nama folder" aria-label="Ganti nama folder {{.Name}}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 3a2.8 2.8 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5z"/></svg></button>
+      <button type="button" class="icon-btn" data-rename-folder data-id="{{.ID}}" data-nama="{{.Name}}" title="Ganti nama folder" aria-label="Ganti nama folder {{.Name}}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 3a2.8 2.8 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5z"/></svg></button>
       <form method="post" action="/aset/folder/{{.ID}}/hapus" data-confirm="Hapus folder “{{.Name}}”? Folder yang masih berisi file akan ditolak.">
         <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
         <input type="hidden" name="jenis" value="{{$a.Kind}}">
         <input type="hidden" name="urut" value="{{$a.Sort}}">
         <input type="hidden" name="tampilan" value="{{$a.View}}">
-        <button class="icon-btn icon-danger" type="submit" title="Hapus folder" aria-label="Hapus folder {{.Name}}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2m3 0-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg></button>
+        <button class="icon-btn icon-danger" type="submit" title="Hapus folder" aria-label="Hapus folder {{.Name}}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2m3 0-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg></button>
       </form>
     </span>
   </div>
@@ -127,7 +127,7 @@
 </form>
 
 {{if $a.Assets}}
-<div class="aset-collection view-{{$a.View}} kind-{{$a.Kind}}" id="aset-list">
+<div class="aset-collection view-{{$a.View}}" id="aset-list">
 {{template "aset-cards" .}}
 </div>
 {{if $a.HasMore}}<a class="btn btn-slate btn-block load-more" id="load-more" href="{{$a.MoreURL}}">Tampilkan Lebih Banyak <span class="load-more-count">({{$a.Shown}} dari {{$a.Total}})</span></a>{{end}}
@@ -139,7 +139,7 @@
 </div>
 {{end}}
 
-<dialog id="modal-upload" class="modal kind-{{$a.Kind}}">
+<dialog id="modal-upload" class="modal">
   <div class="modal-head"><h2>Upload {{$a.KindLabel}}</h2><button type="button" class="modal-x" data-close aria-label="Tutup">×</button></div>
   <div class="modal-body">
     <p class="hint modal-hint">Format: {{$a.FormatsText}}. Maksimal {{$a.MaxUploadText}} per file. Bisa banyak file sekaligus; kalau koneksi putus, seret file yang sama lagi dan upload dilanjutkan dari titik terakhir.</p>
@@ -159,11 +159,11 @@
   </div>
   <div class="modal-foot">
     <button type="button" class="btn btn-ghost" data-close>Batal</button>
-    <button type="button" class="btn btn-upload" id="mulai-upload">MULAI UPLOAD</button>
+    <button type="button" class="btn" id="mulai-upload">MULAI UPLOAD</button>
   </div>
 </dialog>
 
-<dialog id="modal-import" class="modal kind-{{$a.Kind}}">
+<dialog id="modal-import" class="modal">
   <form method="post" action="/aset/import">
     <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
     <input type="hidden" name="jenis" value="{{$a.Kind}}">
@@ -189,12 +189,12 @@
     </div>
     <div class="modal-foot">
       <button type="button" class="btn btn-ghost" data-close>Batal</button>
-      <button type="submit" class="btn btn-gdrive">Mulai Import</button>
+      <button type="submit" class="btn">Mulai Import</button>
     </div>
   </form>
 </dialog>
 
-<dialog id="modal-folder-baru" class="modal kind-{{$a.Kind}}">
+<dialog id="modal-folder-baru" class="modal">
   <form method="post" action="/aset/folder">
     <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
     <input type="hidden" name="jenis" value="{{$a.Kind}}">
@@ -209,12 +209,12 @@
     </div>
     <div class="modal-foot">
       <button type="button" class="btn btn-ghost" data-close>Batal</button>
-      <button type="submit" class="btn btn-upload">Buat Folder</button>
+      <button type="submit" class="btn">Buat Folder</button>
     </div>
   </form>
 </dialog>
 
-<dialog id="modal-folder-rename" class="modal kind-{{$a.Kind}}">
+<dialog id="modal-folder-rename" class="modal">
   <form method="post" id="folder-rename-form" action="">
     <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
     <input type="hidden" name="jenis" value="{{$a.Kind}}">
@@ -229,21 +229,21 @@
     </div>
     <div class="modal-foot">
       <button type="button" class="btn btn-ghost" data-close>Batal</button>
-      <button type="submit" class="btn btn-upload">Simpan</button>
+      <button type="submit" class="btn">Simpan</button>
     </div>
   </form>
 </dialog>
 
-<dialog id="modal-preview" class="modal modal-wide kind-{{$a.Kind}}">
+<dialog id="modal-preview" class="modal modal-wide">
   <div class="modal-head"><h2 id="preview-title">Preview</h2><button type="button" class="modal-x" data-close aria-label="Tutup">×</button></div>
   <div class="modal-body preview-body" id="preview-body"></div>
   <div class="modal-foot">
     <a class="btn btn-ghost" id="preview-download" href="#">Download</a>
-    <button type="button" class="btn btn-upload" data-close>Tutup</button>
+    <button type="button" class="btn" data-close>Tutup</button>
   </div>
 </dialog>
 
-<dialog id="modal-rename" class="modal kind-{{$a.Kind}}">
+<dialog id="modal-rename" class="modal">
   <form method="post" id="rename-form" action="">
     <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
     <input type="hidden" name="jenis" value="{{$a.Kind}}">
@@ -264,12 +264,12 @@
     </div>
     <div class="modal-foot">
       <button type="button" class="btn btn-ghost" data-close>Batal</button>
-      <button type="submit" class="btn btn-upload">Simpan</button>
+      <button type="submit" class="btn">Simpan</button>
     </div>
   </form>
 </dialog>
 
-<dialog id="modal-pindah" class="modal kind-{{$a.Kind}}">
+<dialog id="modal-pindah" class="modal">
   <form method="post" id="pindah-form" action="">
     <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
     <input type="hidden" name="jenis" value="{{$a.Kind}}">
@@ -290,7 +290,7 @@
     </div>
     <div class="modal-foot">
       <button type="button" class="btn btn-ghost" data-close>Batal</button>
-      <button type="submit" class="btn btn-upload">Pindah</button>
+      <button type="submit" class="btn">Pindah</button>
     </div>
   </form>
 </dialog>
@@ -320,10 +320,10 @@
       {{if .Reason}}<div class="asset-reason">{{.Reason}}</div>{{end}}
     </div>
     <div class="aset-actions">
-      <button type="button" class="btn btn-ghost btn-sm aset-act" data-preview data-id="{{.ID}}" data-nama="{{.Name}}" title="{{if eq $a.Kind "audio"}}Dengar{{else}}Lihat{{end}}" aria-label="{{if eq $a.Kind "audio"}}Dengar{{else}}Lihat{{end}} {{.Name}}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{{if eq $a.Kind "audio"}}<path d="M6 4l14 8-14 8z"/>{{else}}<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/>{{end}}</svg><span class="act-label">{{if eq $a.Kind "audio"}}Dengar{{else}}Lihat{{end}}</span></button>
-      <a class="btn btn-ghost btn-sm aset-act" href="/aset/{{.ID}}/file?unduh=1" title="Download" aria-label="Download {{.Name}}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4M4 19h16"/></svg><span class="act-label">Download</span></a>
-      <button type="button" class="btn btn-ghost btn-sm aset-act" data-rename-asset data-id="{{.ID}}" data-base="{{.BaseName}}" data-ext="{{.Ext}}"{{if .Used}} disabled title="Terkunci: sedang dipakai"{{else}} title="Ubah Nama"{{end}} aria-label="Ubah nama {{.Name}}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 3a2.8 2.8 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5z"/></svg><span class="act-label">Ubah Nama</span></button>
-      <button type="button" class="btn btn-ghost btn-sm aset-act" data-pindah-asset data-id="{{.ID}}" data-nama="{{.Name}}" data-folder-id="{{.FolderID}}"{{if .Used}} disabled title="Terkunci: sedang dipakai, tidak bisa dipindah"{{else}} title="Pindah folder"{{end}} aria-label="Pindah {{.Name}} ke folder"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span class="act-label">Pindah</span></button>
+      <button type="button" class="btn btn-ghost btn-sm aset-act" data-preview data-id="{{.ID}}" data-nama="{{.Name}}" title="{{if eq $a.Kind "audio"}}Dengar{{else}}Lihat{{end}}" aria-label="{{if eq $a.Kind "audio"}}Dengar{{else}}Lihat{{end}} {{.Name}}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{{if eq $a.Kind "audio"}}<path d="M6 4l14 8-14 8z"/>{{else}}<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/>{{end}}</svg><span class="act-label">{{if eq $a.Kind "audio"}}Dengar{{else}}Lihat{{end}}</span></button>
+      <a class="btn btn-ghost btn-sm aset-act" href="/aset/{{.ID}}/file?unduh=1" title="Download" aria-label="Download {{.Name}}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4M4 19h16"/></svg><span class="act-label">Download</span></a>
+      <button type="button" class="btn btn-ghost btn-sm aset-act" data-rename-asset data-id="{{.ID}}" data-base="{{.BaseName}}" data-ext="{{.Ext}}"{{if .Used}} disabled title="Terkunci: sedang dipakai"{{else}} title="Ubah Nama"{{end}} aria-label="Ubah nama {{.Name}}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 3a2.8 2.8 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5z"/></svg><span class="act-label">Ubah Nama</span></button>
+      <button type="button" class="btn btn-ghost btn-sm aset-act" data-pindah-asset data-id="{{.ID}}" data-nama="{{.Name}}" data-folder-id="{{.FolderID}}"{{if .Used}} disabled title="Terkunci: sedang dipakai, tidak bisa dipindah"{{else}} title="Pindah folder"{{end}} aria-label="Pindah {{.Name}} ke folder"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span class="act-label">Pindah</span></button>
       {{if .ProbeUlang}}
       <form method="post" action="/aset/{{.ID}}/probe-ulang">
         <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
@@ -341,7 +341,7 @@
         <input type="hidden" name="cari" value="{{$a.Search}}">
         <input type="hidden" name="urut" value="{{$a.Sort}}">
         <input type="hidden" name="tampilan" value="{{$a.View}}">
-        <button class="btn btn-danger btn-sm aset-act" type="submit" title="Hapus" aria-label="Hapus {{.Name}}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2m3 0-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg><span class="act-label">Hapus</span></button>
+        <button class="btn btn-danger btn-sm aset-act" type="submit" title="Hapus" aria-label="Hapus {{.Name}}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2m3 0-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg><span class="act-label">Hapus</span></button>
       </form>
     </div>
   </article>

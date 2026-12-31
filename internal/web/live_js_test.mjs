@@ -131,7 +131,7 @@ test("event status live memperbarui badge, meta, tombol, log", () => {
     }],
   });
   assert.equal(w.badge.textContent, "LIVE");
-  assert.equal(w.badge.className, "badge badge-ready");
+  assert.equal(w.badge.className, "badge badge-live");
   assert.equal(w.meta.textContent, "berjalan 1:02:05 · 612 kbps · frame 12345");
   assert.equal(w.byAction.start.disabled, true);
   assert.equal(w.byAction.stop.disabled, false);

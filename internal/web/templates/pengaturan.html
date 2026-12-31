@@ -29,7 +29,7 @@
       <input type="number" id="max_upload_gb" name="max_upload_gb" value="{{.Pengaturan.MaxUploadGB}}" min="0.001" max="1024" step="any" required>
       <div class="hint">1 GB = 1024 MB. Berlaku langsung untuk upload berikutnya, tanpa restart. Upload yang sedang berjalan tidak dipotong.</div>
     </div>
-    <button class="btn btn-yellow" type="submit">Simpan pengaturan</button>
+    <button class="btn" type="submit">Simpan pengaturan</button>
   </form>
 </section>
 <section class="card" id="pengaturan-password" data-tab-panel="password"{{if ne .Pengaturan.Tab "password"}} hidden{{end}}>
@@ -50,7 +50,7 @@
       <label for="confirm_password">Ulangi password baru</label>
       <input type="password" id="confirm_password" name="confirm_password" autocomplete="new-password" minlength="8" required>
     </div>
-    <button class="btn btn-yellow" type="submit">Ganti password</button>
+    <button class="btn" type="submit">Ganti password</button>
   </form>
 </section>
 </div>

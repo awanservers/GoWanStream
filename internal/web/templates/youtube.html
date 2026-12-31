@@ -11,7 +11,7 @@
   <div class="kv"><span class="k">Client ID</span><span class="v mono ellipsis">{{.YouTube.Config.ClientID}}</span></div>
   <div class="kv"><span class="k">Client secret</span><span class="v">{{.YouTube.Config.SecretMask}} tersimpan terenkripsi</span></div>
   {{else}}
-  <p><span class="badge badge-belum">Belum disimpan</span> Isi manual atau upload JSON client_secret di bawah.</p>
+  <p><span class="badge badge-proses">Belum disimpan</span> Isi manual atau upload JSON client_secret di bawah.</p>
   {{end}}
   <div class="field">
     <span class="field-label">Redirect URI panel ini</span>
@@ -41,7 +41,7 @@
         <input type="password" id="yt-client-secret" name="client_secret" placeholder="{{if .YouTube.Config.HasSecret}}•••• (kosongkan bila tidak diganti){{else}}Client secret dari Google Cloud{{end}}" autocomplete="new-password">
         <div class="hint">Kosong hanya boleh bila client ID tidak berubah.</div>
       </div>
-      <button class="btn btn-coral" type="submit">Simpan kredensial</button>
+      <button class="btn" type="submit">Simpan kredensial</button>
     </form>
     <form method="post" action="/youtube-api/kredensial-json" enctype="multipart/form-data">
       <input type="hidden" name="csrf_token" value="{{.CSRF}}">
@@ -60,9 +60,9 @@
   <div class="yt-card-head">
     <h2>Channel tertaut</h2>
     {{if .YouTube.Config.HasSecret}}
-    <a class="btn btn-coral" href="/youtube-api/tautkan">Tautkan Channel</a>
+    <a class="btn" href="/youtube-api/tautkan">Tautkan Channel</a>
     {{else}}
-    <span class="btn btn-coral" aria-disabled="true" title="Simpan kredensial Google dulu">Tautkan Channel</span>
+    <span class="btn" aria-disabled="true" title="Simpan kredensial Google dulu">Tautkan Channel</span>
     {{end}}
   </div>
   {{if .YouTube.ChannelsPage}}

@@ -349,7 +349,7 @@
   }
 
   var badgeClass = {
-    live: "badge-ready",
+    live: "badge-live",
     starting: "badge-proses",
     retrying: "badge-proses",
     stopping: "badge-proses",

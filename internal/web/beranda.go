@@ -232,6 +232,7 @@ type berandaPageData struct {
 	DiskUsed    string
 	DiskPercent int // persen terpakai 0-100, -1 bila tidak terbaca
 	DiskStatus  string
+	DiskClass   string // badge-normal|badge-proses|badge-belum ikut DiskStatus
 }
 
 func (s *Server) berandaPage(w http.ResponseWriter, r *http.Request) {
@@ -366,11 +367,11 @@ func (s *Server) buildBeranda() (*berandaPageData, error) {
 		page.DiskTotal = humanBytes(int64(total))
 		page.DiskUsed = humanBytes(int64(used))
 		page.DiskPercent = int(used * 100 / total)
-		page.DiskStatus = "NORMAL"
+		page.DiskStatus, page.DiskClass = "NORMAL", "badge-normal"
 		if page.DiskPercent >= 90 {
-			page.DiskStatus = "PENUH"
+			page.DiskStatus, page.DiskClass = "PENUH", "badge-belum"
 		} else if page.DiskPercent >= 75 {
-			page.DiskStatus = "WASPADA"
+			page.DiskStatus, page.DiskClass = "WASPADA", "badge-proses"
 		}
 	} else if free, err := s.diskFreeFn(s.dataDir); err != nil {
 		log.Printf("beranda: sisa disk %s: %v", s.dataDir, err)

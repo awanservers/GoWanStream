@@ -697,3 +697,35 @@ func TestFormatGBBatasKecilRapiSimpanUlang(t *testing.T) {
 		}
 	}
 }
+
+// Badge disk beranda ikut status: NORMAL hijau, WASPADA oranye,
+// PENUH merah — bukan selalu hijau.
+func TestBerandaBadgeDiskIkutStatus(t *testing.T) {
+	e := newBerandaEnv(t)
+	c := newClient(t)
+	e.setupAdmin(t, c)
+	for _, kasus := range []struct {
+		free  uint64
+		mau   string
+		tidak string
+	}{
+		{42 << 30, `<span class="badge badge-normal">NORMAL</span>`, "WASPADA"},
+		{20 << 30, `<span class="badge badge-proses">WASPADA</span>`, "badge-normal"},
+		{5 << 30, `<span class="badge badge-belum">PENUH</span>`, "badge-normal"},
+	} {
+		free := kasus.free
+		e.panel.diskUsageFn = func(string) (uint64, uint64, error) {
+			return 100 << 30, free, nil
+		}
+		resp, body := do(t, c, "GET", e.srv.URL+"/", nil)
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("GET / = %d", resp.StatusCode)
+		}
+		if !strings.Contains(body, kasus.mau) {
+			t.Errorf("badge disk tidak memuat %q", kasus.mau)
+		}
+		if strings.Contains(body, kasus.tidak) {
+			t.Errorf("badge disk masih memuat %q", kasus.tidak)
+		}
+	}
+}

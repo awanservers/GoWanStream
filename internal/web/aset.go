@@ -462,7 +462,7 @@ func asetRowView(a assets.Asset, used bool, loc *time.Location) asetRow {
 	case a.Readiness == "ready":
 		row.Badge, row.BadgeClass = "READY", "badge-ready"
 	default:
-		row.Badge, row.BadgeClass = "BELUM READY", "badge-belum"
+		row.Badge, row.BadgeClass = "BELUM READY", "badge-proses"
 		row.Reason = a.ReadinessReason
 	}
 	if a.ThumbnailPath != "" {

@@ -242,8 +242,8 @@ func (s *Server) buildJadwalPage(csrf string) (*jadwalPageData, error) {
 				live = true
 			}
 			if live {
-				view.StatusLabel = "Live"
-				view.StatusClass = "badge-ready"
+				view.StatusLabel = "LIVE"
+				view.StatusClass = "badge-live"
 			} else {
 				view.StatusLabel = "Berjalan"
 				view.StatusClass = "badge-proses"

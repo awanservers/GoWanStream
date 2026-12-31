@@ -440,9 +440,7 @@ type pageData struct {
 	Title       string
 	Heading     string
 	Description string
-	// AccentKey kunci menu aktif (aksen warna halaman panel acuan);
 	// HeadingIcon ikon menu aktif ukuran judul.
-	AccentKey   string
 	HeadingIcon template.HTML
 	// TZName nama IANA zona aplikasi, TZLabel singkatan tampil
 	// topbar (WIB/WITA/WIT atau singkatan zona lain).
@@ -494,7 +492,6 @@ func (s *Server) baseData(active string, sess auth.Session) pageData {
 		}
 	}
 	return pageData{
-		AccentKey:    active,
 		HeadingIcon:  headingIcon,
 		TZName:       tzName,
 		TZLabel:      tzLabel,

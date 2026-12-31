@@ -1,7 +1,7 @@
 {{define "content"}}
 {{$p := .Playlist}}
 <nav class="pill-tabs" aria-label="Jenis playlist">
-  {{range $p.Tabs}}<a href="/playlist?jenis={{.Kind}}" class="pill-tab pill-{{.Kind}}{{if .Active}} active{{end}}"{{if .Active}} aria-current="page"{{end}}>{{.Label}} <span class="pill-count">{{.Count}}</span></a>
+  {{range $p.Tabs}}<a href="/playlist?jenis={{.Kind}}" class="pill-tab{{if .Active}} active{{end}}"{{if .Active}} aria-current="page"{{end}}>{{.Label}} <span class="pill-count">{{.Count}}</span></a>
   {{end}}
 </nav>
 
@@ -11,7 +11,7 @@
   <p class="detail-back"><a href="/playlist?jenis={{$d.Kind}}">← Kembali ke {{if eq $d.Kind "judul"}}Judul Playlist{{else}}Thumbnail Playlist{{end}}</a></p>
   <div class="detail-head">
     <div>
-      <h2>{{$d.Name}}{{if $d.Used}} <span class="badge badge-ready">DIGUNAKAN</span>{{end}}</h2>
+      <h2>{{$d.Name}}{{if $d.Used}} <span class="badge badge-used">DIGUNAKAN</span>{{end}}</h2>
       <p class="hint">{{$d.Meta}}</p>
       {{if $d.RotationLabel}}
       <p class="hint">{{$d.RotationLabel}}</p>
@@ -27,9 +27,9 @@
     <form method="get" action="/playlist" class="inline-form grow">
       <input type="hidden" name="jenis" value="judul">
       <input type="hidden" name="detail" value="{{$d.ID}}">
-      <label class="search-box"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="text" name="cari" value="{{$d.Search}}" placeholder="Cari judul, deskripsi, atau tag..." aria-label="Cari judul" data-auto-search></label>
+      <label class="search-box"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="text" name="cari" value="{{$d.Search}}" placeholder="Cari judul, deskripsi, atau tag..." aria-label="Cari judul" data-auto-search></label>
     </form>
-    <button type="button" class="btn btn-indigo btn-sm" data-open-judul-baru>Tambah Manual</button>
+    <button type="button" class="btn btn-sm" data-open-judul-baru>Tambah Manual</button>
     <a class="btn btn-ghost btn-sm" href="/playlist/{{$d.ID}}/judul/template">Unduh Template</a>
     <a class="btn btn-ghost btn-sm" href="/playlist/{{$d.ID}}/judul/ekspor">Ekspor CSV</a>
   </div>
@@ -86,7 +86,7 @@
     <form method="post" action="/playlist/{{$d.ID}}/thumbnail/upload" enctype="multipart/form-data" class="inline-form">
       <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
       <label class="file-label">Upload Baru <input type="file" name="file" accept=".jpg,.jpeg,.png,.webp,.gif" required></label>
-      <button class="btn btn-indigo btn-sm" type="submit">Upload</button>
+      <button class="btn btn-sm" type="submit">Upload</button>
       <span class="hint">JPG/PNG/WEBP/GIF, maksimal 20 MiB, isi diperiksa.</span>
     </form>
   </div>
@@ -128,7 +128,7 @@
   <form method="get" action="/playlist" class="inline-form koleksi-search">
     <input type="hidden" name="jenis" value="{{$p.Kind}}">
     <input type="hidden" name="tampilan" value="{{$p.View}}">
-    <label class="search-box"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="text" name="cari" value="{{$p.Search}}" placeholder="{{$p.SearchLabel}}" aria-label="{{$p.SearchLabel}}" data-auto-search></label>
+    <label class="search-box"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="text" name="cari" value="{{$p.Search}}" placeholder="{{$p.SearchLabel}}" aria-label="{{$p.SearchLabel}}" data-auto-search></label>
     <select name="urut" aria-label="Urutkan koleksi" data-auto-submit>
       <option value="az"{{if eq $p.Sort "az"}} selected{{end}}>Nama A-Z</option>
       <option value="za"{{if eq $p.Sort "za"}} selected{{end}}>Nama Z-A</option>
@@ -137,7 +137,7 @@
     </select>
   </form>
   <div class="toolbar-right">
-    <button type="button" class="btn btn-indigo" data-open-buat>{{$p.CreateLabel}}</button>
+    <button type="button" class="btn" data-open-buat>{{$p.CreateLabel}}</button>
     <nav class="view-toggle" aria-label="Tampilan daftar">
       <a href="/playlist?jenis={{$p.Kind}}&cari={{$p.Search}}&urut={{$p.Sort}}&tampilan=grid" class="view-btn{{if eq $p.View "grid"}} active{{end}}" aria-label="Tampilan grid" title="Grid"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg></a>
       <a href="/playlist?jenis={{$p.Kind}}&cari={{$p.Search}}&urut={{$p.Sort}}&tampilan=list" class="view-btn{{if eq $p.View "list"}} active{{end}}" aria-label="Tampilan daftar" title="Daftar"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></svg></a>
@@ -148,9 +148,9 @@
 {{if $p.Collections}}
 <div class="koleksi-{{$p.View}}">
   {{range $p.Collections}}
-  <article class="koleksi-card kind-{{.Kind}}" data-collection data-id="{{.ID}}" data-name="{{.Name}}" data-kind="{{.Kind}}" data-video-ids="{{.VideoIDs}}" data-audio-ids="{{.AudioIDs}}">
+  <article class="koleksi-card" data-collection data-id="{{.ID}}" data-name="{{.Name}}" data-kind="{{.Kind}}" data-video-ids="{{.VideoIDs}}" data-audio-ids="{{.AudioIDs}}">
     <div class="koleksi-card-head">
-      <span class="tile-icon {{if eq .Kind "muxing"}}tint-pink{{else if eq .Kind "judul"}}tint-orange{{else if eq .Kind "thumbnail"}}tint-purple{{else}}tint-green{{end}}" aria-hidden="true">
+      <span class="tile-icon tint-blue" aria-hidden="true">
         {{if eq .Kind "muxing"}}<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg>
         {{else if eq .Kind "judul"}}<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7V5h16v2M12 5v14M9 19h6"/></svg>
         {{else if eq .Kind "thumbnail"}}<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m4 18 5-5 3 3 3-3 5 5"/></svg>
@@ -158,8 +158,8 @@
       </span>
       <span class="pill-mono mono">{{.DateLabel}}</span>
     </div>
-    <h2 class="koleksi-name" title="{{.Name}}">{{.Name}}{{if .Used}} <span class="badge badge-ready">DIGUNAKAN</span>{{end}}</h2>
-    <div class="info-box info-{{.Kind}}"><span class="stat-label">Isi</span><span class="info-value">{{.Meta}}</span></div>
+    <h2 class="koleksi-name" title="{{.Name}}">{{.Name}}{{if .Used}} <span class="badge badge-used">DIGUNAKAN</span>{{end}}</h2>
+    <div class="info-box"><span class="stat-label">Isi</span><span class="info-value">{{.Meta}}</span></div>
     {{if .Warnings}}
     <div class="warn-box" role="alert">
       <p class="warn-title">Peringatan isi playlist</p>
@@ -197,7 +197,7 @@
   <p>{{if eq $p.Kind "muxing"}}Video diputar berulang (loop), audio berurutan. Buat muxing pertama lewat tombol {{$p.CreateLabel}}.
      {{else if eq $p.Kind "video"}}Buat playlist pertama lewat tombol {{$p.CreateLabel}}, lalu pilih videonya.
      {{else}}Buat grup pertama lewat tombol {{$p.CreateLabel}}.{{end}}</p>
-  <p><button type="button" class="btn btn-indigo" data-open-buat>{{$p.CreateLabel}}</button></p>
+  <p><button type="button" class="btn" data-open-buat>{{$p.CreateLabel}}</button></p>
 </section>
 {{end}}
 {{end}}
@@ -225,7 +225,7 @@
       {{end}}
       <div class="picker-grid">
         <section class="picker picker-video" data-picker="video"{{if eq $p.Kind "muxing"}} data-tab-panel="video"{{end}}>
-          <h3 class="picker-title title-video">Pilih Video</h3>
+          <h3 class="picker-title">Pilih Video</h3>
           <div class="picker-tools">
             <select data-filter-folder aria-label="Filter folder video">
               <option value="">Semua Folder</option>
@@ -252,7 +252,7 @@
                   <span class="picker-name" title="{{.Name}}">{{.Name}}</span>
                   <span class="picker-meta">{{.Meta}}</span>
                 </span>
-                {{if .Used}}<span class="badge badge-belum">SEDANG DIPAKAI</span>{{end}}
+                {{if .Used}}<span class="badge badge-used">SEDANG DIPAKAI</span>{{end}}
               </label>
             </li>
             {{else}}
@@ -268,7 +268,7 @@
         </section>
         {{if eq $p.Kind "muxing"}}
         <section class="picker picker-audio" data-picker="audio" data-tab-panel="audio" hidden>
-          <h3 class="picker-title title-audio">Pilih Audio</h3>
+          <h3 class="picker-title">Pilih Audio</h3>
           <div class="picker-tools">
             <select data-filter-folder aria-label="Filter folder audio">
               <option value="">Semua Folder</option>
@@ -288,7 +288,7 @@
                   <span class="picker-name" title="{{.Name}}">{{.Name}}</span>
                   <span class="picker-meta">{{.Meta}}</span>
                 </span>
-                {{if .Used}}<span class="badge badge-belum">SEDANG DIPAKAI</span>{{end}}
+                {{if .Used}}<span class="badge badge-used">SEDANG DIPAKAI</span>{{end}}
               </label>
             </li>
             {{else}}
@@ -308,7 +308,7 @@
     </div>
     <div class="modal-foot">
       <button type="button" class="btn btn-ghost" data-close>Batal</button>
-      <button type="submit" class="btn btn-pink" id="modal-koleksi-submit">SIMPAN PLAYLIST</button>
+      <button type="submit" class="btn" id="modal-koleksi-submit">SIMPAN PLAYLIST</button>
     </div>
   </form>
 </dialog>
@@ -329,7 +329,7 @@
     </div>
     <div class="modal-foot">
       <button type="button" class="btn btn-ghost" data-close>Batal</button>
-      <button type="submit" class="btn btn-indigo" id="modal-nama-submit">SIMPAN</button>
+      <button type="submit" class="btn" id="modal-nama-submit">SIMPAN</button>
     </div>
   </form>
 </dialog>
@@ -358,7 +358,7 @@
     </div>
     <div class="modal-foot">
       <button type="button" class="btn btn-ghost" data-close>Batal</button>
-      <button type="submit" class="btn btn-indigo">SIMPAN JUDUL</button>
+      <button type="submit" class="btn">SIMPAN JUDUL</button>
     </div>
   </form>
 </dialog>

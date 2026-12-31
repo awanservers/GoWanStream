@@ -39,9 +39,9 @@
     </div>
     <button type="button" class="btn btn-ghost" data-open="modal-folder-baru">Folder Baru</button>
     {{if eq $l.Tab "terjadwal"}}
-    <button type="button" class="btn btn-coral" data-open="modal-jadwalkan">JADWALKAN LIVE</button>
+    <button type="button" class="btn" data-open="modal-jadwalkan">JADWALKAN LIVE</button>
     {{else}}
-    <button type="button" class="btn btn-coral" data-open="modal-manual">MULAI LIVE MANUAL</button>
+    <button type="button" class="btn" data-open="modal-manual">MULAI LIVE MANUAL</button>
     {{end}}
   </div>
 </div>
@@ -99,7 +99,7 @@
       {{end}}
       <div class="asset-meta" data-meta>{{.Meta}}</div>
       <div class="asset-meta" data-yt-video-wrap{{if not .YouTubeVideoID}} hidden{{end}}>Siaran YouTube: <a data-yt-video href="https://www.youtube.com/watch?v={{.YouTubeVideoID}}" target="_blank" rel="noopener noreferrer">tonton video <span class="mono">{{.YouTubeVideoID}}</span></a></div>
-      <div class="asset-reason" data-error{{if not .LastError}} hidden{{end}}>{{.LastError}}</div>
+      <div class="asset-reason asset-reason-error" data-error{{if not .LastError}} hidden{{end}}>{{.LastError}}</div>
       {{if .Warnings}}
       <div class="warn-box stream-warn" role="alert">
         <p class="warn-title">Peringatan sebelum live</p>
@@ -195,7 +195,7 @@
 <div class="empty empty-dashed">
   <p class="t">Belum ada stream</p>
   <p>Belum ada sesi di tab ini{{if $l.FolderID}} dalam folder terpilih{{end}}{{if $l.Search}} yang cocok dengan pencarian{{end}}. Buat stream pertama lewat tombol Mulai Live Manual: siapkan video di <a href="/aset?jenis=video">Aset</a> atau <a href="/playlist">Playlist</a>, lalu isi platform dan stream key-nya.</p>
-  <p><button type="button" class="btn btn-coral" data-open="modal-manual">Buat stream</button></p>
+  <p><button type="button" class="btn" data-open="modal-manual">Buat stream</button></p>
 </div>
 {{end}}
 
@@ -214,7 +214,7 @@
       <div class="asset-main">
         <div class="asset-name" title="{{.Name}}">{{.Name}} <span class="badge badge-platform">{{if eq .Platform "youtube"}}YouTube{{else if eq .Platform "facebook"}}Facebook{{else}}Custom RTMP{{end}}</span></div>
         <div class="asset-meta mono ellipsis" title="{{.RTMPURL}}">{{.RTMPURL}}</div>
-        <div class="asset-meta">Stream key <span class="mono key-box">{{.KeyMasked}}</span>{{if not .KeyReadable}} — <span class="asset-reason">tidak bisa dibaca, kunci enkripsi server berubah. Ganti stream key lewat Kelola.</span>{{end}}</div>
+        <div class="asset-meta">Stream key <span class="mono key-box">{{.KeyMasked}}</span>{{if not .KeyReadable}} — <span class="asset-reason asset-reason-error">tidak bisa dibaca, kunci enkripsi server berubah. Ganti stream key lewat Kelola.</span>{{end}}</div>
       </div>
       <div class="asset-actions">
         <details>
@@ -327,7 +327,7 @@
 <div class="empty empty-dashed">
   <p class="t">Belum ada jadwal</p>
   <p>Belum ada jadwal{{if $l.FolderID}} dalam folder terpilih{{end}}{{if $l.Search}} yang cocok dengan pencarian{{end}}. Jadwalkan playlist Video/Muxing supaya live mulai dan berhenti sendiri. Semua jam dalam zona waktu aplikasi {{$l.Timezone}} ({{$l.TZLabel}}).</p>
-  <p><button type="button" class="btn btn-coral" data-open="modal-jadwalkan">Jadwalkan Live</button></p>
+  <p><button type="button" class="btn" data-open="modal-jadwalkan">Jadwalkan Live</button></p>
 </div>
 {{end}}
 {{end}}
@@ -582,7 +582,7 @@
     </div>
     <div class="modal-foot">
       <button type="button" class="btn btn-ghost" data-close>Batal</button>
-      <button class="btn btn-coral" type="submit">MULAI LIVE</button>
+      <button class="btn" type="submit">MULAI LIVE</button>
     </div>
   </form>
 </dialog>
@@ -813,7 +813,7 @@
     </div>
     <div class="modal-foot">
       <button type="button" class="btn btn-ghost" data-close>Batal</button>
-      <button class="btn btn-coral" type="submit">JADWALKAN</button>
+      <button class="btn" type="submit">JADWALKAN</button>
     </div>
   </form>
 </dialog>
@@ -831,7 +831,7 @@
     </div>
     <div class="modal-foot">
       <button type="button" class="btn btn-ghost" data-close>Batal</button>
-      <button class="btn btn-coral" type="submit">Buat Folder</button>
+      <button class="btn" type="submit">Buat Folder</button>
     </div>
   </form>
 </dialog>
@@ -850,7 +850,7 @@
     </div>
     <div class="modal-foot">
       <button type="button" class="btn btn-ghost" data-close>Batal</button>
-      <button class="btn btn-coral" type="submit">Simpan</button>
+      <button class="btn" type="submit">Simpan</button>
     </div>
   </form>
 </dialog>
@@ -876,7 +876,7 @@
     </div>
     <div class="modal-foot">
       <button type="button" class="btn btn-ghost" data-close>Batal</button>
-      <button class="btn btn-coral" type="submit">Pindahkan</button>
+      <button class="btn" type="submit">Pindahkan</button>
     </div>
   </form>
 </dialog>
@@ -896,7 +896,7 @@
     </div>
     <div class="modal-foot">
       <button type="button" class="btn btn-ghost" data-close>Batal</button>
-      <button class="btn btn-coral" type="submit">Simpan Waktu Stop</button>
+      <button class="btn" type="submit">Simpan Waktu Stop</button>
     </div>
   </form>
 </dialog>
@@ -1143,7 +1143,7 @@
     </div>
     <div class="modal-foot">
       <button type="button" class="btn btn-ghost" data-close>Batal</button>
-      <button class="btn btn-coral" type="submit">Simpan Jadwal</button>
+      <button class="btn" type="submit">Simpan Jadwal</button>
     </div>
   </form>
 </dialog>
@@ -1265,7 +1265,7 @@
     </div>
     <div class="modal-foot">
       <button type="button" class="btn btn-ghost" data-close>Batal</button>
-      <button class="btn btn-coral" type="submit">Buat Jadwal</button>
+      <button class="btn" type="submit">Buat Jadwal</button>
     </div>
   </form>
 </dialog>
@@ -1301,7 +1301,7 @@
     </div>
     <div class="modal-foot">
       <button type="button" class="btn btn-ghost" data-close>Batal</button>
-      <button class="btn btn-coral" type="submit">Simpan tujuan</button>
+      <button class="btn" type="submit">Simpan tujuan</button>
     </div>
   </form>
 </dialog>

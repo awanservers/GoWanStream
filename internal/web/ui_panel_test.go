@@ -19,26 +19,26 @@ func TestUIPanelShellDanHalaman(t *testing.T) {
 		"/": {
 			`class="topbar"`, "Timezone Server:", "WIB", "Server Aktif",
 			"data-clock", `id="sidebar-toggle"`, "Kecilkan",
-			"menu-beranda active", "Status Stream", "Akses Cepat",
+			`<a href="/" class="active" title="Beranda" aria-current="page">`, "Status Stream", "Akses Cepat",
 			"Penggunaan Disk", "/static/shell.js",
 		},
 		"/aset": {
 			"tabs-underline",
-			"tab-video active", "tab-audio", "tab-gambar",
+			`class="tab active" aria-current="page">Video`, `>Audio <span`, `>Images <span`,
 			"data-open-upload", "UPLOAD", "GDRIVE", "Folder Baru",
 			"view-toggle", "File di Luar Folder", "modal-upload", "modal-import",
-			`id="aset-cari"`, `id="aset-urut"`, "menu-aset active",
+			`id="aset-cari"`, `id="aset-urut"`, `<a href="/aset" class="active" title="Aset" aria-current="page">`,
 		},
-		"/aset?jenis=audio":  {"tab-audio active", "kind-audio", "Upload Audio"},
-		"/aset?jenis=gambar": {"tab-gambar active", "kind-gambar", "Upload Gambar"},
+		"/aset?jenis=audio":  {`class="tab active" aria-current="page">Audio`, "Upload Audio"},
+		"/aset?jenis=gambar": {`class="tab active" aria-current="page">Images`, "Upload Gambar"},
 		"/playlist": {
-			"pill-tab pill-video active",
-			"Video Playlist", "menu-playlist active",
+			`class="pill-tab active" aria-current="page">Video Playlist`,
+			`<a href="/playlist" class="active" title="Playlist" aria-current="page">`,
 		},
-		"/live":       {"menu-live active"},
-		"/jadwal":     {"menu-live active", "accent-live"},
-		"/riwayat":    {"menu-live active", "accent-live"},
-		"/pengaturan": {"js-tabs", "menu-pengaturan active"},
+		"/live":       {`<a href="/live" class="active" title="Live" aria-current="page">`},
+		"/jadwal":     {`<a href="/live" class="active" title="Live" aria-current="page">`},
+		"/riwayat":    {`<a href="/live" class="active" title="Live" aria-current="page">`},
+		"/pengaturan": {"js-tabs", `<a href="/pengaturan" class="active" title="Pengaturan" aria-current="page">`},
 	}
 	for path, mau := range halaman {
 		resp, body := do(t, c, "GET", e.srv.URL+path, nil)
@@ -52,7 +52,7 @@ func TestUIPanelShellDanHalaman(t *testing.T) {
 		}
 		// Jadwal/Riwayat hanya tab di menu Live, tanpa menu
 		// sidebar/bottom-nav sendiri.
-		for _, s := range []string{"menu-jadwal", "menu-riwayat", "segmented", "logout-btn"} {
+		for _, s := range []string{"menu-", "kind-", "info-", "segmented", "logout-btn"} {
 			if strings.Contains(body, s) {
 				t.Errorf("GET %s masih memuat menu sidebar %q", path, s)
 			}
@@ -63,6 +63,9 @@ func TestUIPanelShellDanHalaman(t *testing.T) {
 			if !strings.Contains(body, s) {
 				t.Errorf("GET %s tidak memuat profil %q", path, s)
 			}
+		}
+		if strings.Contains(body, `class="accent-`) {
+			t.Errorf("GET %s masih memuat kelas aksen per menu", path)
 		}
 		// Tanpa blok profil bawah sidebar gaya lama.
 		if strings.Contains(body, "side-user") {
