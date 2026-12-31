@@ -149,7 +149,7 @@
                 <option value="">— tidak pakai playlist —</option>
                 {{range $l.Playlists}}<option value="{{.ID}}"{{if eq $st.PlaylistVal .ID}} selected{{end}}>{{.Label}}</option>{{end}}
               </select></label>
-              <p class="hint">Pilih salah satu saja. Isi playlist dibaca terbaru tiap start. Sesi Manual Video banyak video: memilih di sini mengganti sumbernya jadi video tunggal/playlist itu.</p></div>
+              <details class="help"><summary class="pill-tab" aria-label="Bantuan sumber">?</summary><div class="alert help-body"><p>Pilih salah satu saja. Isi playlist dibaca terbaru tiap start. Sesi Manual Video banyak video: memilih di sini mengganti sumbernya jadi video tunggal/playlist itu.</p></div></details></div>
             {{if .YouTube}}
             <div class="field"><span class="field-label">Tujuan</span>
               <p class="hint">YouTube API · {{.YouTubeChannel}}. Ganti channel atau matikan API lewat Edit Jadwal; Kelola di sini hanya nama, sumber, dan mode.</p></div>
@@ -165,7 +165,7 @@
                 <option value="loop-acak"{{if eq .PlayMode "loop-acak"}} selected{{end}}>Loop/Acak</option>
                 <option value="tanpa-loop"{{if eq .PlayMode "tanpa-loop"}} selected{{end}}>Tanpa Loop</option>
               </select></label>
-              <p class="hint">Muxing: video berputar terus, audio berurutan (acak = urutan audio diacak). Tanpa Loop selesai saat isi/audio habis.</p></div>
+              <details class="help"><summary class="pill-tab" aria-label="Bantuan mode pemutaran">?</summary><div class="alert help-body"><p>Muxing: video berputar terus, audio berurutan (acak = urutan audio diacak). Tanpa Loop selesai saat isi/audio habis.</p></div></details></div>
             <p class="hint">Perubahan berlaku saat start atau restart berikutnya; yang sedang live tidak berubah.</p>
             <button class="btn btn-ghost" type="submit">Simpan</button>
           </form>
@@ -203,10 +203,9 @@
 <div data-tab-panel="tujuan"{{if ne $l.SubTab "tujuan"}} hidden{{end}}>
 <section class="card asset-card live-destinations">
   <div class="section-head">
-    <h2 class="list-title">Tujuan tersimpan</h2>
+    <span class="head-row"><h2 class="list-title">Tujuan tersimpan</h2><details class="help"><summary class="pill-tab" aria-label="Bantuan tujuan tersimpan">?</summary><div class="alert help-body"><p>Tujuan lama tetap bisa dipakai di modal Mulai Live Manual dan Jadwalkan Live. Stream key tersimpan terenkripsi dan hanya tampil 4 karakter terakhirnya. Mengubah URL atau stream key tujuan yang sedang live tidak mengganggu siaran; perubahan berlaku saat start atau restart berikutnya.</p></div></details></span>
     <button type="button" class="btn btn-ghost btn-sm" data-open="modal-tujuan-baru">Tambah tujuan</button>
   </div>
-  <p class="hint list-hint">Tujuan lama tetap bisa dipakai di modal Mulai Live Manual dan Jadwalkan Live. Stream key tersimpan terenkripsi dan hanya tampil 4 karakter terakhirnya. Mengubah URL atau stream key tujuan yang sedang live tidak mengganggu siaran; perubahan berlaku saat start atau restart berikutnya.</p>
   {{if $l.DestinationsPage}}
   <ul class="asset-list">
     {{range $l.DestinationsPage}}
@@ -311,7 +310,7 @@
           <button class="btn btn-danger btn-sm" type="submit">Hapus</button>
         </form>
       </div>
-      <p class="hint">Jeda berarti jadwal tidak jalan sampai dilanjutkan; menjeda jadwal yang sedang live menghentikan siaran run itu. Edit berlaku run berikutnya.</p>
+      <details class="help"><summary class="pill-tab" aria-label="Bantuan jeda jadwal">?</summary><div class="alert help-body"><p>Jeda berarti jadwal tidak jalan sampai dilanjutkan; menjeda jadwal yang sedang live menghentikan siaran run itu. Edit berlaku run berikutnya.</p></div></details>
     </div>
   </li>
   {{end}}
@@ -484,8 +483,7 @@
 <div data-tab-panel="youtube" hidden>
       <div class="yt-auto" data-yt-section>
         <div class="field">
-          <label class="check"><input type="checkbox" name="yt_enabled" value="1" data-yt-toggle> Buat siaran YouTube otomatis</label>
-          <p class="hint">Panel membuat siaran di channel tertaut lewat YouTube API: judul, deskripsi, kategori, privasi, tag, dan thumbnail diatur di bawah, stream key dibuat YouTube tiap run jadi Stream Key manual tidak perlu diisi. Tanpa centang ini, live manual pakai stream key seperti sebelumnya.</p>
+          <span class="label-row"><label class="check"><input type="checkbox" name="yt_enabled" value="1" data-yt-toggle> Buat siaran YouTube otomatis</label><details class="help"><summary class="pill-tab" aria-label="Bantuan siaran YouTube otomatis">?</summary><div class="alert help-body"><p>Panel membuat siaran di channel tertaut lewat YouTube API: judul, deskripsi, kategori, privasi, tag, dan thumbnail diatur di bawah, stream key dibuat YouTube tiap run jadi Stream Key manual tidak perlu diisi. Tanpa centang ini, live manual pakai stream key seperti sebelumnya.</p></div></details></span>
         </div>
         <div class="yt-block" data-yt-block hidden>
           <div class="field">
@@ -501,12 +499,11 @@
             <input type="text" id="manual-yt-title" name="yt_title" maxlength="100" data-yt-title placeholder="Judul yang tampil di YouTube">
           </div>
         <div class="field">
-          <label for="manual-yt-grup-judul">Judul dari grup Judul (rotasi, opsional)</label>
+          <span class="label-row"><label for="manual-yt-grup-judul">Judul dari grup Judul (rotasi, opsional)</label><details class="help"><summary class="pill-tab" aria-label="Bantuan rotasi grup judul">?</summary><div class="alert help-body"><p>Item grup berputar urut tiap run dan lanjut sesudah restart. Deskripsi/tag item menimpa isian manual bila terisi.</p></div></details></span>
           <select id="manual-yt-grup-judul" name="yt_title_playlist_id">
             <option value="">— judul manual di atas —</option>
             {{range $l.TitleOpts}}<option value="{{.ID}}">{{.Label}}</option>{{end}}
           </select>
-          <p class="hint">Item grup berputar urut tiap run dan lanjut sesudah restart. Deskripsi/tag item menimpa isian manual bila terisi.</p>
         </div>
           <div class="field">
             <label for="manual-yt-desc">Deskripsi</label>
@@ -619,7 +616,7 @@
           <label class="choice-card"><input type="radio" name="mode_putar" value="tanpa-loop"> <span><strong>Tanpa Loop</strong><small>Selesai saat isi habis, walau durasi belum habis.</small></span></label>
         </div>
       </fieldset>
-      <p class="hint">Jadwal lama dengan mode Ikut stream tetap jalan seperti sebelumnya; modal ini menyimpan mode Loop/Tanpa Loop secara eksplisit.</p>
+      <details class="help"><summary class="pill-tab" aria-label="Bantuan mode jadwal lama">?</summary><div class="alert help-body"><p>Jadwal lama dengan mode Ikut stream tetap jalan seperti sebelumnya; modal ini menyimpan mode Loop/Tanpa Loop secara eksplisit.</p></div></details>
 </div>
 <div data-tab-panel="tujuan" hidden>
       <div class="field">
@@ -651,8 +648,7 @@
 <div data-tab-panel="youtube" hidden>
       <div class="yt-auto" data-yt-section>
         <div class="field">
-          <label class="check"><input type="checkbox" name="yt_enabled" value="1" data-yt-toggle> Buat siaran YouTube otomatis</label>
-          <p class="hint">Panel membuat siaran di channel tertaut lewat YouTube API: judul, deskripsi, kategori, privasi, tag, dan thumbnail diatur di bawah, stream key dibuat YouTube tiap run jadi Stream Key manual tidak perlu diisi. Tanpa centang ini, live manual pakai stream key seperti sebelumnya.</p>
+          <span class="label-row"><label class="check"><input type="checkbox" name="yt_enabled" value="1" data-yt-toggle> Buat siaran YouTube otomatis</label><details class="help"><summary class="pill-tab" aria-label="Bantuan siaran YouTube otomatis">?</summary><div class="alert help-body"><p>Panel membuat siaran di channel tertaut lewat YouTube API: judul, deskripsi, kategori, privasi, tag, dan thumbnail diatur di bawah, stream key dibuat YouTube tiap run jadi Stream Key manual tidak perlu diisi. Tanpa centang ini, live manual pakai stream key seperti sebelumnya.</p></div></details></span>
         </div>
         <div class="yt-block" data-yt-block hidden>
           <div class="field">
@@ -699,7 +695,7 @@
             </select>
             <p class="hint">Upload gambarnya dulu di menu Aset (JPEG/PNG/WebP/GIF; WebP/GIF dikonversi panel ke JPEG sebelum upload ke YouTube).</p>
           </div>
-        <p class="hint">Grup Judul/Thumbnail dipilih di bagian bawah modal ini dan berputar urut per slot/run. Judul manual di atas jadi cadangan bila grup tidak dipilih atau itemnya kosong.</p>
+        <details class="help"><summary class="pill-tab" aria-label="Bantuan grup judul dan thumbnail">?</summary><div class="alert help-body"><p>Grup Judul/Thumbnail dipilih di bagian bawah modal ini dan berputar urut per slot/run. Judul manual di atas jadi cadangan bila grup tidak dipilih atau itemnya kosong.</p></div></details>
           <fieldset class="choice-field">
             <legend>Pengungkapan AI / konten alterasi realistis</legend>
             <div class="choice-row">
@@ -779,8 +775,7 @@
         <p class="hint" data-estimasi-stop data-timezone="{{$l.Timezone}}" data-tz-label="{{$l.TZLabel}}">Estimasi berhenti: —</p>
       </fieldset>
       <div class="field">
-        <label class="check"><input type="checkbox" name="multi_slot" value="1" data-multi-toggle> Buat banyak sesi berurutan (multi-slot)</label>
-        <p class="hint">Slot berikutnya mulai sesudah durasi slot sebelumnya + jeda. Slot yang bertabrakan dengan jadwal lain di tujuan yang sama dilaporkan gagal, slot lain tetap dibuat.</p>
+        <span class="label-row"><label class="check"><input type="checkbox" name="multi_slot" value="1" data-multi-toggle> Buat banyak sesi berurutan (multi-slot)</label><details class="help"><summary class="pill-tab" aria-label="Bantuan multi-slot">?</summary><div class="alert help-body"><p>Slot berikutnya mulai sesudah durasi slot sebelumnya + jeda. Slot yang bertabrakan dengan jadwal lain di tujuan yang sama dilaporkan gagal, slot lain tetap dibuat.</p></div></details></span>
       </div>
       <div data-multi-fields hidden>
         <div class="field">
@@ -995,8 +990,7 @@
 <div data-tab-panel="youtube" hidden>
       <div class="yt-auto" data-yt-section>
         <div class="field">
-          <label class="check"><input type="checkbox" name="yt_enabled" value="1" data-yt-toggle{{if $card.EditYT.Enabled}} checked{{end}}> Buat siaran YouTube otomatis</label>
-          <p class="hint">Panel membuat siaran di channel tertaut lewat YouTube API: judul, deskripsi, kategori, privasi, tag, dan thumbnail diatur di bawah, stream key dibuat YouTube tiap run jadi Stream Key manual tidak perlu diisi. Tanpa centang ini, live manual pakai stream key seperti sebelumnya.</p>
+          <span class="label-row"><label class="check"><input type="checkbox" name="yt_enabled" value="1" data-yt-toggle{{if $card.EditYT.Enabled}} checked{{end}}> Buat siaran YouTube otomatis</label><details class="help"><summary class="pill-tab" aria-label="Bantuan siaran YouTube otomatis">?</summary><div class="alert help-body"><p>Panel membuat siaran di channel tertaut lewat YouTube API: judul, deskripsi, kategori, privasi, tag, dan thumbnail diatur di bawah, stream key dibuat YouTube tiap run jadi Stream Key manual tidak perlu diisi. Tanpa centang ini, live manual pakai stream key seperti sebelumnya.</p></div></details></span>
         </div>
         <div class="yt-block" data-yt-block>
           <div class="field">
@@ -1043,7 +1037,7 @@
             </select>
             <p class="hint">Upload gambarnya dulu di menu Aset (JPEG/PNG/WebP/GIF; WebP/GIF dikonversi panel ke JPEG sebelum upload ke YouTube).</p>
           </div>
-        <p class="hint">Grup Judul/Thumbnail dipilih di bagian bawah modal ini dan berputar urut per slot/run. Judul manual di atas jadi cadangan bila grup tidak dipilih atau itemnya kosong.</p>
+        <details class="help"><summary class="pill-tab" aria-label="Bantuan grup judul dan thumbnail">?</summary><div class="alert help-body"><p>Grup Judul/Thumbnail dipilih di bagian bawah modal ini dan berputar urut per slot/run. Judul manual di atas jadi cadangan bila grup tidak dipilih atau itemnya kosong.</p></div></details>
           <fieldset class="choice-field">
             <legend>Pengungkapan AI / konten alterasi realistis</legend>
             <div class="choice-row">

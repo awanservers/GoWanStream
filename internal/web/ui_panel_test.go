@@ -38,7 +38,7 @@ func TestUIPanelShellDanHalaman(t *testing.T) {
 		"/live":       {`<a href="/live" class="active" title="Live" aria-current="page">`},
 		"/jadwal":     {`<a href="/live" class="active" title="Live" aria-current="page">`},
 		"/riwayat":    {`<a href="/live" class="active" title="Live" aria-current="page">`},
-		"/pengaturan": {"js-tabs", `<a href="/pengaturan" class="active" title="Pengaturan" aria-current="page">`},
+		"/pengaturan": {"js-tabs", `<a href="/pengaturan" class="active" aria-current="page">`},
 	}
 	for path, mau := range halaman {
 		resp, body := do(t, c, "GET", e.srv.URL+path, nil)

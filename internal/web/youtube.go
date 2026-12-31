@@ -101,7 +101,8 @@ func (s *Server) youtubePage(w http.ResponseWriter, r *http.Request) {
 	data := s.baseData("youtube-api", sess)
 	data.Title = "YouTube API"
 	data.Heading = "YouTube API"
-	data.Description = "Tautkan channel YouTube supaya siaran dibuat otomatis dari modal Live Manual/Jadwal: judul, deskripsi, kategori, privasi, tag, thumbnail, pengungkapan AI, dan iklan berkala diatur panel, stream key dibuat YouTube tiap run dan tidak pernah tampil."
+	data.Description = "Tautkan channel untuk siaran YouTube otomatis."
+	data.DescriptionHelp = "Tautkan channel YouTube supaya siaran dibuat otomatis dari modal Live Manual/Jadwal: judul, deskripsi, kategori, privasi, tag, thumbnail, pengungkapan AI, dan iklan berkala diatur panel, stream key dibuat YouTube tiap run dan tidak pernah tampil."
 	tab := "kredensial"
 	if r.URL.Query().Get("tab") == "channel" {
 		tab = "channel"

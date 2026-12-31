@@ -3,6 +3,52 @@
 Semua perubahan penting GoWanStream dicatat di sini. Bagian per versi
 (`## vX.Y.Z`) dipakai workflow rilis sebagai GitHub Release notes.
 
+## v0.6.7
+
+- Popover bantuan (?) tidak lagi meluber: posisinya dihitung
+  saat dibuka dan di-clamp ke layar (dan ke kotak modal bila di
+  dalam modal), berbalik rata-kanan ikon atau ke atas ikon
+  bila tidak muat, dan isinya bisa discroll bila lebih tinggi
+  dari ruang yang ada — termasuk bantuan dekat bawah layar HP
+  dan bantuan import di modal. Menekan Escape saat bantuan
+  terbuka kini hanya menutup bantuan (fokus kembali ke ikon
+  ?); modal di belakangnya tetap terbuka dan isian tidak
+  hilang, Escape berikutnya menutup modal seperti biasa.
+  Simpan playlist tanpa pilihan juga memindahkan fokus ke tab
+  yang kosong.
+- Modal Video Playlist dan Muxing Playlist kini ber-tab: nama
+  playlist tetap di atas, lalu tab Pilih Video (filter folder,
+  cari, pilih semua, daftar checkbox) dan tab Urutan ber-badge
+  jumlah terpilih yang berubah langsung saat memilih/menghapus;
+  muxing punya tab Pilih Audio di tengah dan badge Urutan
+  "n video • m audio" dengan dua daftar urutan berdampingan di
+  desktop dan bertumpuk di HP. Naik/turun/hapus ada di tab
+  Urutan, tombol Simpan tetap di kaki modal dan mengirim semua
+  field dari semua tab (pindah tab tidak menghilangkan pilihan),
+  edit playlist terisi benar di semua tab. Simpan tanpa video
+  atau audio terpilih menampilkan pesan di modal dan membuka tab
+  yang kosong, tanpa menutup modal.
+- Keterangan panjang di panel disembunyikan di balik ikon
+  bantuan (?) yang bisa diklik/diketuk dan dibuka-tutup dengan
+  keyboard (Enter/Escape): langkah dan penjelasan kredensial,
+  redirect URI, dan kuota di menu YouTube API, keterangan zona
+  waktu di Pengaturan, import/upload di Aset, mode muxing di
+  modal playlist, serta penjelasan tujuan, siaran YouTube
+  otomatis, rotasi grup, jeda, dan multi-slot di Live. Isi
+  keterangan tidak dibuang, hanya tampil saat bantuan dibuka;
+  keterangan pendek sebaris, status, peringatan, dan konfirmasi
+  tetap tampil. Deskripsi halaman YouTube API, Live, dan
+  Playlist dipendekkan sebaris dengan versi penuhnya di bantuan
+  samping judul.
+- Sidebar dirampingkan: lebar 240px (tablet 208px, collapsed
+  72px), item nav 44px dengan ikon 20px, label dan nama profil
+  ellipsis. Menu profil collapsed tampil di kanan sidebar sempit
+  dan tidak lagi terpotong.
+- Menu Pengaturan tidak lagi dobel: dihapus dari sidebar dan
+  bottom nav HP, tinggal di menu profil bawah sidebar (avatar
+  topbar di HP) bersama Keluar. Halaman Pengaturan tetap bisa
+  dibuka dan menu profil tampil aktif saat berada di sana.
+
 ## v0.6.6
 
 - Warna panel disatukan jadi satu aksen biru di tema dark slate,

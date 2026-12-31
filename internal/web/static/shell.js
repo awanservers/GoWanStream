@@ -179,6 +179,171 @@
     }
   });
 
+  // Bantuan (?) keterangan panjang: <details class="help"> dibuka
+  // klik/tap/Enter; di sini ditambah: hanya satu terbuka, Escape
+  // menutup + fokus kembali ke ikonnya, klik di luar menutup.
+  // Posisi popover dihitung saat dibuka (fixed, di-clamp ke
+  // viewport dan ke dialog bila di dalam modal, flip rata-kanan
+  // atau ke atas bila tidak muat, max-height + scroll bila isi
+  // lebih tinggi dari ruang yang ada) supaya tidak meluber
+  // keluar dialog/layar. Tanpa JS pun details tetap bisa
+  // dibuka/tutup dengan posisi CSS bawaan.
+  var helps = Array.prototype.slice.call(
+    document.querySelectorAll("details.help"));
+  var clearHelpPos = function (d) {
+    var body = d.querySelector(".help-body");
+    if (!body || !body.style) return;
+    body.style.position = "";
+    body.style.left = "";
+    body.style.right = "";
+    body.style.top = "";
+    body.style.bottom = "";
+    body.style.width = "";
+    body.style.maxHeight = "";
+  };
+  var positionHelp = function (d) {
+    var summary = d.querySelector("summary");
+    var body = d.querySelector(".help-body");
+    if (!summary || !body || !body.style ||
+        typeof summary.getBoundingClientRect !== "function" ||
+        typeof window.innerWidth !== "number" ||
+        typeof window.innerHeight !== "number") return;
+    var margin = 16, gap = 8;
+    var vw = window.innerWidth, vh = window.innerHeight;
+    var minLeft = margin, maxRight = vw - margin;
+    var minTop = margin, maxBottom = vh - margin;
+    // Di dalam modal: clamp ke kotak dialog, bukan cuma viewport,
+    // supaya popover tidak meluber keluar dialog.
+    var dlg = d.closest ? d.closest("dialog") : null;
+    if (dlg && typeof dlg.getBoundingClientRect === "function") {
+      var dr = dlg.getBoundingClientRect();
+      if (dr.width > 0 && dr.height > 0) {
+        minLeft = Math.max(margin, dr.left + margin);
+        maxRight = Math.min(vw - margin, dr.right - margin);
+        minTop = Math.max(margin, dr.top + margin);
+        maxBottom = Math.min(vh - margin, dr.bottom - margin);
+        if (maxRight - minLeft < 160 || maxBottom - minTop < 96) {
+          minLeft = margin; maxRight = vw - margin;
+          minTop = margin; maxBottom = vh - margin;
+        }
+      }
+    }
+    var s = summary.getBoundingClientRect();
+    var width = Math.min(380, maxRight - minLeft);
+    body.style.position = "fixed";
+    body.style.right = "auto";
+    body.style.bottom = "auto";
+    body.style.width = width + "px";
+    body.style.maxHeight = "";
+    body.style.left = minLeft + "px";
+    body.style.top = (s.bottom + gap) + "px";
+    var h = body.offsetHeight || 0;
+    // Kiri: sejajar ikon; tidak muat ke kanan -> flip rata-kanan
+    // ikon, lalu clamp ke batas.
+    var left = s.left;
+    if (left + width > maxRight) left = s.right - width;
+    left = Math.max(minLeft, Math.min(left, maxRight - width));
+    // Vertikal: di bawah ikon bila muat, flip ke atas bila muat
+    // di atas, selain itu sisi yang lebih luas + scroll isi.
+    var below = maxBottom - (s.bottom + gap);
+    var above = s.top - gap - minTop;
+    var top, maxH;
+    if (h <= below) {
+      top = s.bottom + gap; maxH = below;
+    } else if (h <= above) {
+      top = s.top - gap - h; maxH = above;
+    } else if (below >= above) {
+      top = s.bottom + gap; maxH = below;
+    } else {
+      top = minTop; maxH = above;
+    }
+    maxH = Math.max(48, maxH);
+    // Clamp memakai tinggi yang benar-benar tampil (isi bisa
+    // lebih pendek dari ruang max-height yang tersedia).
+    top = Math.max(minTop, Math.min(top, maxBottom - Math.min(h, maxH)));
+    body.style.left = left + "px";
+    body.style.top = top + "px";
+    body.style.maxHeight = maxH + "px";
+  };
+  var setHelpOpen = function (d, open) {
+    if (open) {
+      helps.forEach(function (other) {
+        if (other !== d && other.open) {
+          other.open = false;
+          clearHelpPos(other);
+        }
+      });
+      d.open = true;
+      positionHelp(d);
+    } else {
+      d.open = false;
+      clearHelpPos(d);
+    }
+  };
+  helps.forEach(function (d) {
+    var summary = d.querySelector("summary");
+    if (summary) {
+      // Klik/Enter/Space ditangani sendiri (bukan toggle bawaan)
+      // supaya posisi popover terpasang sinkron sebelum tampil.
+      summary.addEventListener("click", function (ev) {
+        ev.preventDefault();
+        setHelpOpen(d, !d.open);
+      });
+      summary.addEventListener("keydown", function (ev) {
+        if (ev.key === "Enter" || ev.key === " ") {
+          ev.preventDefault();
+          setHelpOpen(d, !d.open);
+        }
+      });
+    }
+    d.addEventListener("toggle", function () {
+      if (!d.open) {
+        clearHelpPos(d);
+        return;
+      }
+      helps.forEach(function (other) {
+        if (other !== d && other.open) other.open = false;
+      });
+      positionHelp(d);
+    });
+  });
+  // Popover fixed mengikuti ikonnya saat halaman/dialog digulir
+  // atau layar berubah ukuran; gulir di dalam popover sendiri
+  // tidak memicu reposisi (isi yang sedang dibaca tidak lompat).
+  var repositionOpenHelp = function (ev) {
+    helps.forEach(function (d) {
+      if (!d.open) return;
+      var body = d.querySelector(".help-body");
+      if (ev && ev.target && body && body.contains &&
+          (ev.target === body || body.contains(ev.target))) return;
+      positionHelp(d);
+    });
+  };
+  if (typeof window.addEventListener === "function") {
+    window.addEventListener("resize", repositionOpenHelp);
+    window.addEventListener("scroll", repositionOpenHelp, true);
+  }
+  document.addEventListener("keydown", function (ev) {
+    if (ev.key !== "Escape") return;
+    var terbuka = helps.filter(function (d) { return d.open; });
+    if (terbuka.length === 0) return;
+    // Bantuan terbuka: Escape hanya menutup bantuan. preventDefault
+    // menghentikan cancel bawaan <dialog> supaya modal di
+    // belakangnya tetap terbuka dan isian/draft tidak hilang.
+    ev.preventDefault();
+    terbuka.forEach(function (d) {
+      d.open = false;
+      clearHelpPos(d);
+    });
+    var summary = terbuka[0].querySelector("summary");
+    if (summary) summary.focus();
+  });
+  document.addEventListener("click", function (ev) {
+    helps.forEach(function (d) {
+      if (d.open && !d.contains(ev.target)) d.open = false;
+    });
+  });
+
   var clocks = document.querySelectorAll("[data-clock]");
   if (clocks.length === 0) return;
   var tz = clocks[0].getAttribute("data-tz") || "Asia/Jakarta";

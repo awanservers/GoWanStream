@@ -12,12 +12,11 @@
   <form method="post" action="/pengaturan/aplikasi">
     <input type="hidden" name="csrf_token" value="{{.CSRF}}">
     <div class="field">
-      <label for="timezone">Zona waktu</label>
+      <span class="label-row"><label for="timezone">Zona waktu</label><details class="help"><summary class="pill-tab" aria-label="Bantuan zona waktu">?</summary><div class="alert help-body"><p>Dipakai untuk jadwal dan semua tampilan jam. Jadwal harian mengikuti jam dinding zona baru (19.00 tetap 19.00) dan run berikutnya dihitung ulang saat disimpan. Jendela jadwal yang sedang berjalan tidak diubah, dan jadwal yang hari ini sudah jalan, gagal, atau dihentikan tidak dijalankan lagi hari yang sama sesudah ganti zona.</p></div></details></span>
       <select id="timezone" name="timezone">
         {{range .Pengaturan.Zona}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>
         {{end}}
       </select>
-      <div class="hint">Dipakai untuk jadwal dan semua tampilan jam. Jadwal harian mengikuti jam dinding zona baru (19.00 tetap 19.00) dan run berikutnya dihitung ulang saat disimpan. Jendela jadwal yang sedang berjalan tidak diubah, dan jadwal yang hari ini sudah jalan, gagal, atau dihentikan tidak dijalankan lagi hari yang sama sesudah ganti zona.</div>
     </div>
     <div class="field">
       <label for="timezone_custom">Zona lain (nama IANA)</label>

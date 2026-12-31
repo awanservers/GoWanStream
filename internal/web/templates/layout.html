@@ -46,7 +46,10 @@
 
   <main class="main">
     <div class="page-head">
-      <h1><span class="head-icon" aria-hidden="true">{{.HeadingIcon}}</span>{{.Heading}}</h1>
+      <div class="head-row">
+        <h1><span class="head-icon" aria-hidden="true">{{.HeadingIcon}}</span>{{.Heading}}</h1>
+        {{if .DescriptionHelp}}<details class="help"><summary class="pill-tab" aria-label="Bantuan tentang halaman ini">?</summary><div class="alert help-body"><p>{{.DescriptionHelp}}</p></div></details>{{end}}
+      </div>
       <p>{{.Description}}</p>
     </div>
     <div class="content">
@@ -70,17 +73,19 @@
 
 {{define "wordmark"}}<span class="name"><span class="name-a">GoWan</span><span class="name-b">Stream</span></span>{{end}}
 
+{{define "icon-pengaturan"}}<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.2"/><circle cx="9" cy="17" r="2.2"/></svg>{{end}}
+
 {{define "icon-keluar"}}<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/></svg>{{end}}
 
 {{define "profil"}}
 <details class="profil">
-  <summary class="profil-btn" title="{{.Username}}" aria-label="Menu profil {{.Username}}">
+  <summary class="profil-btn{{if .ProfilActive}} active{{end}}" title="{{.Username}}" aria-label="Menu profil {{.Username}}">
     <span class="profil-avatar" aria-hidden="true">{{.Initial}}</span>
     <span class="profil-meta"><span class="profil-nama">{{.Username}}</span><span class="profil-versi">v{{.Version}}{{if .Commit}} · {{.Commit}}{{end}}</span></span>
     <svg class="profil-chevron" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
   </summary>
   <div class="profil-menu">
-    <a href="/pengaturan">Pengaturan</a>
+    <a href="/pengaturan"{{if .ProfilActive}} class="active" aria-current="page"{{end}}>{{template "icon-pengaturan" .}} Pengaturan</a>
     <form method="post" action="/logout">
       <input type="hidden" name="csrf_token" value="{{.CSRF}}">
       <button type="submit" class="profil-keluar">{{template "icon-keluar" .}} Keluar</button>

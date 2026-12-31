@@ -1,6 +1,7 @@
-// Tes inti urutan terpilih modal Koleksi (playlist.js asli):
-// urutan mengikuti centang, naik/turun/hapus panel Urutan
-// Terpilih, dedupe. Jalankan:
+// Tes inti urutan terpilih modal playlist ber-tab (playlist.js
+// asli): urutan mengikuti centang, naik/turun/hapus di tab
+// Urutan, dedupe, label count tab Urutan, validasi kosong yang
+// menunjuk tab kosong. Jalankan:
 //   node --test internal/web/playlist_js_test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -12,7 +13,8 @@ const here = dirname(fileURLToPath(import.meta.url));
 const source = readFileSync(join(here, "static", "playlist.js"), "utf8");
 // Tanpa document: hanya inti murni yang terpasang ke globalThis.
 new Function(source)();
-const { createOrder } = globalThis.KoleksiOrder;
+const { createOrder, urutanLabel, validateSelection } =
+  globalThis.KoleksiOrder;
 
 test("urutan mengikuti urutan centang, lepas centang menghapus", () => {
   const o = createOrder();
@@ -65,4 +67,30 @@ test("dua sisi muxing independen", () => {
   video.move("v2", -1);
   assert.deepEqual(video.list(), ["v2", "v1"]);
   assert.deepEqual(audio.list(), ["a1", "a2"]);
+});
+
+test("label count tab Urutan video dan muxing", () => {
+  assert.equal(urutanLabel("video", 0, 0), "0");
+  assert.equal(urutanLabel("video", 3, 0), "3");
+  assert.equal(urutanLabel("muxing", 0, 0), "0 video • 0 audio");
+  assert.equal(urutanLabel("muxing", 2, 5), "2 video • 5 audio");
+});
+
+test("validasi kosong menunjuk tab yang kosong", () => {
+  // Video Playlist tanpa video -> tab Pilih Video.
+  let r = validateSelection("video", 0, 0);
+  assert.equal(r.ok, false);
+  assert.equal(r.tab, "video");
+  assert.match(r.message, /minimal satu video/);
+  assert.equal(validateSelection("video", 1, 0).ok, true);
+  // Muxing: video kosong didahulukan, lalu audio kosong.
+  r = validateSelection("muxing", 0, 3);
+  assert.equal(r.ok, false);
+  assert.equal(r.tab, "video");
+  assert.match(r.message, /sisi video muxing/);
+  r = validateSelection("muxing", 2, 0);
+  assert.equal(r.ok, false);
+  assert.equal(r.tab, "audio");
+  assert.match(r.message, /sisi audio muxing/);
+  assert.equal(validateSelection("muxing", 2, 3).ok, true);
 });

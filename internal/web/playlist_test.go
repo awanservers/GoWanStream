@@ -262,3 +262,171 @@ func TestGuardHapusWebMenyebutStream(t *testing.T) {
 		t.Errorf("playlist/tujuan terhapus padahal dipakai stream: sisa %d", n)
 	}
 }
+
+// Modal Video/Muxing Playlist ber-tab: nama tetap di atas, tab
+// Pilih Video [| Pilih Audio] | Urutan ber-count, panel urutan
+// terpisah dari pemilih, Simpan di kaki mengirim field semua tab
+// (termasuk panel tersembunyi), edit terisi dari data-*-ids kartu.
+func TestModalPlaylistBerTab(t *testing.T) {
+	e := newTestEnv(t)
+	c := newClient(t)
+	e.setupAdmin(t, c)
+	vidA := insertWebAsset(t, e, "video", "tab-a.mp4", 30, "ready", "")
+	vidB := insertWebAsset(t, e, "video", "tab-b.mp4", 30, "ready", "")
+	audA := insertWebAsset(t, e, "audio", "tab-a.mp3", 0, "ready", "")
+	audB := insertWebAsset(t, e, "audio", "tab-b.mp3", 0, "ready", "")
+
+	_, body := do(t, c, "GET", e.srv.URL+"/playlist?jenis=video", nil)
+	csrf := csrfFrom(t, body)
+	// Struktur tab video: 2 tab, nama sebelum tab, urutan hidden,
+	// panel urutan berisi daftar video, tanpa tab audio.
+	for _, mau := range []string{
+		`data-tab-btn="video">Pilih Video</button>`,
+		`data-tab-btn="urutan">Urutan <span class="pill-count" data-urutan-count>0</span>`,
+		`data-picker="video" data-tab-panel="video"`,
+		`data-tab-panel="urutan" hidden`,
+		`Urutan Video Terpilih (<span data-order-count="video">0</span>)`,
+		`data-order-list="video"`, `data-order-empty="video"`,
+		`data-filter-folder`, `data-filter-search`, `data-pilih-semua`,
+		`data-modal-error`, `id="modal-koleksi-submit"`,
+	} {
+		if !strings.Contains(body, mau) {
+			t.Errorf("modal video tidak memuat %q", mau)
+		}
+	}
+	if strings.Contains(body, `data-tab-btn="audio"`) ||
+		strings.Contains(body, `data-order-list="audio"`) {
+		t.Error("modal video tidak boleh punya tab/daftar audio")
+	}
+	if iNama, iTab := strings.Index(body, `id="koleksi-nama"`),
+		strings.Index(body, `data-tab-btn="video"`); iNama < 0 || iTab < 0 || iNama > iTab {
+		t.Error("nama playlist harus tetap di atas tab")
+	}
+	if iUrutan, iSimpan := strings.Index(body, `data-tab-panel="urutan"`),
+		strings.Index(body, `id="modal-koleksi-submit"`); iUrutan < 0 || iSimpan < iUrutan {
+		t.Error("tombol Simpan harus di kaki modal sesudah semua panel tab")
+	}
+
+	// Validasi kosong server tetap jelas (JS menahan submit lebih
+	// dulu, server jaring pengaman terakhir).
+	resp, _ := do(t, c, "POST", e.srv.URL+"/playlist/buat", url.Values{
+		"csrf_token": {csrf}, "jenis": {"video"}, "nama": {"Kosong"},
+	})
+	_, body = do(t, c, "GET", e.srv.URL+resp.Header.Get("Location"), nil)
+	if !strings.Contains(body, "Pilih minimal satu video dulu.") {
+		t.Error("simpan video kosong harus ditolak pesan jelas")
+	}
+	resp, _ = do(t, c, "POST", e.srv.URL+"/playlist/buat", url.Values{
+		"csrf_token": {csrf}, "jenis": {"muxing"}, "nama": {"Kosong"},
+		"video_id": {fmt.Sprint(vidA)},
+	})
+	_, body = do(t, c, "GET", e.srv.URL+resp.Header.Get("Location"), nil)
+	if !strings.Contains(body, "Pilih minimal satu audio untuk sisi audio muxing.") {
+		t.Error("simpan muxing tanpa audio harus ditolak pesan jelas")
+	}
+
+	// Buat muxing: field tab video + tab audio terkirim sekaligus
+	// walau salah satu panel tersembunyi saat Simpan ditekan.
+	resp, _ = do(t, c, "POST", e.srv.URL+"/playlist/buat", url.Values{
+		"csrf_token": {csrf}, "jenis": {"muxing"}, "nama": {"Mux Tab"},
+		"video_id": {fmt.Sprint(vidB), fmt.Sprint(vidA)},
+		"audio_id": {fmt.Sprint(audA), fmt.Sprint(audB)},
+	})
+	if loc := resp.Header.Get("Location"); strings.Contains(loc, "galat=") {
+		t.Fatalf("buat muxing gagal: %s", loc)
+	}
+	var muxID int64
+	if err := e.db.QueryRow(
+		`SELECT id FROM playlists WHERE kind = 'muxing'`).Scan(&muxID); err != nil {
+		t.Fatal(err)
+	}
+	isi := func(side string) []int64 {
+		rows, err := e.db.Query(`SELECT asset_id FROM playlist_items
+			WHERE playlist_id = ? AND side = ? ORDER BY position`, muxID, side)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer rows.Close()
+		var out []int64
+		for rows.Next() {
+			var id int64
+			rows.Scan(&id)
+			out = append(out, id)
+		}
+		return out
+	}
+	if got := isi("video"); len(got) != 2 || got[0] != vidB || got[1] != vidA {
+		t.Errorf("isi video muxing = %v, mau [%d %d]", got, vidB, vidA)
+	}
+	if got := isi("audio"); len(got) != 2 || got[0] != audA || got[1] != audB {
+		t.Errorf("isi audio muxing = %v, mau [%d %d]", got, audA, audB)
+	}
+
+	// Struktur tab muxing: 3 tab, count gabungan, dua daftar
+	// urutan berdampingan (order-grid), kartu edit terisi ids
+	// kedua sisi sesuai urutan tersimpan.
+	_, body = do(t, c, "GET", e.srv.URL+"/playlist?jenis=muxing", nil)
+	for _, mau := range []string{
+		`data-tab-btn="video">Pilih Video</button>`,
+		`data-tab-btn="audio">Pilih Audio</button>`,
+		`data-tab-btn="urutan">Urutan <span class="pill-count" data-urutan-count>0 video • 0 audio</span>`,
+		`data-picker="audio" data-tab-panel="audio" hidden`,
+		`class="order-grid"`,
+		`Urutan Audio Terpilih (<span data-order-count="audio">0</span>)`,
+		`data-order-list="audio"`,
+		fmt.Sprintf(`data-video-ids="%d,%d"`, vidB, vidA),
+		fmt.Sprintf(`data-audio-ids="%d,%d"`, audA, audB),
+	} {
+		if !strings.Contains(body, mau) {
+			t.Errorf("modal muxing tidak memuat %q", mau)
+		}
+	}
+	iVideo := strings.Index(body, `data-tab-btn="video"`)
+	iAudio := strings.Index(body, `data-tab-btn="audio"`)
+	iUrutan := strings.Index(body, `data-tab-btn="urutan"`)
+	if !(0 <= iVideo && iVideo < iAudio && iAudio < iUrutan) {
+		t.Error("urutan tab muxing harus Pilih Video | Pilih Audio | Urutan")
+	}
+
+	// Edit muxing: urutan baru kedua sisi terkirim + tersimpan.
+	resp, _ = do(t, c, "POST",
+		fmt.Sprintf("%s/playlist/%d/ubah", e.srv.URL, muxID), url.Values{
+			"csrf_token": {csrf}, "jenis": {"muxing"}, "nama": {"Mux Tab 2"},
+			"video_id": {fmt.Sprint(vidA)},
+			"audio_id": {fmt.Sprint(audB), fmt.Sprint(audA)},
+		})
+	if loc := resp.Header.Get("Location"); strings.Contains(loc, "galat=") {
+		t.Fatalf("edit muxing gagal: %s", loc)
+	}
+	if got := isi("video"); len(got) != 1 || got[0] != vidA {
+		t.Errorf("edit isi video = %v, mau [%d]", got, vidA)
+	}
+	if got := isi("audio"); len(got) != 2 || got[0] != audB || got[1] != audA {
+		t.Errorf("edit isi audio = %v, mau [%d %d]", got, audB, audA)
+	}
+
+	// Halaman judul tidak merender modal playlist mati; modal nama
+	// tetap ada berpenanda data-open untuk ?modal=baru/edit-.
+	_, body = do(t, c, "GET", e.srv.URL+"/playlist?jenis=judul", nil)
+	if strings.Contains(body, `id="modal-koleksi"`) {
+		t.Error("halaman judul tidak boleh merender modal playlist")
+	}
+	if !strings.Contains(body, `id="modal-nama"`) {
+		t.Error("halaman judul harus tetap punya modal nama grup")
+	}
+
+	// JS modal: count live, validasi kosong, pindah tab kosong.
+	_, js := do(t, c, "GET", e.srv.URL+"/static/playlist.js", nil)
+	for _, mau := range []string{
+		"data-urutan-count", "urutanLabel", "validateSelection",
+		"activatePlaylistTab(hasil.tab)", "data-modal-error",
+		// Validasi kosong memfokuskan tab yang kosong.
+		`tabRoot.querySelector('[data-tab-btn="' + hasil.tab + '"]')`,
+		"tabBtn.focus()",
+		`data-order-list="' + side + '"`,
+	} {
+		if !strings.Contains(js, mau) {
+			t.Errorf("playlist.js tidak memuat %q", mau)
+		}
+	}
+}

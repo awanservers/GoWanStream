@@ -202,6 +202,7 @@
 {{end}}
 {{end}}
 
+{{if or (eq $p.Kind "video") (eq $p.Kind "muxing")}}
 <dialog id="modal-koleksi" class="modal modal-wide" data-kind="{{$p.Kind}}" data-open="{{$p.OpenModal}}">
   <form method="post" action="/playlist/buat" id="form-koleksi">
     <input type="hidden" name="csrf_token" value="{{.CSRF}}">
@@ -212,99 +213,100 @@
     </div>
     <div class="modal-body">
       <div class="field">
-        <label for="koleksi-nama">Nama Playlist *</label>
+        <span class="label-row"><label for="koleksi-nama">Nama Playlist *</label>{{if eq $p.Kind "muxing"}}<details class="help"><summary class="pill-tab" aria-label="Bantuan muxing">?</summary><div class="alert help-body"><p>Video diputar berulang (loop), audio berurutan. Mode putar (Loop/Urut, Loop/Acak, Tanpa Loop) dipilih di stream/jadwal; tanpa loop live selesai saat audio habis.</p></div></details>{{end}}</span>
         <input type="text" id="koleksi-nama" name="nama" maxlength="80" required placeholder="mis. Ambient Malam">
       </div>
-      {{if eq $p.Kind "muxing"}}<p class="hint muxing-note">Video diputar berulang (loop), audio berurutan. Mode putar (Loop/Urut, Loop/Acak, Tanpa Loop) dipilih di stream/jadwal; tanpa loop live selesai saat audio habis.</p>{{end}}
-      {{if eq $p.Kind "muxing"}}
+      <p class="alert alert-error modal-error" data-modal-error role="alert" hidden></p>
       <div data-tab-root data-tab-awal="video">
-      <nav class="js-tabs" role="tablist" aria-label="Bagian muxing">
-        <button type="button" class="pill-tab active" role="tab" aria-selected="true" data-tab-btn="video">Video</button>
-        <button type="button" class="pill-tab" role="tab" aria-selected="false" data-tab-btn="audio">Audio</button>
+      <nav class="js-tabs playlist-tabs" role="tablist" aria-label="Bagian playlist">
+        <button type="button" class="pill-tab active" role="tab" aria-selected="true" data-tab-btn="video">Pilih Video</button>
+        {{if eq $p.Kind "muxing"}}<button type="button" class="pill-tab" role="tab" aria-selected="false" data-tab-btn="audio">Pilih Audio</button>{{end}}
+        <button type="button" class="pill-tab" role="tab" aria-selected="false" data-tab-btn="urutan">Urutan <span class="pill-count" data-urutan-count>{{if eq $p.Kind "muxing"}}0 video • 0 audio{{else}}0{{end}}</span></button>
       </nav>
+      <section class="picker picker-video" data-picker="video" data-tab-panel="video">
+        <div class="picker-tools">
+          <select data-filter-folder aria-label="Filter folder video">
+            <option value="">Semua Folder</option>
+            <option value="0">Tanpa folder</option>
+            {{range $p.VideoFolders}}<option value="{{.ID}}">{{.Name}} ({{.Count}})</option>{{end}}
+          </select>
+          <input type="text" data-filter-search placeholder="Cari video..." aria-label="Cari video">
+          {{if eq $p.Kind "video"}}
+          <select data-filter-status aria-label="Filter status video">
+            <option value="">Semua Status</option>
+            <option value="belum">Belum Dipakai</option>
+            <option value="sedang">Sedang Dipakai</option>
+          </select>
+          {{end}}
+          <label class="check"><input type="checkbox" data-pilih-semua> Pilih Semua</label>
+        </div>
+        <ul class="picker-list">
+          {{range $p.Videos}}
+          <li class="picker-row" data-id="{{.ID}}" data-name="{{.Name}}" data-folder="{{.FolderID}}" data-used="{{if .Used}}1{{else}}0{{end}}">
+            <label class="picker-label">
+              <input type="checkbox" data-pick value="{{.ID}}">
+              {{if .ThumbURL}}<img class="picker-thumb" src="{{.ThumbURL}}" alt="" loading="lazy">{{else}}<span class="picker-thumb picker-thumb-empty" aria-hidden="true">▶</span>{{end}}
+              <span class="picker-main">
+                <span class="picker-name" title="{{.Name}}">{{.Name}}</span>
+                <span class="picker-meta">{{.Meta}}</span>
+              </span>
+              {{if .Used}}<span class="badge badge-used">SEDANG DIPAKAI</span>{{end}}
+            </label>
+          </li>
+          {{else}}
+          <li class="picker-empty">Belum ada video. Upload dulu di <a href="/aset?jenis=video">Aset</a>.</li>
+          {{end}}
+        </ul>
+        <div data-hidden-inputs></div>
+      </section>
+      {{if eq $p.Kind "muxing"}}
+      <section class="picker picker-audio" data-picker="audio" data-tab-panel="audio" hidden>
+        <div class="picker-tools">
+          <select data-filter-folder aria-label="Filter folder audio">
+            <option value="">Semua Folder</option>
+            <option value="0">Tanpa folder</option>
+            {{range $p.AudioFolders}}<option value="{{.ID}}">{{.Name}} ({{.Count}})</option>{{end}}
+          </select>
+          <input type="text" data-filter-search placeholder="Cari audio..." aria-label="Cari audio">
+          <label class="check"><input type="checkbox" data-pilih-semua> Pilih Semua</label>
+        </div>
+        <ul class="picker-list">
+          {{range $p.Audios}}
+          <li class="picker-row" data-id="{{.ID}}" data-name="{{.Name}}" data-folder="{{.FolderID}}" data-used="{{if .Used}}1{{else}}0{{end}}">
+            <label class="picker-label">
+              <input type="checkbox" data-pick value="{{.ID}}">
+              <span class="picker-thumb picker-thumb-empty audio-icon" aria-hidden="true">♪</span>
+              <span class="picker-main">
+                <span class="picker-name" title="{{.Name}}">{{.Name}}</span>
+                <span class="picker-meta">{{.Meta}}</span>
+              </span>
+              {{if .Used}}<span class="badge badge-used">SEDANG DIPAKAI</span>{{end}}
+            </label>
+          </li>
+          {{else}}
+          <li class="picker-empty">Belum ada audio. Upload dulu di <a href="/aset?jenis=audio">Aset</a>.</li>
+          {{end}}
+        </ul>
+        <div data-hidden-inputs></div>
+      </section>
       {{end}}
-      <div class="picker-grid">
-        <section class="picker picker-video" data-picker="video"{{if eq $p.Kind "muxing"}} data-tab-panel="video"{{end}}>
-          <h3 class="picker-title">Pilih Video</h3>
-          <div class="picker-tools">
-            <select data-filter-folder aria-label="Filter folder video">
-              <option value="">Semua Folder</option>
-              <option value="0">Tanpa folder</option>
-              {{range $p.VideoFolders}}<option value="{{.ID}}">{{.Name}} ({{.Count}})</option>{{end}}
-            </select>
-            <input type="text" data-filter-search placeholder="Cari video..." aria-label="Cari video">
-            {{if eq $p.Kind "video"}}
-            <select data-filter-status aria-label="Filter status video">
-              <option value="">Semua Status</option>
-              <option value="belum">Belum Dipakai</option>
-              <option value="sedang">Sedang Dipakai</option>
-            </select>
-            {{end}}
-            <label class="check"><input type="checkbox" data-pilih-semua> Pilih Semua</label>
+      <section data-tab-panel="urutan" hidden>
+        <div{{if eq $p.Kind "muxing"}} class="order-grid"{{end}}>
+          <div class="picker order-panel">
+            <h4>Urutan Video Terpilih (<span data-order-count="video">0</span>)</h4>
+            <ol class="order-list" data-order-list="video"></ol>
+            <p class="hint" data-order-empty="video">Belum ada video terpilih. Centang video di tab Pilih Video; urutannya mengikuti urutan centang.</p>
           </div>
-          <ul class="picker-list">
-            {{range $p.Videos}}
-            <li class="picker-row" data-id="{{.ID}}" data-name="{{.Name}}" data-folder="{{.FolderID}}" data-used="{{if .Used}}1{{else}}0{{end}}">
-              <label class="picker-label">
-                <input type="checkbox" data-pick value="{{.ID}}">
-                {{if .ThumbURL}}<img class="picker-thumb" src="{{.ThumbURL}}" alt="" loading="lazy">{{else}}<span class="picker-thumb picker-thumb-empty" aria-hidden="true">▶</span>{{end}}
-                <span class="picker-main">
-                  <span class="picker-name" title="{{.Name}}">{{.Name}}</span>
-                  <span class="picker-meta">{{.Meta}}</span>
-                </span>
-                {{if .Used}}<span class="badge badge-used">SEDANG DIPAKAI</span>{{end}}
-              </label>
-            </li>
-            {{else}}
-            <li class="picker-empty">Belum ada video. Upload dulu di <a href="/aset?jenis=video">Aset</a>.</li>
-            {{end}}
-          </ul>
-          <div class="order-panel">
-            <h4>Urutan Video Terpilih (<span data-order-count>0</span>)</h4>
-            <ol class="order-list" data-order-list></ol>
-            <p class="hint" data-order-empty>Belum ada video terpilih. Centang video di atas; urutannya mengikuti urutan centang.</p>
+          {{if eq $p.Kind "muxing"}}
+          <div class="picker order-panel">
+            <h4>Urutan Audio Terpilih (<span data-order-count="audio">0</span>)</h4>
+            <ol class="order-list" data-order-list="audio"></ol>
+            <p class="hint" data-order-empty="audio">Belum ada audio terpilih. Centang audio di tab Pilih Audio; urutannya mengikuti urutan centang.</p>
           </div>
-          <div data-hidden-inputs></div>
-        </section>
-        {{if eq $p.Kind "muxing"}}
-        <section class="picker picker-audio" data-picker="audio" data-tab-panel="audio" hidden>
-          <h3 class="picker-title">Pilih Audio</h3>
-          <div class="picker-tools">
-            <select data-filter-folder aria-label="Filter folder audio">
-              <option value="">Semua Folder</option>
-              <option value="0">Tanpa folder</option>
-              {{range $p.AudioFolders}}<option value="{{.ID}}">{{.Name}} ({{.Count}})</option>{{end}}
-            </select>
-            <input type="text" data-filter-search placeholder="Cari audio..." aria-label="Cari audio">
-            <label class="check"><input type="checkbox" data-pilih-semua> Pilih Semua</label>
-          </div>
-          <ul class="picker-list">
-            {{range $p.Audios}}
-            <li class="picker-row" data-id="{{.ID}}" data-name="{{.Name}}" data-folder="{{.FolderID}}" data-used="{{if .Used}}1{{else}}0{{end}}">
-              <label class="picker-label">
-                <input type="checkbox" data-pick value="{{.ID}}">
-                <span class="picker-thumb picker-thumb-empty audio-icon" aria-hidden="true">♪</span>
-                <span class="picker-main">
-                  <span class="picker-name" title="{{.Name}}">{{.Name}}</span>
-                  <span class="picker-meta">{{.Meta}}</span>
-                </span>
-                {{if .Used}}<span class="badge badge-used">SEDANG DIPAKAI</span>{{end}}
-              </label>
-            </li>
-            {{else}}
-            <li class="picker-empty">Belum ada audio. Upload dulu di <a href="/aset?jenis=audio">Aset</a>.</li>
-            {{end}}
-          </ul>
-          <div class="order-panel">
-            <h4>Urutan Audio Terpilih (<span data-order-count>0</span>)</h4>
-            <ol class="order-list" data-order-list></ol>
-            <p class="hint" data-order-empty>Belum ada audio terpilih. Centang audio di atas; urutannya mengikuti urutan centang.</p>
-          </div>
-          <div data-hidden-inputs></div>
-        </section>
-        {{end}}
+          {{end}}
+        </div>
+      </section>
       </div>
-      {{if eq $p.Kind "muxing"}}</div>{{end}}
     </div>
     <div class="modal-foot">
       <button type="button" class="btn btn-ghost" data-close>Batal</button>
@@ -312,6 +314,7 @@
     </div>
   </form>
 </dialog>
+{{end}}
 
 <dialog id="modal-nama" class="modal" data-open="{{$p.OpenModal}}">
   <form method="post" action="/playlist/buat" id="form-nama">

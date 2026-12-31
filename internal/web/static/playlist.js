@@ -1,8 +1,11 @@
 // GoWanStream halaman Koleksi + Live/Jadwal: konfirmasi hapus,
-// modal buat/edit koleksi dengan pemilih aset + panel urutan
-// terpilih (naik/turun/hapus), modal grup nama, modal judul.
-// Urutan terpilih mengikuti urutan centang; server menerima id
-// berurutan lewat hidden input video_id/audio_id.
+// modal buat/edit playlist ber-tab (Pilih Video [| Pilih Audio] |
+// Urutan ber-count; naik/turun/hapus di tab Urutan), modal grup
+// nama, modal judul. Semua tab satu form: panel tersembunyi tetap
+// di DOM, jadi checkbox/urutan/hidden input tidak hilang saat
+// pindah tab dan Simpan mengirim semua field. Urutan terpilih
+// mengikuti urutan centang; server menerima id berurutan lewat
+// hidden input video_id/audio_id.
 (function () {
   "use strict";
 
@@ -50,8 +53,43 @@
       clear: function () { ids = []; }
     };
   }
+  // Label badge count tab Urutan: video "n", muxing
+  // "n video • m audio" (murni, dites playlist_js_test.mjs).
+  function urutanLabel(kind, videoCount, audioCount) {
+    if (kind === "muxing") {
+      return videoCount + " video • " + audioCount + " audio";
+    }
+    return String(videoCount);
+  }
+
+  // Validasi pilihan kosong sebelum submit (murni): pesan sama
+  // dengan validasi server, plus tab kosong yang harus dibuka.
+  // Server tetap memvalidasi ulang; ini hanya supaya modal tidak
+  // tertutup dan pilihan user tidak hilang karena redirect galat.
+  function validateSelection(kind, videoCount, audioCount) {
+    if (!videoCount) {
+      return {
+        ok: false, tab: "video",
+        message: kind === "muxing"
+          ? "Pilih minimal satu video untuk sisi video muxing."
+          : "Pilih minimal satu video dulu."
+      };
+    }
+    if (kind === "muxing" && !audioCount) {
+      return {
+        ok: false, tab: "audio",
+        message: "Pilih minimal satu audio untuk sisi audio muxing."
+      };
+    }
+    return { ok: true, tab: "", message: "" };
+  }
+
   if (typeof globalThis !== "undefined") {
-    globalThis.KoleksiOrder = { createOrder: createOrder };
+    globalThis.KoleksiOrder = {
+      createOrder: createOrder,
+      urutanLabel: urutanLabel,
+      validateSelection: validateSelection
+    };
   }
 
   if (typeof document === "undefined") return;
@@ -90,15 +128,19 @@
   });
 
   // ---------- pemilih aset satu sisi ----------
-  function initPicker(section, fieldName) {
+  // Panel urutan sisi ini ada di tab Urutan (orderScope = modal),
+  // bukan di dalam section pemilih; hidden input tetap di section
+  // pemilih supaya ikut terkirim walau panelnya tersembunyi.
+  function initPicker(section, fieldName, side, orderScope, onChange) {
     if (!section) return null;
     var order = createOrder();
     var rows = Array.prototype.slice.call(section.querySelectorAll(".picker-row"));
     var byId = {};
     rows.forEach(function (row) { byId[row.getAttribute("data-id")] = row; });
-    var listEl = section.querySelector("[data-order-list]");
-    var countEl = section.querySelector("[data-order-count]");
-    var emptyEl = section.querySelector("[data-order-empty]");
+    var scope = orderScope || section;
+    var listEl = scope.querySelector('[data-order-list="' + side + '"]');
+    var countEl = scope.querySelector('[data-order-count="' + side + '"]');
+    var emptyEl = scope.querySelector('[data-order-empty="' + side + '"]');
     var hiddenEl = section.querySelector("[data-hidden-inputs]");
 
     function render() {
@@ -160,6 +202,7 @@
           hiddenEl.appendChild(input);
         });
       }
+      if (onChange) onChange(ids.length);
     }
     function syncChecks() {
       var ids = order.list();
@@ -233,19 +276,87 @@
         if (allBox) allBox.checked = false;
         syncChecks();
         render();
-      }
+      },
+      count: function () { return order.list().length; }
     };
   }
 
-  // ---------- modal koleksi video/muxing ----------
+  // ---------- modal playlist video/muxing ber-tab ----------
   var modal = document.getElementById("modal-koleksi");
   var form = document.getElementById("form-koleksi");
-  var kind = modal ? modal.getAttribute("data-kind") : "";
+  // Jenis halaman: dari modal playlist, atau (judul/thumbnail,
+  // modal playlist tidak dirender) hidden jenis modal nama.
+  var jenisInput = document.querySelector('#form-nama input[name="jenis"]');
+  var kind = modal ? modal.getAttribute("data-kind")
+    : (jenisInput ? jenisInput.value : "");
   var isPickerKind = kind === "video" || kind === "muxing";
+  var tabRoot = modal ? modal.querySelector("[data-tab-root]") : null;
+  var urutanCount = modal ? modal.querySelector("[data-urutan-count]") : null;
+  var modalError = modal ? modal.querySelector("[data-modal-error]") : null;
   var videoPicker = null, audioPicker = null;
+
+  function pickerCount(picker) { return picker ? picker.count() : 0; }
+  // Badge count tab Urutan berubah langsung tiap pilih/hapus;
+  // pesan kosong hilang begitu pilihan sudah lengkap.
+  function syncUrutanCount() {
+    if (urutanCount) {
+      urutanCount.textContent = urutanLabel(kind,
+        pickerCount(videoPicker), pickerCount(audioPicker));
+    }
+    if (modalError && !modalError.hidden &&
+        validateSelection(kind, pickerCount(videoPicker),
+          pickerCount(audioPicker)).ok) {
+      modalError.hidden = true;
+      modalError.textContent = "";
+    }
+  }
+  function activatePlaylistTab(key) {
+    if (!tabRoot) return;
+    if (tabRoot._activateTab) { tabRoot._activateTab(key, false); return; }
+    // shell.js belum jalan (mis. buka otomatis ?modal=): samakan
+    // keadaan panel/tombol persis pola tab generik.
+    tabRoot.querySelectorAll("[data-tab-panel]").forEach(function (p) {
+      p.hidden = p.getAttribute("data-tab-panel") !== key;
+    });
+    tabRoot.querySelectorAll("[data-tab-btn]").forEach(function (b) {
+      var on = b.getAttribute("data-tab-btn") === key;
+      b.classList.toggle("active", on);
+      b.setAttribute("aria-selected", on ? "true" : "false");
+    });
+    tabRoot.setAttribute("data-tab-aktif", key);
+  }
+  function resetModalState() {
+    if (modalError) { modalError.hidden = true; modalError.textContent = ""; }
+    activatePlaylistTab("video");
+  }
   if (modal && isPickerKind) {
-    videoPicker = initPicker(modal.querySelector('[data-picker="video"]'), "video_id");
-    audioPicker = initPicker(modal.querySelector('[data-picker="audio"]'), "audio_id");
+    videoPicker = initPicker(modal.querySelector('[data-picker="video"]'),
+      "video_id", "video", modal, syncUrutanCount);
+    audioPicker = initPicker(modal.querySelector('[data-picker="audio"]'),
+      "audio_id", "audio", modal, syncUrutanCount);
+    syncUrutanCount();
+  }
+  // Simpan tanpa video/audio: jangan submit (redirect galat server
+  // akan menutup modal + membuang pilihan); tampilkan pesan di
+  // modal dan buka tab yang kosong. Nama kosong tetap validasi
+  // bawaan browser (field-nya selalu terlihat di atas tab).
+  if (form && isPickerKind) {
+    form.addEventListener("submit", function (e) {
+      var hasil = validateSelection(kind, pickerCount(videoPicker),
+        pickerCount(audioPicker));
+      if (hasil.ok) return;
+      e.preventDefault();
+      if (modalError) {
+        modalError.textContent = hasil.message;
+        modalError.hidden = false;
+      }
+      activatePlaylistTab(hasil.tab);
+      // Fokus pindah ke tab yang kosong, bukan tertinggal di
+      // tombol Simpan, supaya jelas sisi mana yang harus diisi.
+      var tabBtn = tabRoot ?
+        tabRoot.querySelector('[data-tab-btn="' + hasil.tab + '"]') : null;
+      if (tabBtn && tabBtn.focus) tabBtn.focus();
+    });
   }
   var modalTitle = document.getElementById("modal-koleksi-title");
   var modalSubmit = document.getElementById("modal-koleksi-submit");
@@ -263,6 +374,7 @@
     if (audioPicker) { audioPicker.resetFilters(); audioPicker.clear(); }
     if (modalTitle) modalTitle.textContent = kind === "muxing" ? "Buat Muxing Playlist" : "Buat Video Playlist";
     if (modalSubmit) modalSubmit.textContent = kind === "muxing" ? "SIMPAN MUXING" : "SIMPAN PLAYLIST";
+    resetModalState();
     openDialog(modal);
     if (nameInput) nameInput.focus();
   }
@@ -276,6 +388,7 @@
     if (audioPicker) { audioPicker.resetFilters(); audioPicker.set(auds); }
     if (modalTitle) modalTitle.textContent = kind === "muxing" ? "Edit Muxing Playlist" : "Edit Video Playlist";
     if (modalSubmit) modalSubmit.textContent = "SIMPAN PERUBAHAN";
+    resetModalState();
     openDialog(modal);
   }
   document.querySelectorAll("[data-open-buat]").forEach(function (btn) {
@@ -355,7 +468,10 @@
   });
 
   // Buka modal otomatis dari ?modal= (tautan dalam/screenshot).
-  var openParam = modal ? modal.getAttribute("data-open") : "";
+  // Halaman judul/thumbnail tidak merender modal playlist, jadi
+  // penandanya dibaca dari modal nama.
+  var openParamEl = modal || nameModal;
+  var openParam = openParamEl ? openParamEl.getAttribute("data-open") : "";
   if (openParam === "baru") {
     openCreate();
   } else if (openParam && openParam.indexOf("edit-") === 0) {

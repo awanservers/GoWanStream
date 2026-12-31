@@ -241,6 +241,9 @@ func (s *Server) streamingPage(w http.ResponseWriter, r *http.Request, tab, acti
 	data.Title = heading
 	data.Heading = heading
 	data.Description = fmt.Sprintf(
+		"Sesi live, jadwal, dan riwayat. Jam zona aplikasi %s (%s).",
+		page.Timezone, page.TZLabel)
+	data.DescriptionHelp = fmt.Sprintf(
 		"Sesi live, jadwal, dan riwayat dalam satu halaman. Semua jam zona waktu aplikasi %s (%s). Stream key tersimpan terenkripsi dan hanya tampil 4 karakter terakhirnya.",
 		page.Timezone, page.TZLabel)
 	data.Live = page

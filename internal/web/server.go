@@ -420,7 +420,10 @@ func icon(paths string) template.HTML {
 	return template.HTML(`<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">` + paths + `</svg>`)
 }
 
-// menus urutan menu panel v0.1 (desain §8).
+// menus urutan menu sidebar + bottom nav HP. Pengaturan tidak di
+// sini: tempatnya hanya menu profil bawah sidebar (avatar topbar
+// di HP) bareng Keluar, supaya tidak dobel. Route /pengaturan
+// tetap jalan; ikonnya tetap dipakai judul halaman.
 var menus = []menuItem{
 	{Key: "beranda", Path: "/", Label: "Beranda",
 		Icon: icon(`<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M9.5 21v-6h5v6"/>`)},
@@ -432,26 +435,32 @@ var menus = []menuItem{
 		Icon: icon(`<circle cx="12" cy="12" r="2"/><path d="M7.5 7.5a6.4 6.4 0 0 0 0 9M16.5 7.5a6.4 6.4 0 0 1 0 9M5 5a10 10 0 0 0 0 14M19 5a10 10 0 0 1 0 14"/>`)},
 	{Key: "youtube-api", Path: "/youtube-api", Label: "YouTube API", ShortLabel: "YT API",
 		Icon: icon(`<rect x="2.5" y="5" width="19" height="14" rx="4"/><path d="m10 9.5 5 2.5-5 2.5z"/>`)},
-	{Key: "pengaturan", Path: "/pengaturan", Label: "Pengaturan", ShortLabel: "Atur",
-		Icon: icon(`<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.2"/><circle cx="9" cy="17" r="2.2"/>`)},
 }
+
+var pengaturanIcon = icon(`<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.2"/><circle cx="9" cy="17" r="2.2"/>`)
 
 type pageData struct {
 	Title       string
 	Heading     string
 	Description string
+	// DescriptionHelp keterangan panjang halaman di balik ikon
+	// bantuan (?) di samping judul; Description tampil sebaris.
+	DescriptionHelp string
 	// HeadingIcon ikon menu aktif ukuran judul.
 	HeadingIcon template.HTML
 	// TZName nama IANA zona aplikasi, TZLabel singkatan tampil
 	// topbar (WIB/WITA/WIT atau singkatan zona lain).
-	TZName   string
-	TZLabel  string
-	Menus    []menuItem
-	Username string
-	Initial  string
-	CSRF     string
-	Version  string
-	Commit   string
+	TZName  string
+	TZLabel string
+	Menus   []menuItem
+	// ProfilActive sedang di halaman Pengaturan (menu profil
+	// tampil aktif, Pengaturan tidak ada di sidebar/bottom nav).
+	ProfilActive bool
+	Username     string
+	Initial      string
+	CSRF         string
+	Version      string
+	Commit       string
 	// AssetVersion penanda cache aset statis (versi-commit),
 	// URL /static/...?v=... berubah tiap rilis.
 	AssetVersion string
@@ -491,8 +500,12 @@ func (s *Server) baseData(active string, sess auth.Session) pageData {
 			headingIcon = m.Icon
 		}
 	}
+	if active == "pengaturan" {
+		headingIcon = pengaturanIcon
+	}
 	return pageData{
 		HeadingIcon:  headingIcon,
+		ProfilActive: active == "pengaturan",
 		TZName:       tzName,
 		TZLabel:      tzLabel,
 		Menus:        ms,

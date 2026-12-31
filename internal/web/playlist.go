@@ -470,7 +470,8 @@ func (s *Server) playlistPage(w http.ResponseWriter, r *http.Request) {
 	data := s.baseData("playlist", sess)
 	data.Title = "Koleksi"
 	data.Heading = "Aset"
-	data.Description = "Koleksi playlist untuk live: video, muxing (video berputar + audio berurutan), grup judul, dan grup thumbnail. Mode putar dipilih di stream/jadwal."
+	data.Description = "Koleksi playlist untuk live."
+	data.DescriptionHelp = "Koleksi playlist untuk live: video, muxing (video berputar + audio berurutan), grup judul, dan grup thumbnail. Mode putar dipilih di stream/jadwal."
 	data.Playlist = page
 	if msg := q.Get("pesan"); msg != "" {
 		data.Notice = truncateRunes(msg, 900)

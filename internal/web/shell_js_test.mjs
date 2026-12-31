@@ -65,6 +65,39 @@ function makeWorld({ search = "", focusMark = null } = {}) {
   if (focusMark) sessionStore["gowan-auto-search-focus"] = focusMark;
   const replaced = [];
   const timers = [];
+  // Dua bantuan (?) details.help + summary-nya.
+  const docListeners = {};
+  function makeHelp() {
+    const summary = el({
+      focused: false, focus() { this.focused = true; },
+      _rect: { left: 100, right: 140, top: 100, bottom: 140, width: 40, height: 40 },
+      getBoundingClientRect() { return this._rect; },
+    });
+    const body = el({
+      style: {}, offsetHeight: 150,
+      contains(target) { return target === body; },
+    });
+    const d = el({
+      open: false, _dialogRect: null,
+      querySelector(sel) {
+        if (sel === "summary") return summary;
+        if (sel === ".help-body") return body;
+        return null;
+      },
+      contains(target) {
+        return target === d || target === summary || target === body;
+      },
+      closest(sel) {
+        if (sel !== "dialog" || !d._dialogRect) return null;
+        return { getBoundingClientRect: () => d._dialogRect };
+      },
+    });
+    d.summary = summary;
+    d.body = body;
+    return d;
+  }
+  const helpA = makeHelp();
+  const helpB = makeHelp();
   const sandbox = {
     document: {
       body: el(),
@@ -74,10 +107,14 @@ function makeWorld({ search = "", focusMark = null } = {}) {
       querySelectorAll(sel) {
         if (sel === "[data-tab-root]") return [root];
         if (sel === "[data-auto-search]") return [input];
+        if (sel === "details.help") return [helpA, helpB];
         return [];
       },
+      addEventListener(type, fn) { docListeners[type] = fn; },
     },
     window: {
+      innerWidth: 1280, innerHeight: 800,
+      addEventListener() {},
       location: { pathname: "/live", search, href: "http://x/live" + search },
       localStorage: { getItem: () => null, setItem() {} },
       sessionStorage: {
@@ -98,6 +135,7 @@ function makeWorld({ search = "", focusMark = null } = {}) {
   return {
     root, btnSesi, btnTujuan, panelSesi, panelTujuan,
     form, input, sessionStore, replaced, timers, sandbox,
+    helpA, helpB, docListeners,
   };
 }
 
@@ -155,4 +193,97 @@ test("penanda fokus path lain tidak dipulihkan", () => {
   });
   const w = makeWorld({ focusMark: mark });
   assert.equal(w.input.focused, false);
+});
+
+test("bantuan (?): Enter membuka, satu terbuka, Escape + klik luar menutup", () => {
+  const w = makeWorld();
+  // Tertutup default; Enter di summary membuka.
+  assert.equal(w.helpA.open, false);
+  let prevented = false;
+  w.helpA.summary.fire("keydown", {
+    key: "Enter", preventDefault() { prevented = true; },
+  });
+  assert.equal(prevented, true);
+  assert.equal(w.helpA.open, true);
+  w.helpA.fire("toggle");
+  // Membuka bantuan kedua menutup pertama.
+  w.helpB.open = true;
+  w.helpB.fire("toggle");
+  assert.equal(w.helpA.open, false);
+  assert.equal(w.helpB.open, true);
+  // Escape menutup + fokus kembali ke summary, dan
+  // preventDefault supaya cancel <dialog> tidak ikut jalan
+  // (modal di belakang bantuan tetap terbuka).
+  let escPrevented = false;
+  w.docListeners.keydown({
+    key: "Escape", preventDefault() { escPrevented = true; },
+  });
+  assert.equal(escPrevented, true);
+  assert.equal(w.helpB.open, false);
+  assert.equal(w.helpB.summary.focused, true);
+  // Escape tanpa bantuan terbuka tidak di-preventDefault:
+  // dialog boleh tertutup seperti biasa.
+  let esc2Prevented = false;
+  w.docListeners.keydown({
+    key: "Escape", preventDefault() { esc2Prevented = true; },
+  });
+  assert.equal(esc2Prevented, false);
+  // Klik di luar menutup, klik di dalam tidak.
+  w.helpA.open = true;
+  w.docListeners.click({ target: w.helpA.summary });
+  assert.equal(w.helpA.open, true);
+  w.docListeners.click({ target: w.input });
+  assert.equal(w.helpA.open, false);
+});
+
+test("bantuan di modal: flip rata-kanan, clamp ke dialog", () => {
+  const w = makeWorld();
+  // Ikon ? modal import desktop: dialog 320..960, ikon di
+  // 713..753; popover 380px dari left ikon meluber 133px keluar
+  // dialog, jadi harus flip rata-kanan ikon (753-380=373).
+  w.helpA._dialogRect = { left: 320, right: 960, top: 157, bottom: 643, width: 640, height: 486 };
+  w.helpA.summary._rect = { left: 713, right: 753, top: 267, bottom: 307, width: 40, height: 40 };
+  w.helpA.body.offsetHeight = 197;
+  let prevented = false;
+  w.helpA.summary.fire("click", { preventDefault() { prevented = true; } });
+  assert.equal(prevented, true);
+  assert.equal(w.helpA.open, true);
+  assert.equal(w.helpA.body.style.position, "fixed");
+  assert.equal(w.helpA.body.style.left, "373px");
+  assert.equal(w.helpA.body.style.top, "315px");
+  assert.equal(w.helpA.body.style.width, "380px");
+  // max-height dibatasi dasar dialog (643-16-315).
+  assert.equal(w.helpA.body.style.maxHeight, "312px");
+  // Tutup lewat klik lagi: gaya posisi dibersihkan.
+  w.helpA.summary.fire("click", { preventDefault() {} });
+  assert.equal(w.helpA.open, false);
+  assert.equal(w.helpA.body.style.left, "");
+  assert.equal(w.helpA.body.style.maxHeight, "");
+});
+
+test("bantuan HP dekat bawah: flip ke atas; layar pendek: max-height scroll", () => {
+  const w = makeWorld();
+  w.sandbox.window.innerWidth = 390;
+  w.sandbox.window.innerHeight = 844;
+  // Ikon dekat bawah layar (top 694): isi 147px tidak muat di
+  // bawah (ruang 86px), muat di atas -> popover di atas ikon,
+  // selebar layar minus margin, tidak meluber kanan/bawah.
+  w.helpB.summary._rect = { left: 300, right: 340, top: 694, bottom: 734, width: 40, height: 40 };
+  w.helpB.body.offsetHeight = 147;
+  w.helpB.summary.fire("click", { preventDefault() {} });
+  assert.equal(w.helpB.open, true);
+  assert.equal(w.helpB.body.style.width, "358px");
+  assert.equal(w.helpB.body.style.left, "16px");
+  assert.equal(w.helpB.body.style.top, "539px"); // 694-8-147
+  w.helpB.summary.fire("click", { preventDefault() {} });
+  assert.equal(w.helpB.open, false);
+  // Layar pendek 480px, isi 296px: tidak muat di atas (276px)
+  // maupun bawah (116px) -> sisi atas yang lebih luas dipakai,
+  // top di margin atas dan max-height 276px (isi discroll).
+  w.sandbox.window.innerHeight = 480;
+  w.helpB.summary._rect = { left: 200, right: 240, top: 300, bottom: 340, width: 40, height: 40 };
+  w.helpB.body.offsetHeight = 296;
+  w.helpB.summary.fire("click", { preventDefault() {} });
+  assert.equal(w.helpB.body.style.top, "16px");
+  assert.equal(w.helpB.body.style.maxHeight, "276px");
 });

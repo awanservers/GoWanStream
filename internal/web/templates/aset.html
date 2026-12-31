@@ -140,9 +140,9 @@
 {{end}}
 
 <dialog id="modal-upload" class="modal">
-  <div class="modal-head"><h2>Upload {{$a.KindLabel}}</h2><button type="button" class="modal-x" data-close aria-label="Tutup">×</button></div>
+  <div class="modal-head"><span class="head-row"><h2>Upload {{$a.KindLabel}}</h2><details class="help"><summary class="pill-tab" aria-label="Bantuan upload">?</summary><div class="alert help-body"><p>Bisa banyak file sekaligus; kalau koneksi putus, seret file yang sama lagi dan upload dilanjutkan dari titik terakhir.</p></div></details></span><button type="button" class="modal-x" data-close aria-label="Tutup">×</button></div>
   <div class="modal-body">
-    <p class="hint modal-hint">Format: {{$a.FormatsText}}. Maksimal {{$a.MaxUploadText}} per file. Bisa banyak file sekaligus; kalau koneksi putus, seret file yang sama lagi dan upload dilanjutkan dari titik terakhir.</p>
+    <p class="hint modal-hint">Format: {{$a.FormatsText}}. Maksimal {{$a.MaxUploadText}} per file.</p>
     <div id="dropzone" class="dropzone" tabindex="0" role="button" aria-label="Pilih atau seret file untuk diupload">
       <p class="dz-title">Seret file ke sini</p>
       <p class="dz-sub">atau klik untuk memilih file</p>
@@ -173,10 +173,8 @@
     <div class="modal-head"><h2>Import dari Google Drive / Link</h2><button type="button" class="modal-x" data-close aria-label="Tutup">×</button></div>
     <div class="modal-body">
       <div class="field">
-        <label for="import-link">Link File/Folder Google Drive atau Link Langsung</label>
+        <span class="label-row"><label for="import-link">Link File/Folder Google Drive atau Link Langsung</label><details class="help"><summary class="pill-tab" aria-label="Bantuan import">?</summary><div class="alert help-body"><p>Jenis file terdeteksi otomatis dari isinya dan masuk ke tab Video/Audio/Images sesuai jenisnya. Link Drive harus publik: sharing “Anyone with the link”, tanpa login. Folder Drive diimport rekursif terbatas (maksimal 3 tingkat, 100 file). Link langsung harus https publik.</p><p>Perhatian: Google Drive punya kuota unduh harian per file. File yang kuotanya habis akan gagal diimport hari itu; coba lagi besok atau upload manual.</p></div></details></span>
         <input type="text" id="import-link" name="link" placeholder="https://drive.google.com/file/d/… atau https://…/video.mp4" required>
-        <p class="hint">Jenis file terdeteksi otomatis dari isinya dan masuk ke tab Video/Audio/Images sesuai jenisnya. Link Drive harus publik: sharing “Anyone with the link”, tanpa login. Folder Drive diimport rekursif terbatas (maksimal 3 tingkat, 100 file). Link langsung harus https publik.</p>
-        <p class="hint">Perhatian: Google Drive punya kuota unduh harian per file. File yang kuotanya habis akan gagal diimport hari itu; coba lagi besok atau upload manual.</p>
       </div>
       <div class="field">
         <label for="import-folder">Tujuan Folder <span class="hint">(opsional, folder {{$a.KindLabel}})</span></label>

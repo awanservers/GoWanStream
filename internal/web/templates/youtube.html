@@ -5,8 +5,18 @@
   <button type="button" class="pill-tab{{if eq .YouTube.Tab "channel"}} active{{end}}" role="tab" aria-selected="{{if eq .YouTube.Tab "channel"}}true{{else}}false{{end}}" data-tab-btn="channel">Channel Tertaut <span class="pill-count">{{.YouTube.ChannelTotal}}</span></button>
 </nav>
 <section class="card" data-tab-panel="kredensial"{{if ne .YouTube.Tab "kredensial"}} hidden{{end}}>
-  <h2>Kredensial Google</h2>
-  <p>Panel memakai OAuth client milikmu sendiri di Google Cloud. Client secret dan refresh token channel tersimpan terenkripsi di server ini dan tidak pernah ditampilkan lagi.</p>
+  <div class="head-row">
+    <h2>Kredensial Google</h2>
+    <details class="help"><summary class="pill-tab" aria-label="Bantuan kredensial Google">?</summary><div class="alert help-body">
+      <p>Panel memakai OAuth client milikmu sendiri di Google Cloud. Client secret dan refresh token channel tersimpan terenkripsi di server ini dan tidak pernah ditampilkan lagi.</p>
+      <ol class="yt-steps">
+        <li>Di Google Cloud Console, aktifkan <strong>YouTube Data API v3</strong> untuk proyekmu.</li>
+        <li>Buat OAuth consent screen, lalu OAuth client tipe <strong>Web application</strong>.</li>
+        <li>Isi Authorized redirect URIs dengan redirect URI panel di bawah, persis apa adanya.</li>
+        <li>Simpan client ID/secret di sini (manual atau upload JSON-nya), lalu tautkan channel.</li>
+      </ol>
+    </div></details>
+  </div>
   {{if .YouTube.Config.ClientID}}
   <div class="kv"><span class="k">Client ID</span><span class="v mono ellipsis">{{.YouTube.Config.ClientID}}</span></div>
   <div class="kv"><span class="k">Client secret</span><span class="v">{{.YouTube.Config.SecretMask}} tersimpan terenkripsi</span></div>
@@ -14,20 +24,13 @@
   <p><span class="badge badge-proses">Belum disimpan</span> Isi manual atau upload JSON client_secret di bawah.</p>
   {{end}}
   <div class="field">
-    <span class="field-label">Redirect URI panel ini</span>
+    <span class="label-row"><span class="field-label">Redirect URI panel ini</span><details class="help"><summary class="pill-tab" aria-label="Bantuan redirect URI">?</summary><div class="alert help-body"><p>Daftarkan URI persis ini sebagai Authorized redirect URI pada OAuth client tipe <strong>Web application</strong> di Google Cloud Console. Beda satu karakter saja membuat Google menolak dengan redirect_uri_mismatch.</p></div></details></span>
     <div class="yt-copy-row">
       <input type="text" id="yt-redirect-uri" class="mono" value="{{.YouTube.RedirectURI}}" readonly>
       <button class="btn btn-ghost" type="button" data-copy-target="yt-redirect-uri">Salin</button>
     </div>
-    <div class="hint">Daftarkan URI persis ini sebagai Authorized redirect URI pada OAuth client tipe <strong>Web application</strong> di Google Cloud Console. Beda satu karakter saja membuat Google menolak dengan redirect_uri_mismatch.</div>
   </div>
   {{if .YouTube.RedirectWarning}}<p class="yt-warning">{{.YouTube.RedirectWarning}}</p>{{end}}
-  <ol class="yt-steps">
-    <li>Di Google Cloud Console, aktifkan <strong>YouTube Data API v3</strong> untuk proyekmu.</li>
-    <li>Buat OAuth consent screen, lalu OAuth client tipe <strong>Web application</strong>.</li>
-    <li>Isi Authorized redirect URIs dengan redirect URI panel di atas, persis apa adanya.</li>
-    <li>Simpan client ID/secret di sini (manual atau upload JSON-nya), lalu tautkan channel.</li>
-  </ol>
   <div class="yt-forms">
     <form method="post" action="/youtube-api/kredensial">
       <input type="hidden" name="csrf_token" value="{{.CSRF}}">
@@ -58,7 +61,7 @@
 
 <section class="card" data-tab-panel="channel"{{if ne .YouTube.Tab "channel"}} hidden{{end}}>
   <div class="yt-card-head">
-    <h2>Channel tertaut</h2>
+    <span class="head-row"><h2>Channel tertaut</h2><details class="help"><summary class="pill-tab" aria-label="Bantuan kuota YouTube API">?</summary><div class="alert help-body"><p>Kuota YouTube Data API proyek bawaan 10.000 unit/hari, reset tengah malam Pacific Time. Satu run API memakai kira-kira 5 unit, ditambah 50 unit bila tag/pengungkapan AI diatur dan 50 unit bila thumbnail diupload. Kuota habis membuat run gagal tercatat dengan pesan jelas, tidak dicoba ulang diam-diam.</p></div></details></span>
     {{if .YouTube.Config.HasSecret}}
     <a class="btn" href="/youtube-api/tautkan">Tautkan Channel</a>
     {{else}}
@@ -104,7 +107,6 @@
   {{else}}
   <p>Belum ada channel tertaut. Sesudah kredensial disimpan, klik Tautkan Channel dan setujui izin YouTube di halaman Google; pilih akun/channel yang mau dipakai live.</p>
   {{end}}
-  <p class="hint">Kuota YouTube Data API proyek bawaan 10.000 unit/hari, reset tengah malam Pacific Time. Satu run API memakai kira-kira 5 unit, ditambah 50 unit bila tag/pengungkapan AI diatur dan 50 unit bila thumbnail diupload. Kuota habis membuat run gagal tercatat dengan pesan jelas, tidak dicoba ulang diam-diam.</p>
 </section>
 </div>
 <script src="/static/youtube.js?v={{.AssetVersion}}" defer></script>

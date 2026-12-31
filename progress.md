@@ -2402,3 +2402,132 @@ Repo lokal saja; TANPA repo GitHub/push/rilis/deploy (Task 12).
   CHANGELOG Belum rilis diperbarui. Commit lokal saja, tanpa
   push/rilis/deploy; H1 playlist "Aset" di luar scope tidak
   disentuh.
+
+## Rilis v0.6.6 — login dark + ukuran komponen + satu aksen biru (2026-12-31)
+- ✅ Bump versi default 0.6.6-dev + CHANGELOG v0.6.6, commit lokal
+  53230b2 di atas 4b1cce6. Tes akhir lokal gofmt/vet bersih,
+  go test ./... -count=1 13 paket hijau 0 FAIL 0 SKIP, JS 24/24,
+  grep nama panel acuan 0. Push main satu commit a9225de (57 berkas
+  termasuk 34 screenshot ukuran/aksen + ledger, CI sekali),
+  CI hijau run 52925563423 durasi ±465 dtk, tag v0.6.6, Release hijau
+  run 52926561533 durasi ±465 dtk: binary linux/amd64 16.437.408 B +
+  SHA256SUMS.txt, image ghcr.io/awanservers/gowanstream:0.6.6 = latest
+  linux/amd64 saja (+ attestation) digest sama sha256:a48cf5ed…
+  terverifikasi anonim. Deploy QA oleh parent.
+
+## 2026-12-31 — Modal playlist ber-tab, bantuan (?), sidebar ramping, Pengaturan hanya di profil (lokal, belum rilis)
+
+Empat pekerjaan satu scope atas ide/temuan user 2026-12-31, commit
+lokal saja tanpa push/rilis/deploy. Screenshot di
+`docs/screenshots/` menunggu penilaian user.
+
+1. **Modal playlist ber-tab.** Video: nama di atas, tab Pilih
+   Video (filter folder/cari/status/pilih semua/grid checkbox)
+   | Urutan (n). Muxing: nama di atas, Pilih Video | Pilih
+   Audio | Urutan (n video • m audio), dua daftar urutan
+   berdampingan desktop dan bertumpuk HP. Badge count berubah
+   langsung, naik/turun/hapus di tab Urutan, Simpan di kaki
+   modal mengirim semua field semua tab, edit existing terisi
+   semua tab, simpan kosong menampilkan pesan di modal +
+   pindah ke tab kosong tanpa menutup modal (validasi server
+   tetap). Modal koleksi mati di halaman judul/thumbnail
+   dihapus bersih. Screenshot `tabplaylist-{video-pilih,
+   video-urutan,muxing-video,muxing-audio,muxing-urutan}-
+   {desktop,hp}.png` overflowX 0; cek interaksi browser
+   18/18 PASS (edit terisi, count live, urutan/hapus mengubah
+   form, state utuh pindah tab, validasi kosong, target
+   sentuh tab 44px + tombol urutan 40px HP).
+2. **Bantuan (?) keterangan panjang.** Komponen details.help:
+   ikon ? 40px, popover token satu aksen biru, tertutup
+   default, klik/tap, Enter/Space membuka, Escape menutup +
+   fokus kembali, klik luar menutup, hanya satu terbuka, HP
+   popover selebar layar minus margin. YouTube API tinggal
+   judul/status/redirect URI + Salin/form; langkah OAuth,
+   hint redirect, dan kuota pindah ke bantuan. Pola sama:
+   Pengaturan (zona waktu), Aset (upload/import), Playlist
+   muxing, Live (tujuan, sumber/mode Kelola, jeda jadwal,
+   siaran YouTube otomatis x3 modal, grup judul/thumbnail,
+   mode Ikut stream, multi-slot). Deskripsi halaman YouTube/
+   Live/Playlist dipendekkan, versi penuh di bantuan judul.
+   Status/peringatan/aturan/empty-state/konfirmasi dan isi
+   dokumen publik about/privacy/terms tetap tampil.
+   Kata keterangan tampil sebelum -> sesudah (elemen
+   hint/modal-hint/list-hint/muxing-note/yt-steps + intro
+   YouTube di template, termasuk modal/tab tersembunyi dan
+   pengulangan antar modal; empty-state/status/konfirmasi
+   tanpa class hint tidak dihitung): youtube 164 -> 19
+   (deskripsi 34 -> 6), live 942 -> 601 (deskripsi 25 -> 10),
+   aset 125 -> 44, pengaturan 84 -> 34, playlist 104 -> 82
+   (deskripsi 21 -> 4), beranda/login/layout/publik 0 -> 0,
+   setup 12 -> 12. Screenshot `bantuan-sebelum-*` dan
+   `bantuan-sesudah-*` 7 skenario x desktop/HP +
+   `bantuan-terbuka-youtube-{desktop,hp}.png`, overflowX 0;
+   cek browser bantuan 14/14 PASS.
+3. **Sidebar ramping.** Token --sidebar-w 240px (dari 320),
+   --sidebar-tablet-w 208px (dari 260), --sidebar-collapsed-w
+   72px (dari 88), --nav-h 44px (dari 52), ikon nav sidebar
+   20px, label/nama ellipsis. Terukur browser: desktop
+   240/44/20, tablet 208/44/20, collapsed 72/44/20, HP bottom
+   nav, overflowX 0. Menu profil collapsed kini fixed di
+   kanan sidebar sempit (sebelumnya terpotong overflow-x
+   sidebar dan aturan collapsed ikut menggeser menu avatar
+   HP sampai overflow; dua-duanya diperbaiki). Screenshot
+   `sidebar-{sebelum,sesudah}-{desktop,tablet,collapsed,
+   collapsed-profil,hp,hp-profil}.png`.
+4. **Pengaturan hanya di profil.** Dihapus dari sidebar +
+   bottom nav HP, tinggal di menu profil bawah sidebar
+   bersama Keluar (HP avatar topbar). Route /pengaturan
+   tetap jalan, profil tampil aktif saat di Pengaturan.
+
+Tes: gofmt bersih, go vet bersih, `go test ./... -count=1 -v`
+exit 0, 348 PASS / 0 FAIL / 0 SKIP, 13 paket ok (344 ledger
+v0.6.6 + 4 tes baru: modal playlist ber-tab, bantuan,
+sidebar, nav tanpa Pengaturan). JS `node --test
+internal/web/*_test.mjs` 27/27 PASS 0 skip, `node --check`
+6 berkas static bersih. Grep nama panel acuan seluruh repo
+kecuali .git = 0. Hex liar di luar :root tetap 0 dan hitungan
+radius token tetap terkunci tes pondasi (82 + 8).
+
+## 2026-12-31 — Fixer bantuan (?): popover tidak meluber, Escape tidak menutup modal (lokal, belum rilis)
+
+Dua mayor reviewer atas commit modal playlist/bantuan
+diperbaiki, commit lokal saja tanpa push/rilis/deploy.
+
+1. **Popover bantuan overflow.** Posisi popover kini dihitung
+   shell.js saat dibuka: fixed, di-clamp ke viewport dan ke
+   kotak dialog bila di dalam modal, flip rata-kanan ikon
+   bila tidak muat ke kanan, flip ke atas ikon bila tidak
+   muat di bawah, max-height ruang yang ada + overflow-y
+   auto bila isi lebih tinggi (CSS fallback max-height
+   100dvh-32px + scroll). Reposisi saat scroll/resize,
+   gulir di dalam popover tidak memicu reposisi. Terukur
+   browser headless: modal import desktop 1280x800 popover
+   373..753 di dalam dialog 320..960 (sebelumnya meluber
+   133px ke kanan dialog), overflow viewport/dialog 0,
+   docOverflowX 0; HP 390x844 bantuan Tujuan tersimpan
+   dengan ikon dekat bawah (top 694) popover flip ke atas
+   539..686, overflow kanan/kiri/bawah/atas 0, isi terbaca
+   utuh (sebelumnya terpotong 422px di bawah viewport);
+   HP pendek 390x480 isi panjang kredensial max-height
+   276px, scrollTop 20 mencapai paragraf terakhir utuh di
+   dalam popover+viewport. Screenshot
+   `bantuan-fix-import-desktop.png` dan
+   `bantuan-fix-hp-dekat-bawah.png`.
+2. **Escape menutup bantuan sekaligus modal.** Handler
+   Escape shell.js kini preventDefault saat bantuan
+   terbuka, jadi cancel bawaan dialog tidak jalan: terukur
+   Escape pertama bantuan tertutup, dialog import tetap
+   terbuka, draft link utuh, fokus kembali ke ikon
+   "Bantuan import"; Escape kedua menutup dialog seperti
+   biasa. Enter/Space di ikon membuka/menutup sekali saja,
+   klik luar menutup bantuan tanpa menutup dialog.
+3. **Minor playlist.** Simpan tanpa pilihan memfokuskan tab
+   yang kosong (terukur fokusTab "video" pada muxing
+   kosong), pesan + pindah tab tetap.
+
+Tes: gofmt bersih, go vet bersih, `go test ./... -count=1
+-v` exit 0, 348 PASS / 0 FAIL / 0 SKIP, 13 paket ok. JS
+`node --test internal/web/*_test.mjs` 29/29 PASS 0 skip
+(2 tes posisi bantuan baru), `node --check` semua berkas
+static bersih. Grep nama panel acuan seluruh repo kecuali
+.git = 0.
